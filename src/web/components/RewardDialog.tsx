@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatNumber, splitCoins } from '../../shared/questlog/quest.js'
 import { normalise, type Person, type RewardDraft, split, toCopper, type Weighted } from '../../shared/rewards.js'
 import { distributeReward, getReward, searchUsers } from '../api.js'
-import { Purse } from './Profile.js'
+import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
 const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })

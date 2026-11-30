@@ -1,6 +1,6 @@
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { Difficulty, ProfileQuest } from '../../shared/questlog/types.js'
-import { Purse } from './Profile.js'
+import { Purse } from './Purse.js'
 
 const DIFFICULTY: Record<Difficulty, string> = {
   trivial: '#6b5a45',

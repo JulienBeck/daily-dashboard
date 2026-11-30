@@ -1,8 +1,13 @@
 import { type ItemDef, itemById, slotLabel } from '../../../shared/avatar.js'
+import type { Coins } from '../../../shared/questlog/types.js'
+import { Purse } from '../Purse.js'
 import { ItemLines, qualityRing } from './CharacterSheet.js'
 import { ItemIcon } from './ItemIcon.js'
 import { Tip } from './Tip.js'
 import type { Equipment } from './useEquipment.js'
+
+export const COLUMNS = 10
+export const BAG = 30
 
 export function stowed(equipment: Pick<Equipment, 'items'>): ItemDef[] {
   return (equipment.items ?? [])
@@ -11,24 +16,30 @@ export function stowed(equipment: Pick<Equipment, 'items'>): ItemDef[] {
     .filter((item): item is ItemDef => item != null)
 }
 
-export function Inventory({ equipment }: { equipment: Equipment }) {
+export const slotsFor = (count: number) => Math.max(BAG, Math.ceil(count / COLUMNS) * COLUMNS)
+
+const WELL = 'aspect-square rounded-[3px] border border-black/70 bg-black/45 shadow-[inset_0_2px_5px_rgba(0,0,0,0.85)]'
+
+export function Inventory({ equipment, coins }: { equipment: Equipment; coins: Coins | null }) {
   const bag = stowed(equipment)
+  const slots = slotsFor(bag.length)
 
   return (
-    <section aria-label="Inventar" className="grid min-h-0 content-start gap-2">
-      <div className="panel-head">Inventar</div>
+    <section aria-label="Inventar" className="grid gap-2">
+      <div className="flex items-baseline justify-between border-b border-white/10 pb-1">
+        <span className="text-[11px] tracking-[0.12em] text-muted uppercase">Inventar</span>
+        <span className="num text-[11px] text-muted" title="Belegte Plätze">
+          {bag.length} / {slots}
+        </span>
+      </div>
+
       {!equipment.items ? (
         <p className="m-0 text-[12px] text-muted">{equipment.error ? `Inventar: ${equipment.error}` : 'Inventar wird geladen …'}</p>
-      ) : bag.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">Alles, was du besitzt, trägst du gerade.</p>
       ) : (
-        <ul className="m-0 flex list-none flex-wrap gap-2.5 p-0">
+        <ul className="m-0 grid list-none gap-1 p-0" style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}>
           {bag.map((item) => (
-            <li key={item.id}>
-              <Tip
-                side="above"
-                content={<ItemLines item={item} note={`${slotLabel(item.slot)} · Klicken zum Anlegen`} />}
-              >
+            <li key={item.id} className="aspect-square">
+              <Tip side="above" content={<ItemLines item={item} note={`${slotLabel(item.slot)} · Klicken zum Anlegen`} />}>
                 {(describedBy) => (
                   <button
                     type="button"
@@ -36,7 +47,7 @@ export function Inventory({ equipment }: { equipment: Equipment }) {
                     onClick={() => void equipment.change(item.id, true)}
                     aria-label={`${item.name} anlegen`}
                     aria-describedby={describedBy}
-                    className="metal-button size-[54px] p-0.5 disabled:opacity-50"
+                    className="metal-button aspect-square w-full p-0.5 disabled:opacity-50"
                     style={qualityRing(item)}
                   >
                     <ItemIcon item={item} />
@@ -45,8 +56,22 @@ export function Inventory({ equipment }: { equipment: Equipment }) {
               </Tip>
             </li>
           ))}
+          {Array.from({ length: slots - bag.length }, (_, index) => (
+            <li key={`empty-${index}`} data-empty-slot aria-hidden="true" className={WELL} />
+          ))}
         </ul>
       )}
+
+      {coins ? (
+        <div className="flex justify-end">
+          <span
+            aria-label="Geldbeutel"
+            className="rounded-[3px] border border-black/70 bg-black/45 px-2 py-0.5 text-[12px] text-ink shadow-[inset_0_1px_3px_rgba(0,0,0,0.8)]"
+          >
+            <Purse coins={coins} small />
+          </span>
+        </div>
+      ) : null}
     </section>
   )
 }

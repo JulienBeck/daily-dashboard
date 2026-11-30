@@ -3,7 +3,7 @@ import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
 import { CompletedQuests } from './CompletedQuests.js'
-import { Purse } from './Profile.js'
+import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
 const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' })

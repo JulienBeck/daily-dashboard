@@ -1,42 +1,17 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { worn } from '../../shared/avatar.js'
 import { formatNumber } from '../../shared/questlog/quest.js'
-import type { Coins, ProfilePayload } from '../../shared/questlog/types.js'
+import type { ProfilePayload } from '../../shared/questlog/types.js'
 import type { Viewer } from '../../shared/types.js'
 import { signOutUrl } from '../api.js'
 import { CharacterSheet } from './avatar/CharacterSheet.js'
 import { Inventory } from './avatar/Inventory.js'
 import { Stage, type StageState } from './avatar/Stage.js'
 import { useEquipment } from './avatar/useEquipment.js'
+import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
-const COIN: Record<keyof Coins, { label: string; colour: string }> = {
-  gold: { label: 'Gold', colour: '#e2b33c' },
-  silver: { label: 'Silber', colour: '#c9ced3' },
-  copper: { label: 'Kupfer', colour: '#c27a43' },
-}
-
 const CARD = 'rounded-md border border-white/10 bg-black/60 px-4 py-3 backdrop-blur-[2px]'
-
-export function Purse({ coins }: { coins: Coins }) {
-  const filled = (['gold', 'silver', 'copper'] as const).filter((kind) => coins[kind] > 0)
-  const shown = filled.length > 0 ? filled : (['copper'] as const)
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      {shown.map((kind) => (
-        <span key={kind} className="num inline-flex items-center gap-1" title={COIN[kind].label}>
-          {formatNumber(coins[kind])}
-          <span
-            role="img"
-            aria-label={COIN[kind].label}
-            className="inline-block size-3 rounded-full border border-black/50 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)]"
-            style={{ background: COIN[kind].colour }}
-          />
-        </span>
-      ))}
-    </span>
-  )
-}
 
 export const initialsOf = (name: string) =>
   name
@@ -143,13 +118,10 @@ export function ProfileWindow({
         </div>
 
         {profile ? (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <Stat label="Erfahrung">
               <span className="num">{formatNumber(profile.experience)}</span>{' '}
               <span className="text-[12px] font-normal text-ink-2">XP</span>
-            </Stat>
-            <Stat label="Geldbeutel">
-              <Purse coins={profile.coins} />
             </Stat>
             <Stat label="Quests erledigt">
               <span className="num">{formatNumber(profile.completed)}</span>
@@ -173,7 +145,7 @@ export function ProfileWindow({
         )}
 
         <div className={`${CARD} self-start`}>
-          <Inventory equipment={equipment} />
+          <Inventory equipment={equipment} coins={profile?.coins ?? null} />
         </div>
       </div>
     </Window>

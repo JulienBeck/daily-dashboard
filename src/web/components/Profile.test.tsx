@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import * as api from '../api.js'
-import { initialsOf, ProfileButton, ProfileWindow, Purse } from './Profile.js'
+import { initialsOf, ProfileButton, ProfileWindow } from './Profile.js'
+import { Purse } from './Purse.js'
 
 vi.mock('../api.js')
 
@@ -98,7 +99,8 @@ describe('ProfileWindow', () => {
     const dialog = screen.getByRole('dialog', { name: 'Profil' })
     expect(within(dialog).getByRole('heading', { name: 'Anna Berg' })).toBeInTheDocument()
     expect(within(dialog).getByText('Erfahrung').parentElement).toHaveTextContent('18.450 XP')
-    expect(within(dialog).getByText('Geldbeutel').parentElement).toHaveTextContent('123740')
+    expect(within(dialog).queryByText('Geldbeutel')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Geldbeutel')).toHaveTextContent('123740')
     expect(within(dialog).getByText('Quests erledigt').parentElement).toHaveTextContent('41')
     expect(within(dialog).getByText('41 Quests erledigt')).toBeInTheDocument()
   })
@@ -179,10 +181,41 @@ describe('ProfileWindow', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('EisenhelmUngewöhnlichKopf · Klicken zum Anlegen')
   })
 
-  it('says when everything owned is worn', async () => {
+  it('shows an empty bag as thirty empty slots when everything owned is worn', async () => {
+    windowWith(profile())
+    const bag = screen.getByRole('region', { name: 'Inventar' })
+
+    await waitFor(() => expect(bag.querySelectorAll('[data-empty-slot]')).toHaveLength(30))
+    expect(within(bag).queryAllByRole('button')).toHaveLength(0)
+    expect(bag).toHaveTextContent('0 / 30')
+  })
+
+  it('fills the bag from the front and leaves the rest as empty slots', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'iron-helm', equipped: false },
+        { id: 'parrying-dagger', equipped: false },
+      ],
+    })
+    windowWith(profile())
+    const bag = screen.getByRole('region', { name: 'Inventar' })
+
+    await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' })
+    const cells = [...bag.querySelectorAll('ul > li')]
+    expect(cells).toHaveLength(30)
+    expect(cells.slice(0, 2).every((cell) => !cell.hasAttribute('data-empty-slot'))).toBe(true)
+    expect(cells.slice(2).every((cell) => cell.hasAttribute('data-empty-slot'))).toBe(true)
+    expect(bag).toHaveTextContent('2 / 30')
+  })
+
+  it('keeps the purse small in the inventory, gold and silver beside each other', () => {
     windowWith(profile())
 
-    expect(await screen.findByText('Alles, was du besitzt, trägst du gerade.')).toBeInTheDocument()
+    const purse = screen.getByLabelText('Geldbeutel')
+    expect(within(purse).getByRole('img', { name: 'Gold' }).className).toContain('size-2.5')
+    expect(within(purse).getByRole('img', { name: 'Silber' })).toBeInTheDocument()
+    expect(purse.closest('section')).toHaveAttribute('aria-label', 'Inventar')
   })
 
   it('says why the inventory is missing', async () => {
