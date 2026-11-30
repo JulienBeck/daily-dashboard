@@ -23,7 +23,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { createBackdrop } from './backdrop.js'
 import { hold } from './pose.js'
+import { backdropRoot } from './urls.js'
 import { type Hand, tint } from './wardrobe.js'
 
 export interface Stage {
@@ -103,6 +105,7 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
   const rim = new DirectionalLight(0xa8c4ff, 1.6)
   rim.position.set(-1.8, 2.2, -2.2)
   scene.add(rim)
+  const backdrop = createBackdrop(scene, backdropRoot)
 
   const figure = clone(model.scene)
   paint(figure)
@@ -135,7 +138,7 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
   const bounds = posed(figure)
   const size = bounds.getSize(new Vector3())
   const centre = bounds.getCenter(new Vector3())
-  const camera = new PerspectiveCamera(22, 1, 0.1, 50)
+  const camera = new PerspectiveCamera(22, 1, 0.1, 1000)
   const fit = () => {
     const width = canvas.clientWidth || 240
     const height = canvas.clientHeight || 340
@@ -175,6 +178,7 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
   const draw = () => {
     timer.update()
     mixer.update(timer.getDelta())
+    if (!still) backdrop.update(timer.getElapsed())
     if (dragging === null) turn *= 0.94
     figure.rotation.y = turn
     renderer.render(scene, camera)
@@ -197,6 +201,7 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', up)
       mixer.stopAllAction()
+      backdrop.dispose()
       environment.dispose()
       renderer.dispose()
     },
