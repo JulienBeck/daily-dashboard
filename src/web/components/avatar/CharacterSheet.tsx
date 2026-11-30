@@ -212,7 +212,7 @@ export function CharacterSheet({
     <section aria-label="Ausrüstung" className="grid min-h-0 content-start gap-3">
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
         <div className="z-10 grid gap-2.5">{column('left')}</div>
-        <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(340px,calc(90vh-7.5rem))] min-w-0">
+        <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(320px,calc(90vh-9.5rem))] min-w-0">
           {stage === 'ready' ? null : (
             <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
               {stage === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}

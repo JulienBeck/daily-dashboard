@@ -93,16 +93,25 @@ describe('ProfileButton', () => {
 })
 
 describe('ProfileWindow', () => {
-  it('shows experience, purse and finished quests of the player', () => {
+  it('names level and finished quests under the name, without separate number blocks', () => {
     windowWith(profile())
 
     const dialog = screen.getByRole('dialog', { name: 'Profil' })
     expect(within(dialog).getByRole('heading', { name: 'Anna Berg' })).toBeInTheDocument()
-    expect(within(dialog).getByText('Erfahrung').parentElement).toHaveTextContent('18.450 XP')
-    expect(within(dialog).queryByText('Geldbeutel')).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/Stufe 10 · 41/)).toHaveTextContent('Stufe 10 · 41 Quests erledigt')
+    expect(within(dialog).queryByText('Erfahrung')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Quests erledigt')).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('Geldbeutel')).toHaveTextContent('123740')
-    expect(within(dialog).getByText('Quests erledigt').parentElement).toHaveTextContent('41')
-    expect(within(dialog).getByText('41 Quests erledigt')).toBeInTheDocument()
+  })
+
+  it('shows the experience as a bar towards the next level', () => {
+    windowWith(profile())
+
+    const bar = screen.getByRole('meter', { name: 'Erfahrung, Stufe 10' })
+    expect(bar).toHaveAttribute('aria-valuenow', '450')
+    expect(bar).toHaveAttribute('aria-valuemax', '3250')
+    expect(bar).toHaveTextContent('XP 450 / 3.250')
+    expect(bar.closest('.col-span-2')).not.toBeNull()
   })
 
   it('leaves the finished quests to the inbox', () => {
@@ -112,22 +121,27 @@ describe('ProfileWindow', () => {
     expect(screen.queryByRole('link', { name: /Suche liefert bei Umlauten/ })).not.toBeInTheDocument()
   })
 
-  it('shows what the giver still has to distribute', () => {
+  it('keeps what the giver still has to distribute in the bar and its tooltip, not in a block of its own', () => {
     windowWith(profile({ pending: { experience: 225, coins: { gold: 0, silver: 47, copper: 0 }, quests: 2 } }))
+    expect(screen.queryByText(/Ausstehend/)).not.toBeInTheDocument()
 
-    expect(screen.getByText('Ausstehend:').parentElement).toHaveTextContent('Ausstehend:225 XP47aus 2 Quests')
+    fireEvent.mouseEnter(screen.getByRole('meter'))
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Ausstehend: 225 XP · 47 aus 2 Quests')
   })
 
   it('says nothing about pending rewards when there are none', () => {
     windowWith(profile())
 
-    expect(screen.queryByText('Ausstehend:')).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByRole('meter'))
+
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent('Ausstehend')
   })
 
   it('uses the singular for a single quest', () => {
     windowWith(profile({ completed: 1, quests: [] }))
 
-    expect(screen.getByText('1 Quest erledigt')).toBeInTheDocument()
+    expect(screen.getByText(/Stufe 10 · 1/)).toHaveTextContent('Stufe 10 · 1 Quest erledigt')
   })
 
   it('keeps what the player owns but does not wear in the inventory', async () => {
@@ -269,10 +283,16 @@ describe('ProfileWindow layout', () => {
     expect(screen.getByRole('heading', { name: 'Anna Berg' }).closest('.relative')).not.toBeNull()
   })
 
-  it('caps the row of both columns at the window height', () => {
+  it('caps the row of both columns at the window height and keeps a row for the bar below', () => {
     windowWith(profile())
 
-    expect(screen.getByRole('dialog').className).toContain('grid-rows-[minmax(0,1fr)]')
+    expect(screen.getByRole('dialog').className).toContain('grid-rows-[minmax(0,1fr)_auto]')
+  })
+
+  it('puts the inventory at the bottom of its column', () => {
+    windowWith(profile())
+
+    expect(screen.getByRole('region', { name: 'Inventar' }).parentElement!.className).toContain('self-end')
   })
 
   it('keeps the equipment column unclipped, so the choice next to a slot can overlap the figure', () => {

@@ -13,11 +13,13 @@ export function Tip({
   content,
   side,
   hidden = false,
+  wide = false,
   children,
 }: {
   content: ReactNode
   side: Side
   hidden?: boolean
+  wide?: boolean
   children: (describedBy: string | undefined) => ReactNode
 }) {
   const id = useId()
@@ -26,7 +28,7 @@ export function Tip({
 
   return (
     <span
-      className="relative inline-grid"
+      className={`relative ${wide ? 'grid w-full' : 'inline-grid'}`}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}
