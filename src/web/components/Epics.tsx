@@ -60,9 +60,10 @@ interface Props {
   rows: EpicRow[]
   jql: string | null
   error: string | null
+  onOpen?: (key: string) => void
 }
 
-export function Epics({ rows, jql, error }: Props) {
+export function Epics({ rows, jql, error, onOpen }: Props) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="relative flex items-center justify-center">
@@ -90,6 +91,11 @@ export function Epics({ rows, jql, error }: Props) {
                 target="_blank"
                 rel="noreferrer"
                 title={`${epic.key} · ${epic.status}`}
+                onClick={(event) => {
+                  if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return
+                  event.preventDefault()
+                  onOpen(epic.key)
+                }}
                 className="parchment flex h-full min-w-0 items-start gap-2 rounded-md border border-white/10 border-l-2 bg-card px-2.5 py-1.5 no-underline hover:border-white/25"
                 style={{ borderLeftColor: LANE_COLOUR[epic.lane] }}
               >

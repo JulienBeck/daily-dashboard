@@ -13,6 +13,7 @@ interface Over {
   onOpenProfile?: () => void
   inboxCount?: number
   onOpenInbox?: () => void
+  onOpenEpic?: (key: string) => void
 }
 
 const header = (over: Over = {}) =>
@@ -26,7 +27,7 @@ const header = (over: Over = {}) =>
       onDismiss={over.onDismiss ?? (() => undefined)}
       preview={over.preview ?? false}
       clock={new Date(2027, 1, 8, 9, 0)}
-      epics={[]}
+      epics={[{ key: 'KI-100', summary: 'Mandantenfähigkeit', status: 'Offen', lane: 'todo', colour: null, webUrl: 'https://jira.test/browse/KI-100' }]}
       epicsJql={null}
       epicsError={null}
       profile={null}
@@ -35,6 +36,7 @@ const header = (over: Over = {}) =>
       inboxCount={over.inboxCount ?? 0}
       inboxError={null}
       onOpenInbox={over.onOpenInbox ?? (() => undefined)}
+      onOpenEpic={over.onOpenEpic}
     />,
   )
 
@@ -120,5 +122,16 @@ describe('SeasonHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Posteingang, 2 neu' }))
 
     expect(onOpenInbox).toHaveBeenCalledOnce()
+  })
+})
+
+describe('SeasonHeader epics', () => {
+  it('hands a click on an epic to the questlog', () => {
+    const onOpenEpic = vi.fn()
+    header({ onOpenEpic })
+
+    fireEvent.click(screen.getByText('KI-100'))
+
+    expect(onOpenEpic).toHaveBeenCalledWith('KI-100')
   })
 })

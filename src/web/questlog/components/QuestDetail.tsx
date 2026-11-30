@@ -41,6 +41,9 @@ export function QuestDetail({ quest }: Props) {
         <div className="quest-kicker">
           <span>{quest.key}</span>
           <span>{quest.projectName}</span>
+          <a className="jira-jump" href={quest.webUrl} target="_blank" rel="noreferrer" title={t.openInJiraHint(quest.key)}>
+            {t.openInJira}
+          </a>
         </div>
         <h2>{quest.title}</h2>
       </header>

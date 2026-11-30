@@ -864,6 +864,20 @@
   color: var(--ink-label);
 }
 
+.ql .quest-kicker .jira-jump {
+  margin-left: auto;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-label);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.ql .quest-kicker .jira-jump:hover {
+  color: var(--ink);
+}
+
 .ql .quest-kicker span + span::before {
   content: '◆';
   margin-right: 10px;

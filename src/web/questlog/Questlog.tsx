@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { applyFilter, type Filter } from '../../shared/questlog/quest'
-import type { Quest } from '../../shared/questlog/types'
+import type { Quest, Series } from '../../shared/questlog/types'
 import {
   abandonQuest,
   acceptQuest,
@@ -10,6 +10,7 @@ import {
   getPage,
   getPriorities,
   getQuestlog,
+  getSeries,
   type NewQuestInput,
 } from './api'
 import { AbandonDialog } from './components/AbandonDialog'
@@ -43,6 +44,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const [formError, setFormError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<Quest | null>(null)
   const [priorities, setPriorities] = useState<string[] | null>(null)
+  const [visiting, setVisiting] = useState<Series | null>(null)
 
   const pages = useMemo(() => log.data?.pages ?? [], [log.data])
   const active = pageId ?? pages[0]?.id ?? null
@@ -69,7 +71,11 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   )
 
   const payload = page.data?.data ?? null
-  const series = useMemo(() => applyFilter(payload?.series ?? [], filter), [payload, filter])
+  const guest = visiting && !payload?.series.some((entry) => entry.key === visiting.key) ? visiting : null
+  const series = useMemo(
+    () => applyFilter([...(guest ? [guest] : []), ...(payload?.series ?? [])], filter),
+    [guest, payload, filter],
+  )
   const quests = useMemo(() => series.flatMap((entry) => entry.quests), [series])
   const epics = useMemo(
     () => series.map((entry) => entry.epic).filter((epic) => epic != null),
@@ -78,21 +84,39 @@ export function Questlog({ initialKey = null, onClose }: Props) {
 
   // One key for both: epic keys and story keys cannot collide in Jira. The
   // story is looked up first, because only a story may be taken or handed in.
-  const story = quests.find((quest) => quest.key === selectedKey) ?? null
-  const shown = story ?? epics.find((epic) => epic.key === selectedKey) ?? null
+  const listed = quests.find((quest) => quest.key === selectedKey) ?? null
+  const story = listed && !guest?.quests.some((quest) => quest.key === listed.key) ? listed : null
+  const shown = listed ?? epics.find((epic) => epic.key === selectedKey) ?? null
 
   useEffect(() => {
     if (!seeking || !payload || payload.page.id !== active) return
-    const found = payload.series.some((entry) =>
-      entry.quests.some((quest) => quest.key === seeking),
+    const found = payload.series.some(
+      (entry) => entry.epic?.key === seeking || entry.quests.some((quest) => quest.key === seeking),
     )
     if (found) {
       setSeeking(null)
       return
     }
     const next = pages[pages.findIndex((entry) => entry.id === active) + 1]
-    if (next) setPageId(next.id)
-    else setSeeking(null)
+    if (next) {
+      setPageId(next.id)
+      return
+    }
+    let live = true
+    getSeries(seeking)
+      .then((chain) => {
+        if (!live) return
+        setSeeking(null)
+        setVisiting(chain)
+        setSelectedKey(chain.key)
+        setPageId(pages[0]?.id ?? active)
+      })
+      .catch(() => {
+        if (live) setSeeking(null)
+      })
+    return () => {
+      live = false
+    }
   }, [seeking, payload, active, pages])
 
   useEffect(() => {
@@ -205,6 +229,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
               setPageId(entry.id)
               setSelectedKey(null)
               setSeeking(null)
+              setVisiting(null)
             }}
           >
             {entry.title}

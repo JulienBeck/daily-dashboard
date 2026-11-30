@@ -103,15 +103,11 @@ describe('ProfileWindow', () => {
     expect(within(dialog).getByText('41 Quests erledigt')).toBeInTheDocument()
   })
 
-  it('lists the recent quests with a link to Jira and the day they were finished', () => {
+  it('leaves the finished quests to the inbox', () => {
     windowWith(profile())
 
-    const link = screen.getByRole('link', { name: /Suche liefert bei Umlauten/ })
-    expect(link).toHaveAttribute('href', 'https://jira.test/browse/PRO-3990')
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveTextContent('PRO-3990 · 17. Nov. 2026')
-    expect(link).toHaveTextContent('1.650 XP')
-    expect(link).toHaveStyle({ borderLeftColor: '#9e1b1b' })
+    expect(screen.queryByText('Zuletzt erledigt')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Suche liefert bei Umlauten/ })).not.toBeInTheDocument()
   })
 
   it('shows what the giver still has to distribute', () => {
@@ -126,23 +122,74 @@ describe('ProfileWindow', () => {
     expect(screen.queryByText('Ausstehend:')).not.toBeInTheDocument()
   })
 
-  it('shows the player’s part of a shared quest', () => {
-    windowWith(profile({ quests: [{ ...profile().quests[0]!, share: 0.5, experience: 825 }] }))
-
-    expect(screen.getByRole('link', { name: /Suche liefert/ })).toHaveTextContent('50 %825 XP')
-  })
-
-  it('shows no part for a quest that was the player’s alone', () => {
-    windowWith(profile())
-
-    expect(screen.getByRole('link', { name: /Suche liefert/ })).not.toHaveTextContent('%')
-  })
-
-  it('uses the singular for a single quest and has a word for none', () => {
+  it('uses the singular for a single quest', () => {
     windowWith(profile({ completed: 1, quests: [] }))
 
     expect(screen.getByText('1 Quest erledigt')).toBeInTheDocument()
-    expect(screen.getByText('Noch keine Quest abgeschlossen.')).toBeInTheDocument()
+  })
+
+  it('keeps what the player owns but does not wear in the inventory', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'wool-hood', equipped: true },
+        { id: 'iron-helm', equipped: false },
+        { id: 'parrying-dagger', equipped: false },
+      ],
+    })
+    windowWith(profile())
+
+    const bag = screen.getByRole('region', { name: 'Inventar' })
+    expect(await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' })).toBeInTheDocument()
+    expect(within(bag).getByRole('button', { name: 'Parierdolch anlegen' })).toBeInTheDocument()
+    expect(within(bag).queryByRole('button', { name: /Wollkapuze/ })).not.toBeInTheDocument()
+  })
+
+  it('puts an item on from the inventory, and the slot shows it', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'wool-hood', equipped: true },
+        { id: 'iron-helm', equipped: false },
+      ],
+    })
+    vi.mocked(api.setEquipped).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'wool-hood', equipped: false },
+        { id: 'iron-helm', equipped: true },
+      ],
+    })
+    windowWith(profile())
+    const bag = screen.getByRole('region', { name: 'Inventar' })
+
+    fireEvent.click(await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' }))
+
+    expect(await screen.findByRole('button', { name: 'Kopf: Eisenhelm' })).toBeInTheDocument()
+    expect(api.setEquipped).toHaveBeenCalledWith('iron-helm', true)
+    expect(within(bag).getByRole('button', { name: 'Wollkapuze anlegen' })).toBeInTheDocument()
+  })
+
+  it('names item, quality and slot in the inventory tooltip', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items: [{ id: 'iron-helm', equipped: false }] })
+    windowWith(profile())
+
+    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Eisenhelm anlegen' }))
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('EisenhelmUngewöhnlichKopf · Klicken zum Anlegen')
+  })
+
+  it('says when everything owned is worn', async () => {
+    windowWith(profile())
+
+    expect(await screen.findByText('Alles, was du besitzt, trägst du gerade.')).toBeInTheDocument()
+  })
+
+  it('says why the inventory is missing', async () => {
+    vi.mocked(api.getEquipment).mockRejectedValue(new Error('DATABASE_URL ist nicht gesetzt'))
+    windowWith(profile())
+
+    expect(await screen.findByText('Inventar: DATABASE_URL ist nicht gesetzt')).toBeInTheDocument()
   })
 
   it('puts the player’s figure with its equipment next to the numbers', async () => {
@@ -180,11 +227,19 @@ describe('ProfileWindow', () => {
 })
 
 describe('ProfileWindow layout', () => {
-  it('caps the row of both columns at the window height, so a long history scrolls inside', () => {
+  it('spreads the figure’s stage behind the whole window, with the numbers in front of it', () => {
+    windowWith(profile())
+
+    const stage = screen.getByRole('img', { name: 'Spielfigur von Anna Berg' })
+    expect(stage.parentElement!.className).toContain('absolute inset-0')
+    expect(stage.parentElement!.parentElement).toBe(screen.getByRole('dialog'))
+    expect(screen.getByRole('heading', { name: 'Anna Berg' }).closest('.relative')).not.toBeNull()
+  })
+
+  it('caps the row of both columns at the window height', () => {
     windowWith(profile())
 
     expect(screen.getByRole('dialog').className).toContain('grid-rows-[minmax(0,1fr)]')
-    expect(screen.getByRole('link', { name: /PRO-3990/ }).closest('ul')!.className).toContain('scroller')
   })
 
   it('keeps the equipment column unclipped, so the choice next to a slot can overlap the figure', () => {

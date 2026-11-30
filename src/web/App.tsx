@@ -183,6 +183,7 @@ export function App() {
         inboxCount={openCount(inbox.value?.messages ?? [])}
         inboxError={inbox.error}
         onOpenInbox={openInbox}
+        onOpenEpic={setQuestKey}
       />
 
       <Timer ask />
@@ -263,6 +264,7 @@ export function App() {
           onClose={closeInbox}
           onOpenReward={setRewardKey}
           onSeen={seen}
+          completed={profile.value?.data.quests ?? null}
         />
       ) : null}
 

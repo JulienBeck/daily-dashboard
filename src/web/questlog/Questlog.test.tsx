@@ -68,6 +68,7 @@ beforeEach(() => {
   vi.mocked(api.getQuestlog).mockResolvedValue(info)
   vi.mocked(api.getPage).mockResolvedValue(payload(quests))
   vi.mocked(api.getPriorities).mockResolvedValue(['Blocker', 'Kritisch', 'Mittel', 'Niedrig'])
+  vi.mocked(api.getSeries).mockRejectedValue(new Error('not an epic'))
 })
 
 describe('Questlog in English', () => {
@@ -664,5 +665,83 @@ describe('Questlog opened on a quest', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.getByRole('tab', { name: 'Chronik' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('heading', { name: 'Der Seelenjäger' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Questlog opened on an epic', () => {
+  const thorns = quest({ key: 'PRO-100', title: 'Krieg der Dornen', issueType: 'Epic', webUrl: 'https://jira.test/browse/PRO-100' })
+  const crown = quest({ key: 'PRO-300', title: 'Die Dornenkrone', issueType: 'Epic', webUrl: 'https://jira.test/browse/PRO-300' })
+  const call = quest({ key: 'PRO-301', title: 'Der Ruf', seriesKey: 'PRO-300', seriesName: 'Die Dornenkrone' })
+  const chain = { key: 'PRO-300', name: 'Die Dornenkrone', webUrl: 'https://jira.test/browse/PRO-300', epic: crown, quests: [call] }
+
+  beforeEach(() => {
+    vi.mocked(api.getPage).mockImplementation(async (id) => {
+      const page = payload(id === 'lesen' ? [quest({ key: 'LES-4', title: 'Das Vorwort' })] : quests, { page: { id, title: id, canCreate: id === 'ki' } })
+      if (id === 'ki') page.data.series[0]!.epic = thorns
+      return page
+    })
+  })
+
+  it('selects an epic that heads a series on the page', async () => {
+    render(<Questlog initialKey="PRO-100" />)
+
+    expect(await screen.findByRole('heading', { name: 'Krieg der Dornen' })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('heading', { name: 'Krieg der Dornen' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'KI' })).toHaveAttribute('aria-selected', 'true')
+    expect(api.getSeries).not.toHaveBeenCalled()
+  })
+
+  it('fetches an epic no page holds and selects it, its stories listed above the page', async () => {
+    vi.mocked(api.getSeries).mockResolvedValue(chain)
+    render(<Questlog initialKey="PRO-300" />)
+
+    expect(await screen.findByRole('heading', { name: 'Die Dornenkrone' })).toBeInTheDocument()
+    expect(api.getSeries).toHaveBeenCalledWith('PRO-300')
+    expect(screen.getByRole('button', { name: /Der Ruf/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Die Stunde der Abrechnung/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Die Dornenkrone' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'KI' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('shows a story of the fetched epic, but leaves taking it to the page that holds it', async () => {
+    vi.mocked(api.getSeries).mockResolvedValue(chain)
+    render(<Questlog initialKey="PRO-300" />)
+    await screen.findByRole('heading', { name: 'Die Dornenkrone' })
+
+    await userEvent.click(screen.getByRole('button', { name: /Der Ruf/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Der Ruf' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quest annehmen' })).toBeDisabled()
+  })
+
+  it('falls back to the first quest of the last page when the key is no epic either', async () => {
+    vi.mocked(api.getSeries).mockRejectedValue(new Error('XYZ-9 is not an epic'))
+    render(<Questlog initialKey="XYZ-9" />)
+
+    expect(await screen.findByRole('heading', { name: 'Das Vorwort' })).toBeInTheDocument()
+    expect(api.getSeries).toHaveBeenCalledWith('XYZ-9')
+  })
+
+  it('lets the fetched epic go when another page is opened', async () => {
+    vi.mocked(api.getSeries).mockResolvedValue(chain)
+    render(<Questlog initialKey="PRO-300" />)
+    await screen.findByRole('heading', { name: 'Die Dornenkrone' })
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Chronik' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Der Ruf/ })).not.toBeInTheDocument())
+  })
+})
+
+describe('Questlog jumping to Jira', () => {
+  it('links the open quest to its issue', async () => {
+    render(<Questlog />)
+
+    await screen.findByRole('heading', { name: 'Die Stunde der Abrechnung' })
+    const link = screen.getByRole('link', { name: 'In Jira öffnen' })
+    expect(link).toHaveAttribute('href', 'https://jira.test/browse/PRO-1')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('title', 'PRO-1 in Jira öffnen')
   })
 })

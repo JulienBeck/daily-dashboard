@@ -1,9 +1,13 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
+import { worn } from '../../shared/avatar.js'
 import { formatNumber } from '../../shared/questlog/quest.js'
-import type { Coins, Difficulty, ProfilePayload } from '../../shared/questlog/types.js'
+import type { Coins, ProfilePayload } from '../../shared/questlog/types.js'
 import type { Viewer } from '../../shared/types.js'
 import { signOutUrl } from '../api.js'
 import { CharacterSheet } from './avatar/CharacterSheet.js'
+import { Inventory } from './avatar/Inventory.js'
+import { Stage, type StageState } from './avatar/Stage.js'
+import { useEquipment } from './avatar/useEquipment.js'
 import { Window } from './Window.js'
 
 const COIN: Record<keyof Coins, { label: string; colour: string }> = {
@@ -12,15 +16,7 @@ const COIN: Record<keyof Coins, { label: string; colour: string }> = {
   copper: { label: 'Kupfer', colour: '#c27a43' },
 }
 
-const DIFFICULTY: Record<Difficulty, string> = {
-  trivial: '#6b5a45',
-  easy: '#2f6b1f',
-  standard: '#8a6a00',
-  difficult: '#a3520f',
-  deadly: '#9e1b1b',
-}
-
-const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+const CARD = 'rounded-md border border-white/10 bg-black/60 px-4 py-3 backdrop-blur-[2px]'
 
 export function Purse({ coins }: { coins: Coins }) {
   const filled = (['gold', 'silver', 'copper'] as const).filter((kind) => coins[kind] > 0)
@@ -102,11 +98,24 @@ export function ProfileWindow({
   viewer?: Viewer | null
   onClose: () => void
 }) {
+  const equipment = useEquipment()
+  const focus = useRef<HTMLDivElement>(null)
+  const [stage, setStage] = useState<StageState>('loading')
+
   return (
     <Window label="Profil" onClose={onClose} wide className="grid grid-cols-[minmax(0,400px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-6">
-      <CharacterSheet name={profile?.name ?? 'dir'} />
-      <div className="grid min-h-0 grid-rows-[auto_auto_auto_1fr] gap-4">
-        <div className="grid grid-cols-[auto_1fr] items-center gap-4">
+      <div className="absolute inset-0 overflow-hidden">
+        <Stage
+          body={equipment.body}
+          worn={worn(equipment.items ?? [])}
+          title={`Spielfigur von ${profile?.name ?? 'dir'}`}
+          focus={focus}
+          onState={setStage}
+        />
+      </div>
+      <CharacterSheet equipment={equipment} focus={focus} stage={stage} />
+      <div className="relative grid min-h-0 grid-rows-[auto_auto_auto_1fr] content-start gap-4">
+        <div className={`${CARD} grid grid-cols-[auto_1fr] items-center gap-4`}>
           <div className="metal-button size-[64px] cursor-default overflow-hidden hover:filter-none active:transform-none">
             <Avatar profile={profile} size="size-[54px]" />
           </div>
@@ -151,7 +160,7 @@ export function ProfileWindow({
         )}
 
         {profile && profile.pending.quests > 0 ? (
-          <p className="m-0 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-2" title="Der Questgeber hat noch nicht verteilt">
+          <p className={`${CARD} m-0 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-2`} title="Der Questgeber hat noch nicht verteilt">
             <span>Ausstehend:</span>
             <span className="num">{formatNumber(profile.pending.experience)} XP</span>
             <Purse coins={profile.pending.coins} />
@@ -163,45 +172,9 @@ export function ProfileWindow({
           <div />
         )}
 
-        {profile ? (
-          <div className="grid min-h-0 grid-rows-[auto_1fr]">
-            <div className="panel-head">Zuletzt erledigt</div>
-            {profile.quests.length === 0 ? (
-              <p className="m-0 text-[12px] text-muted">Noch keine Quest abgeschlossen.</p>
-            ) : (
-              <ul className="scroller m-0 grid list-none content-start gap-1.5 p-0 pr-1">
-                {profile.quests.map((quest) => (
-                  <li key={quest.key}>
-                    <a
-                      href={quest.webUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="parchment grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-md border border-white/10 border-l-[3px] px-3 py-1.5 no-underline"
-                      style={{ borderLeftColor: DIFFICULTY[quest.difficulty] }}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-[13px] text-ink">{quest.title}</span>
-                        <span className="block text-[10px] text-muted">
-                          {quest.key}
-                          {quest.resolved ? ` · ${day.format(new Date(quest.resolved))}` : ''}
-                        </span>
-                      </span>
-                      <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-                        <span className="num">
-                          {quest.share < 1 ? (
-                            <span className="mr-1.5 text-muted">{Math.round(quest.share * 100)} %</span>
-                          ) : null}
-                          {formatNumber(quest.experience)} XP
-                        </span>
-                        <Purse coins={quest.coins} />
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : null}
+        <div className={`${CARD} self-start`}>
+          <Inventory equipment={equipment} />
+        </div>
       </div>
     </Window>
   )

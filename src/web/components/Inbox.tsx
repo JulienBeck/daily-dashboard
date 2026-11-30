@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { formatNumber } from '../../shared/questlog/quest.js'
+import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
+import { CompletedQuests } from './CompletedQuests.js'
 import { Purse } from './Profile.js'
 import { Window } from './Window.js'
 
@@ -88,12 +90,14 @@ export function InboxWindow({
   onClose,
   onOpenReward,
   onSeen,
+  completed = null,
 }: {
   inbox: InboxPayload | null
   error: string | null
   onClose: () => void
   onOpenReward: (key: string) => void
   onSeen: (ids: number[]) => void
+  completed?: ProfileQuest[] | null
 }) {
   const seen = useRef(false)
   const tasks = inbox?.messages.filter((message) => message.kind === 'distribute' && !message.done) ?? []
@@ -139,6 +143,7 @@ export function InboxWindow({
               </ul>
             )}
           </section>
+          <CompletedQuests quests={completed} />
         </div>
       )}
     </Window>

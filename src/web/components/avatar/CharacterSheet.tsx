@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import {
-  type Body,
   type ItemDef,
   itemById,
   ITEMS,
@@ -11,10 +10,10 @@ import {
   slotLabel,
   worn,
 } from '../../../shared/avatar.js'
-import { getEquipment, setEquipped } from '../../api.js'
 import { ItemIcon } from './ItemIcon.js'
-import { Stage } from './Stage.js'
+import type { StageState } from './Stage.js'
 import { type Side, Tip } from './Tip.js'
+import type { Equipment } from './useEquipment.js'
 
 type Column = (typeof SLOTS)[number]['column']
 
@@ -29,11 +28,11 @@ const CHOICE_TIP: Record<Column, Side> = { left: 'below', right: 'below', bottom
 
 const ghost = (slot: Slot) => ITEMS.find((item) => item.slot === slot)
 
-const qualityRing = (item: ItemDef) => ({
+export const qualityRing = (item: ItemDef) => ({
   boxShadow: `inset 0 0 0 2px ${QUALITY[item.quality].colour}, 0 2px 4px rgba(0,0,0,0.8)`,
 })
 
-function ItemLines({ item, note }: { item: ItemDef; note?: string }) {
+export function ItemLines({ item, note }: { item: ItemDef; note?: string }) {
   return (
     <>
       <span className="text-[13px] font-semibold" style={{ color: QUALITY[item.quality].colour }}>
@@ -150,27 +149,18 @@ function SlotButton({
   )
 }
 
-export function CharacterSheet({ name }: { name: string }) {
-  const [items, setItems] = useState<OwnedItem[] | null>(null)
-  const [body, setBodyState] = useState<Body>('male')
-  const [error, setError] = useState<string | null>(null)
+export function CharacterSheet({
+  equipment,
+  focus,
+  stage,
+}: {
+  equipment: Equipment
+  focus: RefObject<HTMLDivElement | null>
+  stage: StageState
+}) {
+  const { items, error, busy, change } = equipment
   const [selected, setSelected] = useState<Slot | null>(null)
-  const [busy, setBusy] = useState(false)
   const open = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let live = true
-    getEquipment()
-      .then((payload) => {
-        if (!live) return
-        setItems(payload.items)
-        setBodyState(payload.body)
-      })
-      .catch((reason: unknown) => live && setError(reason instanceof Error ? reason.message : String(reason)))
-    return () => {
-      live = false
-    }
-  }, [])
 
   useEffect(() => {
     if (!selected) return
@@ -195,20 +185,6 @@ export function CharacterSheet({ name }: { name: string }) {
     (items ?? [])
       .map((owned) => ({ owned, item: itemById(owned.id) }))
       .filter((entry): entry is { owned: OwnedItem; item: ItemDef } => entry.item?.slot === slot)
-
-  const change = async (id: string, equipped: boolean) => {
-    setBusy(true)
-    setError(null)
-    try {
-      const payload = await setEquipped(id, equipped)
-      setItems(payload.items)
-      setBodyState(payload.body)
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const column = (side: Column) =>
     SLOTS.filter((entry) => entry.column === side).map(({ slot }) => (
@@ -236,8 +212,12 @@ export function CharacterSheet({ name }: { name: string }) {
     <section aria-label="Ausrüstung" className="grid min-h-0 content-start gap-3">
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
         <div className="z-10 grid gap-2.5">{column('left')}</div>
-        <div className="relative h-[max(340px,calc(90vh-7.5rem))] min-w-0">
-          <Stage body={body} worn={wearing} title={`Spielfigur von ${name}`} />
+        <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(340px,calc(90vh-7.5rem))] min-w-0">
+          {stage === 'ready' ? null : (
+            <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
+              {stage === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
+            </p>
+          )}
           {error ? (
             <p className="absolute inset-x-0 bottom-0 m-0 text-center text-[12px] text-serious">Ausrüstung: {error}</p>
           ) : null}

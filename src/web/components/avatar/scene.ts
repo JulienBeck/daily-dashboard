@@ -24,6 +24,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { createBackdrop } from './backdrop.js'
+import { fitFigure, relative } from './framing.js'
 import { hold } from './pose.js'
 import { backdropRoot } from './urls.js'
 import { type Hand, tint } from './wardrobe.js'
@@ -64,7 +65,6 @@ function paint(root: Object3D) {
   })
 }
 
-const FRAME = 1 / 0.8
 
 function posed(figure: Object3D): Box3 {
   const body = figure.getObjectByName('body') ?? figure
@@ -78,17 +78,28 @@ function posed(figure: Object3D): Box3 {
   return new Box3().setFromObject(body)
 }
 
-export async function createStage(canvas: HTMLCanvasElement, url: string, still: boolean): Promise<Stage> {
+export async function createStage(
+  canvas: HTMLCanvasElement,
+  url: string,
+  still: boolean,
+  focus: HTMLElement | null = null,
+): Promise<Stage> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
   try {
-    return await stage(renderer, canvas, await load(url), still)
+    return await stage(renderer, canvas, await load(url), still, focus)
   } catch (error) {
     renderer.dispose()
     throw error
   }
 }
 
-function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model, still: boolean): Stage {
+function stage(
+  renderer: WebGLRenderer,
+  canvas: HTMLCanvasElement,
+  model: Model,
+  still: boolean,
+  focus: HTMLElement | null,
+): Stage {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = ACESFilmicToneMapping
@@ -144,7 +155,9 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
     const height = canvas.clientHeight || 340
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    const distance = (Math.max(size.y, size.x / camera.aspect) * FRAME) / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    const area = focus ? relative(focus.getBoundingClientRect(), canvas.getBoundingClientRect()) : null
+    const { distance, offsetX, offsetY } = fitFigure({ width, height }, area, { width: size.x, height: size.y }, camera.fov)
+    camera.setViewOffset(width, height, offsetX, offsetY, width, height)
     camera.position.set(centre.x, centre.y, centre.z + distance)
     camera.lookAt(centre.x, centre.y, centre.z)
     camera.updateProjectionMatrix()
@@ -172,6 +185,7 @@ function stage(renderer: WebGLRenderer, canvas: HTMLCanvasElement, model: Model,
 
   const resize = new ResizeObserver(fit)
   resize.observe(canvas)
+  if (focus) resize.observe(focus)
 
   const timer = new Timer()
   let frame = 0

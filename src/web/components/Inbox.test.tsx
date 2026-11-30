@@ -132,3 +132,36 @@ describe('InboxWindow', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 })
+
+describe('InboxWindow with the finished quests', () => {
+  const finished = {
+    key: 'PRO-3990',
+    title: 'Suche liefert bei Umlauten keine Treffer',
+    difficulty: 'deadly' as const,
+    experience: 1650,
+    coins: { gold: 0, silver: 94, copper: 0 },
+    share: 1,
+    resolved: '2026-11-17T10:00:00.000+0100',
+    webUrl: 'https://jira.test/browse/PRO-3990',
+  }
+
+  it('lists the recently finished quests below the rewards', () => {
+    render(
+      <InboxWindow inbox={payload([])} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} completed={[finished]} />,
+    )
+
+    const section = screen.getByRole('region', { name: 'Zuletzt erledigt' })
+    expect(within(section).getByRole('link', { name: /Suche liefert bei Umlauten/ })).toHaveAttribute(
+      'href',
+      'https://jira.test/browse/PRO-3990',
+    )
+    const sections = screen.getAllByRole('region').map((entry) => entry.getAttribute('aria-label'))
+    expect(sections).toEqual(['Zu verteilen', 'Erhalten', 'Zuletzt erledigt'])
+  })
+
+  it('says the quests are still loading when the profile has not arrived', () => {
+    open(payload([]))
+
+    expect(within(screen.getByRole('region', { name: 'Zuletzt erledigt' })).getByText('Profil wird geladen …')).toBeInTheDocument()
+  })
+})

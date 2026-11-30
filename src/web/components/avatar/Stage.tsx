@@ -1,15 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import type { Body } from '../../../shared/avatar.js'
 import type { Stage as Handle } from './scene.js'
 import { modelUrl } from './urls.js'
 import { type Hand, holding, visibleParts, type Worn } from './wardrobe.js'
 
+export type StageState = 'loading' | 'ready' | 'failed'
+
 const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-export function Stage({ body, worn, title }: { body: Body; worn: Worn; title: string }) {
+export function Stage({
+  body,
+  worn,
+  title,
+  focus,
+  onState,
+}: {
+  body: Body
+  worn: Worn
+  title: string
+  focus?: RefObject<HTMLElement | null>
+  onState?: (state: StageState) => void
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const handle = useRef<Handle | null>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [state, setState] = useState<StageState>('loading')
   const parts = [...visibleParts(worn)].sort().join(' ')
   const hands = [...holding(worn)].sort().join('')
 
@@ -18,7 +32,7 @@ export function Stage({ body, worn, title }: { body: Body; worn: Worn; title: st
     let made: Handle | null = null
     setState('loading')
     import('./scene.js')
-      .then((module) => module.createStage(canvas.current!, modelUrl(body), still()))
+      .then((module) => module.createStage(canvas.current!, modelUrl(body), still(), focus?.current ?? null))
       .then((stage) => {
         made = stage
         if (!live) return stage.dispose()
@@ -31,7 +45,11 @@ export function Stage({ body, worn, title }: { body: Body; worn: Worn; title: st
       handle.current = null
       made?.dispose()
     }
-  }, [body])
+  }, [body, focus])
+
+  useEffect(() => {
+    onState?.(state)
+  }, [state, onState])
 
   useEffect(() => {
     if (state === 'ready') handle.current?.show(new Set(parts.split(' ')), new Set(hands.split('') as Hand[]))
@@ -40,7 +58,7 @@ export function Stage({ body, worn, title }: { body: Body; worn: Worn; title: st
   return (
     <div role="img" aria-label={title} className="relative size-full">
       <canvas ref={canvas} className="size-full cursor-grab touch-none active:cursor-grabbing" />
-      {state === 'ready' ? null : (
+      {state === 'ready' || onState ? null : (
         <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
           {state === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
         </p>

@@ -13,6 +13,7 @@ import {
   estimationField,
   fetchPage,
   fetchPriorities,
+  fetchSeries,
   fieldList,
   pickEpicLinkField,
   pickEpicNameField,
@@ -20,6 +21,7 @@ import {
   pickTransition,
   plainText,
   readable,
+  seriesJql,
   splitObjective,
   toQuest,
   validateNewQuest,
@@ -1016,6 +1018,68 @@ describe('createQuest', () => {
         title: 'Hilf mir',
       }),
     ).rejects.toThrow(/issuetype is required/)
+  })
+})
+
+describe('seriesJql', () => {
+  it('asks Data Center through its Epic Link field', () => {
+    expect(seriesJql('PRO-100', 'customfield_10101')).toBe('key = PRO-100 OR cf[10101] = PRO-100')
+  })
+
+  it('asks for children through parent where there is no such field', () => {
+    expect(seriesJql('PRO-100', null)).toBe('key = PRO-100 OR parent = PRO-100')
+  })
+})
+
+describe('fetchSeries', () => {
+  const catalogue = [
+    { id: 'customfield_7', name: 'Epic Link', schema: { custom: 'com.pyxis.greenhopper.jira:gh-epic-link' } },
+    { id: 'customfield_9', name: 'Epic Name', schema: { custom: 'com.pyxis.greenhopper.jira:gh-epic-label' } },
+  ]
+  const answering = (issues: unknown[]) =>
+    vi.fn(async (url: string) => (url.endsWith('/field') ? ok(catalogue) : ok({ issues })))
+  const epicIssue = issue({
+    summary: 'Der lange Krieg der Dornen',
+    customfield_9: 'Krieg der Dornen',
+    issuetype: { name: 'Epic' },
+    customfield_1: null,
+    parent: undefined,
+  })
+
+  it('reads an epic and its stories, even when none of them is on a page', async () => {
+    const fetchMock = answering([
+      { ...epicIssue, key: 'PRO-100' },
+      issue({ customfield_1: 3, parent: undefined, priority: { name: 'Mittel' } }),
+      { ...issue({ customfield_1: 5, parent: undefined, priority: { name: 'Mittel' } }), key: 'PRO-43' },
+      { ...issue({ issuetype: { name: 'Epic' }, customfield_1: 13, parent: undefined }), key: 'PRO-150' },
+    ])
+
+    const series = await fetchSeries(jira, { token: 't', email: null }, { fetch: fetchMock as any }, 'PRO-100')
+
+    expect(series.key).toBe('PRO-100')
+    expect(series.name).toBe('Krieg der Dornen')
+    expect(series.webUrl).toBe('https://jira.test/browse/PRO-100')
+    expect(series.quests.map((quest) => quest.key)).toEqual(['PRO-42', 'PRO-43'])
+    expect(series.quests[0]).toMatchObject({ seriesKey: 'PRO-100', seriesName: 'Krieg der Dornen' })
+    expect(series.epic).toMatchObject({ key: 'PRO-100', title: 'Krieg der Dornen', points: 8, experience: 1200 })
+    expect(series.epic!.coins).toEqual({ gold: 2, silver: 40, copper: 0 })
+
+    const searched = fetchMock.mock.calls.map(([url]) => url).find((url) => url.includes('/search'))!
+    expect(decodeURIComponent(searched)).toContain('jql=key = PRO-100 OR cf[7] = PRO-100')
+  })
+
+  it('refuses a key that is no epic', async () => {
+    const fetchMock = answering([issue({ parent: undefined })])
+    await expect(
+      fetchSeries(jira, { token: 't', email: null }, { fetch: fetchMock as any }, 'PRO-42'),
+    ).rejects.toThrow('PRO-42 is not an epic')
+  })
+
+  it('says so when Jira does not hand the epic over', async () => {
+    const fetchMock = answering([])
+    await expect(
+      fetchSeries(jira, { token: 't', email: null }, { fetch: fetchMock as any }, 'PRO-100'),
+    ).rejects.toThrow('PRO-100 is not in Jira or not visible to the token')
   })
 })
 

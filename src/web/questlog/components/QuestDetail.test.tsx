@@ -82,7 +82,7 @@ describe('QuestDetail', () => {
 
   it('leaves out the series when the issue has no parent', () => {
     render(<QuestDetail quest={quest({ seriesKey: null, seriesName: null })} />)
-    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['In Jira öffnen'])
     expect(screen.queryByText('Questreihe')).not.toBeInTheDocument()
   })
 

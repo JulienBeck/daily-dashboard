@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EpicRow } from '../../shared/types.js'
 import { Epics, Headline } from './Epics.js'
 
@@ -122,5 +122,39 @@ describe('Epics', () => {
   it('keeps the headline editable even when the query failed', () => {
     render(<Epics rows={[]} jql={null} error="kaputt" />)
     expect(screen.getByRole('button', { name: /Theme dieses Quartals/ })).toBeInTheDocument()
+  })
+})
+
+describe('Epics opening the questlog', () => {
+  const header = (onOpen?: (key: string) => void) =>
+    render(<Epics rows={[epic(), epic({ key: 'KI-200', summary: 'Abrechnung' })]} jql={null} error={null} onOpen={onOpen} />)
+
+  const card = (key: string) => screen.getByText(key).closest('a') as HTMLAnchorElement
+
+  it('opens the questlog on the clicked epic instead of following the jira link', () => {
+    const onOpen = vi.fn()
+    header(onOpen)
+
+    const followed = fireEvent.click(card('KI-200'))
+
+    expect(onOpen).toHaveBeenCalledWith('KI-200')
+    expect(followed).toBe(false)
+  })
+
+  it('still lets a modified click go to jira', () => {
+    const onOpen = vi.fn()
+    header(onOpen)
+
+    expect(fireEvent.click(card('KI-100'), { ctrlKey: true })).toBe(true)
+    expect(fireEvent.click(card('KI-100'), { metaKey: true })).toBe(true)
+    expect(fireEvent.click(card('KI-100'), { shiftKey: true })).toBe(true)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('keeps the jira link as it was when nobody listens', () => {
+    header()
+
+    expect(card('KI-100')).toHaveAttribute('href', 'https://jira.example.com/browse/KI-100')
+    expect(fireEvent.click(card('KI-100'))).toBe(true)
   })
 })

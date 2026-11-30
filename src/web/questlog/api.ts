@@ -5,6 +5,7 @@ import type {
   QuestDraftInput,
   QuestKind,
   QuestlogInfo,
+  Series,
 } from '../../shared/questlog/types'
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -41,6 +42,11 @@ export const createQuest = (id: string, quest: NewQuestInput) =>
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify(quest),
   }).then(unwrap<{ key: string; webUrl: string }>)
+
+export const getSeries = (key: string) =>
+  fetch(`${base}/api/questlog/series/${encodeURIComponent(key)}`, {
+    headers: { accept: 'application/json' },
+  }).then(unwrap<Series>)
 
 export const getPriorities = () =>
   fetch(`${base}/api/questlog/priorities`, { headers: { accept: 'application/json' } }).then(

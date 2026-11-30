@@ -9,7 +9,7 @@ import {
   levelOf,
   stateOf,
 } from '../../shared/questlog/quest.js'
-import type { PagePayload, Quest, QuestKind } from '../../shared/questlog/types.js'
+import type { PagePayload, Quest, QuestKind, Series } from '../../shared/questlog/types.js'
 import type { JiraConfig, PageConfig } from './config.js'
 
 export interface JiraCredentials {
@@ -714,6 +714,46 @@ export async function createQuest(
     createBody(page, quest, ids, flavor, reporter),
   )
   return { key: created.key, webUrl: `${config.baseUrl}/browse/${created.key}` }
+}
+
+export function seriesJql(key: string, epicLink: string | null): string {
+  const custom = epicLink?.match(/^customfield_(\d+)$/)
+  const link = custom ? `cf[${custom[1]}]` : 'parent'
+  return `key = ${key} OR ${link} = ${key}`
+}
+
+export async function fetchSeries(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  deps: JiraDeps,
+  key: string,
+): Promise<Series> {
+  const flavor = await detectFlavor(config, deps)
+  const ids = await resolveFields(config, credentials, flavor, deps, null)
+  const found = await call<{ issues?: JiraIssue[] }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `/rest/api/${apiPath(flavor)}/search?maxResults=${config.maxQuests + 1}&fields=${fieldList(ids)}&jql=${encodeURIComponent(seriesJql(key, ids.epicLink))}`,
+  )
+  const issues = found.issues ?? []
+  const head = issues.find((issue) => issue.key === key)
+  if (!head) throw new Error(`${key} is not in Jira or not visible to the token`)
+  if (!isSeries(head)) throw new Error(`${key} is not an epic`)
+
+  const title = epicTitle(head, ids)
+  const epic = toQuest({ ...head, fields: { ...head.fields, summary: title } }, config, ids, config.baseUrl)
+  const quests = issues
+    .filter((issue) => issue.key !== key && !isSeries(issue))
+    .map((issue) => ({ ...toQuest(issue, config, ids, config.baseUrl), seriesKey: key, seriesName: title }))
+  return {
+    key,
+    name: title,
+    webUrl: `${config.baseUrl}/browse/${key}`,
+    epic: chainReward(epic, quests),
+    quests,
+  }
 }
 
 export async function fetchPriorities(

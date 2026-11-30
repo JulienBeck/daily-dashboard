@@ -44,6 +44,8 @@ export interface Strings {
   experience: string
   storyPoints: (points: number) => string
   pickAQuest: string
+  openInJira: string
+  openInJiraHint: (key: string) => string
   coins: { gold: string; silver: string; copper: string }
 
   accept: string
@@ -133,6 +135,8 @@ export const de: Strings = {
   experience: 'Erfahrung',
   storyPoints: (points) => `${points} Story ${points === 1 ? 'Point' : 'Points'}`,
   pickAQuest: 'Wähle links eine Quest, um ihren Auftrag zu lesen.',
+  openInJira: 'In Jira öffnen',
+  openInJiraHint: (key) => `${key} in Jira öffnen`,
   coins: { gold: 'Gold', silver: 'Silber', copper: 'Kupfer' },
 
   accept: 'Quest annehmen',
@@ -223,6 +227,8 @@ export const en: Strings = {
   experience: 'Experience',
   storyPoints: (points) => `${points} story ${points === 1 ? 'point' : 'points'}`,
   pickAQuest: 'Pick a quest on the left to read its orders.',
+  openInJira: 'Open in Jira',
+  openInJiraHint: (key) => `Open ${key} in Jira`,
   coins: { gold: 'Gold', silver: 'Silver', copper: 'Copper' },
 
   accept: 'Accept quest',

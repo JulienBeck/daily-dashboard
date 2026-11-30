@@ -24,6 +24,7 @@ interface Props {
   inboxCount: number
   inboxError: string | null
   onOpenInbox: () => void
+  onOpenEpic?: (key: string) => void
 }
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', {
@@ -53,6 +54,7 @@ export function SeasonHeader({
   inboxCount,
   inboxError,
   onOpenInbox,
+  onOpenEpic,
 }: Props) {
   return (
     <header className="panel grid grid-cols-[auto_1fr_auto] items-center gap-5 border-l-[3px] border-l-accent py-2.5">
@@ -85,7 +87,7 @@ export function SeasonHeader({
         </div>
       </div>
 
-      <Epics rows={epics} jql={epicsJql} error={epicsError} />
+      <Epics rows={epics} jql={epicsJql} error={epicsError} onOpen={onOpenEpic} />
 
       <div className="flex gap-2">
         <InboxButton count={inboxCount} error={inboxError} onOpen={onOpenInbox} />

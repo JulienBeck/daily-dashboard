@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useRef, useState } from 'react'
+import { worn } from '../../../shared/avatar.js'
 import * as api from '../../api.js'
 import { CharacterSheet } from './CharacterSheet.js'
 import { createStage } from './scene.js'
+import { Stage, type StageState } from './Stage.js'
+import { useEquipment } from './useEquipment.js'
 
 vi.mock('../../api.js')
 vi.mock('./scene.js', () => ({ createStage: vi.fn(() => new Promise(() => undefined)) }))
@@ -18,8 +22,20 @@ beforeEach(() => {
   vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items })
 })
 
+function Sheet() {
+  const equipment = useEquipment()
+  const focus = useRef<HTMLDivElement>(null)
+  const [stage, setStage] = useState<StageState>('loading')
+  return (
+    <>
+      <Stage body={equipment.body} worn={worn(equipment.items ?? [])} title="Spielfigur von Anna Berg" focus={focus} onState={setStage} />
+      <CharacterSheet equipment={equipment} focus={focus} stage={stage} />
+    </>
+  )
+}
+
 const sheet = async () => {
-  render(<CharacterSheet name="Anna Berg" />)
+  render(<Sheet />)
   await screen.findByRole('button', { name: 'Kopf: Wollkapuze' })
 }
 
@@ -39,7 +55,7 @@ describe('CharacterSheet', () => {
     vi.mocked(api.getEquipment).mockResolvedValue({ body: 'female', items })
     await sheet()
 
-    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), '/avatar/female.glb', false))
+    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), '/avatar/female.glb', false, expect.anything()))
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
@@ -201,9 +217,36 @@ describe('CharacterSheet', () => {
 
   it('says it is loading and why the equipment is missing', async () => {
     vi.mocked(api.getEquipment).mockRejectedValue(new Error('DATABASE_URL ist nicht gesetzt'))
-    render(<CharacterSheet name="Anna Berg" />)
+    render(<Sheet />)
 
     expect(screen.getByText('Ausrüstung wird geladen …')).toBeInTheDocument()
     expect(await screen.findByText('Ausrüstung: DATABASE_URL ist nicht gesetzt')).toBeInTheDocument()
+  })
+})
+
+describe('CharacterSheet in front of the full-window stage', () => {
+  it('hands the stage the empty middle column, so the figure stands there and the rest is backdrop', async () => {
+    await sheet()
+
+    await waitFor(() => expect(createStage).toHaveBeenCalled())
+    const focus = vi.mocked(createStage).mock.calls.at(-1)![3] as HTMLElement
+    expect(focus).toHaveAttribute('data-stage-focus')
+    expect(focus.className).toContain('pointer-events-none')
+  })
+
+  it('says in the middle column that the figure is still loading', async () => {
+    await sheet()
+
+    const focus = document.querySelector('[data-stage-focus]')!
+    expect(within(focus as HTMLElement).getByText('Figur wird geladen …')).toBeInTheDocument()
+    expect(screen.getAllByText('Figur wird geladen …')).toHaveLength(1)
+  })
+
+  it('says so when the 3D view is not available', async () => {
+    vi.mocked(createStage).mockRejectedValue(new Error('no WebGL'))
+    await sheet()
+
+    const focus = document.querySelector('[data-stage-focus]') as HTMLElement
+    expect(await within(focus).findByText('3D-Ansicht nicht verfügbar')).toBeInTheDocument()
   })
 })

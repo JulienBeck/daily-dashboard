@@ -28,6 +28,7 @@ import {
   createQuest,
   fetchPage,
   fetchPriorities,
+  fetchSeries,
   type NewQuest,
 } from './questlog/jira.js'
 import { draftQuest, scribeConfig } from './questlog/scribe.js'
@@ -229,6 +230,7 @@ const pagePayload = (page: PageConfig) =>
 
 function forgetQuestlogPages() {
   for (const page of config.questlog.pages) cache.invalidate(`questlog:${page.id}`)
+  cache.invalidatePrefix('questlog:series:')
   cache.invalidatePrefix('profile:')
 }
 
@@ -256,6 +258,16 @@ app.get('/api/questlog/priorities', async () => {
   guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
   const payload = await cache.get('questlog:priorities', config.questlog.cacheSeconds.jira * 60, () =>
     fetchPriorities(config.questlog.jira, jiraCredentials, deps),
+  )
+  return payload.data
+})
+
+app.get<{ Params: { key: string } }>('/api/questlog/series/:key', async (request) => {
+  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+  guard(isIssueKey(request.params.key), 'Kein gültiger Jira-Schlüssel')
+  const key = request.params.key
+  const payload = await cache.get(`questlog:series:${key}`, config.questlog.cacheSeconds.jira, () =>
+    fetchSeries(config.questlog.jira, jiraCredentials, deps, key),
   )
   return payload.data
 })
