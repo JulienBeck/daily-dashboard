@@ -1,4 +1,11 @@
-import type { PagePayload, Payload, QuestlogInfo } from '../../shared/questlog/types'
+import type {
+  PagePayload,
+  Payload,
+  QuestDraft,
+  QuestDraftInput,
+  QuestKind,
+  QuestlogInfo,
+} from '../../shared/questlog/types'
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -21,6 +28,7 @@ export const getPage = (id: string) =>
   }).then(unwrap<Payload<PagePayload>>)
 
 export interface NewQuestInput {
+  kind: QuestKind
   title: string
   description: string
   points: number | null
@@ -34,7 +42,19 @@ export const createQuest = (id: string, quest: NewQuestInput) =>
     body: JSON.stringify(quest),
   }).then(unwrap<{ key: string; webUrl: string }>)
 
-export const acceptQuest = (id: string, key: string) =>
+export const getPriorities = () =>
+  fetch(`${base}/api/questlog/priorities`, { headers: { accept: 'application/json' } }).then(
+    unwrap<string[]>,
+  )
+
+export const draftQuest = (id: string, input: QuestDraftInput, language: string) =>
+  fetch(`${base}/api/questlog/pages/${encodeURIComponent(id)}/draft`, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ ...input, language }),
+  }).then(unwrap<QuestDraft>)
+
+export const acceptQuest =(id: string, key: string) =>
   fetch(
     `${base}/api/questlog/pages/${encodeURIComponent(id)}/quests/${encodeURIComponent(key)}/accept`,
     { method: 'POST', headers: { accept: 'application/json' } },

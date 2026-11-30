@@ -7,6 +7,7 @@ import { fetchCalendar } from './calendar.js'
 import { forBoard, loadConfig } from './config.js'
 import { fetchMergeRequests, fetchPipelines } from './gitlab.js'
 import type { FastifyRequest } from 'fastify'
+import type { QuestDraftInput } from '../shared/questlog/types.js'
 import { viewerOf } from './identity.js'
 import {
   fetchAvatar,
@@ -26,8 +27,10 @@ import {
   completeQuest,
   createQuest,
   fetchPage,
+  fetchPriorities,
   type NewQuest,
 } from './questlog/jira.js'
+import { draftQuest, scribeConfig } from './questlog/scribe.js'
 import { postgres, retry } from './db.js'
 import { migrate } from './rewards/schema.js'
 import { createPeople } from './rewards/people.js'
@@ -236,6 +239,8 @@ function afterQuestWrite() {
   cache.invalidate('burndown')
 }
 
+const scribe = scribeConfig(process.env)
+
 app.get('/api/questlog', async () => ({
   pages: config.questlog.pages.map((page) => ({
     id: page.id,
@@ -244,7 +249,27 @@ app.get('/api/questlog', async () => ({
   })),
   refreshSeconds: config.questlog.refreshSeconds,
   jiraBaseUrl: config.questlog.jira.baseUrl,
+  canDraft: scribe != null,
 }))
+
+app.get('/api/questlog/priorities', async () => {
+  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+  const payload = await cache.get('questlog:priorities', config.questlog.cacheSeconds.jira * 60, () =>
+    fetchPriorities(config.questlog.jira, jiraCredentials, deps),
+  )
+  return payload.data
+})
+
+app.post<{ Params: { id: string }; Body: Partial<QuestDraftInput> & { language?: string } }>(
+  '/api/questlog/pages/:id/draft',
+  async (request) => {
+    const page = questlogPage(request.params.id)
+    guard(page.create != null, `Auf der Seite „${page.title}“ werden keine Quests erstellt`)
+    guard(scribe != null, 'LLM_API_KEY ist nicht gesetzt')
+    const body = request.body ?? {}
+    return draftQuest(scribe!, body, body.language === 'en' ? 'en' : 'de', deps)
+  },
+)
 
 const people = createPeople(config.questlog.jira, jiraCredentials, deps)
 

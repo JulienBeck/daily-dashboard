@@ -1,6 +1,7 @@
 export interface CreateTarget {
   project: string
   issueType: string
+  epicIssueType: string
   /** Labels stamped on every quest handed out from this page. */
   labels: string[]
 }
@@ -48,6 +49,7 @@ export function parseCreate(raw: unknown): CreateTarget | null {
   return {
     project,
     issueType: String(source.issueType ?? 'Task').trim() || 'Task',
+    epicIssueType: String(source.epicIssueType ?? 'Epic').trim() || 'Epic',
     labels: strings(source.labels),
   }
 }

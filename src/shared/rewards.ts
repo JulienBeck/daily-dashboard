@@ -1,4 +1,3 @@
-import { COPPER_PER_SILVER, SILVER_PER_GOLD } from './questlog/quest.js'
 import type { Coins, Difficulty } from './questlog/types.js'
 
 export interface Person {
@@ -72,11 +71,10 @@ export function split(total: number, weights: readonly number[]): number[] {
     .sort((a, b) => b.rest - a.rest || a.index - b.index)
   for (const { index } of order) {
     if (left <= 0) break
-    parts[index]! += 1
+    parts[index] = parts[index]! + 1
     left -= 1
   }
   return parts
 }
 
-export const toCopper = ({ gold, silver, copper }: Coins) =>
-  (gold * SILVER_PER_GOLD + silver) * COPPER_PER_SILVER + copper
+export { toCopper } from './questlog/quest.js'

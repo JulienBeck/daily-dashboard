@@ -1350,6 +1350,7 @@
 
 .ql .quest-form textarea {
   min-height: 110px;
+  max-height: 50vh;
   resize: vertical;
 }
 
@@ -1357,6 +1358,47 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.ql .quest-form .kind {
+  display: flex;
+  gap: 18px;
+}
+
+.ql .quest-form .kind label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ql .quest-form .kind label:has(input:checked) {
+  color: var(--gold-text);
+}
+
+.ql .quest-form .kind input {
+  accent-color: #c9a24a;
+  box-shadow: none;
+  border: 0;
+}
+
+.ql .quest-form .draft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: -4px;
+}
+
+.ql .quest-form .draft .btn {
+  white-space: nowrap;
+  padding: 0 12px;
+}
+
+.ql .form-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--tan-text);
+  opacity: 0.85;
 }
 
 .ql .quest-form .actions {

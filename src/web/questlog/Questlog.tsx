@@ -6,7 +6,9 @@ import {
   acceptQuest,
   completeQuest,
   createQuest,
+  draftQuest,
   getPage,
+  getPriorities,
   getQuestlog,
   type NewQuestInput,
 } from './api'
@@ -40,9 +42,21 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const [busy, setBusy] = useState<{ key: string; action: QuestAction } | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<Quest | null>(null)
+  const [priorities, setPriorities] = useState<string[] | null>(null)
 
   const pages = useMemo(() => log.data?.pages ?? [], [log.data])
   const active = pageId ?? pages[0]?.id ?? null
+
+  useEffect(() => {
+    if (!formOpen || priorities) return
+    let live = true
+    getPriorities()
+      .then((names) => live && setPriorities(Array.isArray(names) ? names : []))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [formOpen, priorities])
 
   useEffect(() => {
     if (!pageId && pages[0]) setPageId(pages[0].id)
@@ -316,8 +330,10 @@ export function Questlog({ initialKey = null, onClose }: Props) {
         pageTitle={pageInfo?.title ?? ''}
         busy={saving}
         error={formError}
+        priorities={priorities ?? []}
         onSubmit={submit}
         onClose={() => setFormOpen(false)}
+        onDraft={log.data?.canDraft && active ? (input) => draftQuest(active, input, t.lang) : undefined}
       />
     </div>
   )

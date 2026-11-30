@@ -1,4 +1,6 @@
-import type { Coins, Difficulty, Quest, QuestState, Series } from './types.js'
+import type { Coins, Difficulty, Quest, QuestKind, QuestState, Series } from './types.js'
+
+export const isQuestKind = (value: unknown): value is QuestKind => value === 'story' || value === 'epic'
 
 export const COPPER_PER_SILVER = 100
 export const SILVER_PER_GOLD = 100
@@ -38,18 +40,32 @@ export function experienceOf(level: number | null): number {
   return level == null ? 0 : level * 15
 }
 
-const PRIORITY_COPPER: Record<string, number> = {
-  blocker: 125000,
-  highest: 125000,
-  critical: 50000,
-  high: 50000,
-  major: 50000,
-  medium: 9400,
-  normal: 9400,
-  low: 2500,
-  minor: 2500,
-  lowest: 94,
-  trivial: 94,
+export const COPPER_PER_POINT = 3000
+
+const PRIORITY_FACTOR: Record<string, number> = {
+  blocker: 3,
+  highest: 3,
+  'prioritat 1': 3,
+  critical: 2,
+  kritisch: 2,
+  'prioritat 2': 2,
+  high: 1.5,
+  hoch: 1.5,
+  major: 1.5,
+  schwerwiegend: 1.5,
+  zugesagt: 1.5,
+  medium: 1,
+  mittel: 1,
+  normal: 1,
+  'prioritat 3': 1,
+  'ohne prioritat': 1,
+  low: 0.75,
+  niedrig: 0.75,
+  minor: 0.75,
+  'prioritat 4': 0.75,
+  lowest: 0.5,
+  trivial: 0.5,
+  unwesentlich: 0.5,
 }
 
 export function splitCoins(copper: number): Coins {
@@ -59,9 +75,17 @@ export function splitCoins(copper: number): Coins {
   return { gold, silver, copper: total % COPPER_PER_SILVER }
 }
 
-export function coinsFor(priority: string | null): Coins {
-  const key = (priority ?? '').trim().toLowerCase()
-  return splitCoins(PRIORITY_COPPER[key] ?? PRIORITY_COPPER.medium!)
+export function priorityFactor(priority: string | null): number {
+  const key = (priority ?? '').trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+  return PRIORITY_FACTOR[key] ?? 1
+}
+
+export const toCopper = (coins: Coins) =>
+  (coins.gold * SILVER_PER_GOLD + coins.silver) * COPPER_PER_SILVER + coins.copper
+
+export function coinsFor(points: number | null, priority: string | null): Coins {
+  if (points == null || !Number.isFinite(points) || points <= 0) return splitCoins(0)
+  return splitCoins(Math.round(points * COPPER_PER_POINT * priorityFactor(priority)))
 }
 
 export function formatLevel(level: number | null): string {
@@ -115,6 +139,7 @@ export function chainReward(epic: Quest, quests: readonly Quest[]): Quest {
     level,
     difficulty: difficultyOf(points),
     experience: experienceOf(level),
+    coins: splitCoins(quests.reduce((sum, quest) => sum + toCopper(quest.coins), 0)),
   }
 }
 

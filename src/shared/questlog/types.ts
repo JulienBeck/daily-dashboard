@@ -1,5 +1,19 @@
 export type QuestState = 'available' | 'active' | 'complete'
 
+export type QuestKind = 'story' | 'epic'
+
+export interface QuestDraftInput {
+  kind: QuestKind
+  title: string
+  brief: string
+  points: number | null
+}
+
+export interface QuestDraft {
+  title: string
+  description: string
+}
+
 export type Difficulty = 'trivial' | 'easy' | 'standard' | 'difficult' | 'deadly'
 
 export interface Coins {
@@ -64,6 +78,7 @@ export interface QuestlogInfo {
   pages: PageInfo[]
   refreshSeconds: number
   jiraBaseUrl: string
+  canDraft: boolean
 }
 
 export type RewardState = 'pending' | 'paid'

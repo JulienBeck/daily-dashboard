@@ -5,10 +5,11 @@ import {
   countComplete,
   difficultyOf,
   experienceOf,
+  isQuestKind,
   levelOf,
   stateOf,
 } from '../../shared/questlog/quest.js'
-import type { PagePayload, Quest } from '../../shared/questlog/types.js'
+import type { PagePayload, Quest, QuestKind } from '../../shared/questlog/types.js'
 import type { JiraConfig, PageConfig } from './config.js'
 
 export interface JiraCredentials {
@@ -204,7 +205,7 @@ export function toQuest(
     description: body,
     labels: Array.isArray(fields.labels) ? fields.labels.map(String) : [],
     experience: experienceOf(level),
-    coins: coinsFor(fields.priority?.name ?? null),
+    coins: coinsFor(points, fields.priority?.name ?? null),
     webUrl: `${baseUrl}/browse/${issue.key}`,
   }
 }
@@ -630,6 +631,7 @@ export async function abandonQuest(
 }
 
 export interface NewQuest {
+  kind: QuestKind
   title: string
   description: string
   points: number | null
@@ -640,11 +642,14 @@ export function validateNewQuest(input: Partial<NewQuest>): NewQuest {
   const title = String(input.title ?? '').trim()
   if (!title) throw new Error('Nobody hands out a quest without a title')
   if (title.length > 255) throw new Error('The title is longer than Jira allows (255 characters)')
-  const points = input.points == null ? null : Number(input.points)
+  const kind = input.kind ?? 'story'
+  if (!isQuestKind(kind)) throw new Error(`A quest is a story or an epic, not "${String(kind)}"`)
+  const points = input.points == null || kind === 'epic' ? null : Number(input.points)
   if (points != null && (!Number.isFinite(points) || points < 0)) {
     throw new Error('The estimate needs a number from 0 upwards')
   }
   return {
+    kind,
     title,
     description: String(input.description ?? '').trim(),
     points,
@@ -655,20 +660,22 @@ export function validateNewQuest(input: Partial<NewQuest>): NewQuest {
 export function createBody(
   page: PageConfig,
   quest: NewQuest,
-  pointsField: string | null,
+  ids: Pick<FieldIds, 'points' | 'epicName'>,
   flavor: Flavor,
   reporter?: JiraActor,
 ): Record<string, unknown> {
   const create = page.create!
+  const epic = quest.kind === 'epic'
   const fields: Record<string, unknown> = {
     project: { key: create.project },
-    issuetype: { name: create.issueType },
+    issuetype: { name: epic ? create.epicIssueType : create.issueType },
     summary: quest.title,
   }
   if (create.labels.length > 0) fields.labels = create.labels
   if (reporter) fields.reporter = asUser(flavor, reporter)
   if (quest.priority) fields.priority = { name: quest.priority }
-  if (pointsField && quest.points != null) fields[pointsField] = quest.points
+  if (ids.points && quest.points != null) fields[ids.points] = quest.points
+  if (epic && ids.epicName) fields[ids.epicName] = quest.title
   if (quest.description) {
     fields.description =
       flavor === 'cloud'
@@ -696,7 +703,7 @@ export async function createQuest(
   if (!page.create) throw new Error(`The page "${page.title}" hands out no quests`)
   const quest = validateNewQuest(input)
   const flavor = await detectFlavor(config, deps)
-  const { points } = await resolveFields(config, credentials, flavor, deps, page.boardId)
+  const ids = await resolveFields(config, credentials, flavor, deps, page.boardId)
 
   const created = await post<{ key: string }>(
     config,
@@ -704,7 +711,23 @@ export async function createQuest(
     flavor,
     deps,
     `/rest/api/${apiPath(flavor)}/issue`,
-    createBody(page, quest, points, flavor, reporter),
+    createBody(page, quest, ids, flavor, reporter),
   )
   return { key: created.key, webUrl: `${config.baseUrl}/browse/${created.key}` }
+}
+
+export async function fetchPriorities(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  deps: JiraDeps,
+): Promise<string[]> {
+  const flavor = await detectFlavor(config, deps)
+  const answer = await call<{ name?: string }[]>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `/rest/api/${apiPath(flavor)}/priority`,
+  )
+  return (Array.isArray(answer) ? answer : []).map((entry) => String(entry.name ?? '')).filter(Boolean)
 }

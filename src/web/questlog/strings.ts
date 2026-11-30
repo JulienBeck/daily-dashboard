@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Filter } from '../../shared/questlog/quest'
-import type { QuestState } from '../../shared/questlog/types'
+import type { QuestKind, QuestState } from '../../shared/questlog/types'
 
 export type Lang = 'de' | 'en'
 
@@ -78,6 +78,17 @@ export interface Strings {
   fieldBrief: string
   fieldPoints: string
   fieldPriority: string
+  fieldKind: string
+  kinds: Record<QuestKind, string>
+  priorityDefault: string
+  briefPlaceholder: string
+  draft: string
+  drafting: string
+  draftHint: string
+  draftNote: string
+  draftUndo: string
+  rewardPreview: (experience: string, coins: string) => string
+  rewardChain: string
   submit: string
   submitting: string
   cancel: string
@@ -157,6 +168,17 @@ export const de: Strings = {
   fieldBrief: 'Auftrag',
   fieldPoints: 'Story Points',
   fieldPriority: 'Priorität',
+  fieldKind: 'Art',
+  kinds: { story: 'Quest', epic: 'Questreihe' },
+  priorityDefault: 'Jira-Vorgabe',
+  briefPlaceholder: 'Worum geht es? Stichworte genügen — technische Begriffe bleiben wörtlich erhalten.',
+  draft: 'Ausformulieren',
+  drafting: 'Wird ausformuliert …',
+  draftHint: 'Titel und Auftrag von der KI als Quest ausformulieren lassen; danach gegenlesen und anpassen',
+  draftNote: 'Entwurf der KI — vor dem Aushändigen gegenlesen',
+  draftUndo: 'Entwurf verwerfen',
+  rewardPreview: (experience, coins) => `Belohnung: ${experience} XP · ${coins}`,
+  rewardChain: 'Belohnung: die Summe der Quests in dieser Reihe',
   submit: 'Aushändigen',
   submitting: 'Wird ausgehändigt …',
   cancel: 'Abbrechen',
@@ -236,6 +258,17 @@ export const en: Strings = {
   fieldBrief: 'Orders',
   fieldPoints: 'Story points',
   fieldPriority: 'Priority',
+  fieldKind: 'Kind',
+  kinds: { story: 'Quest', epic: 'Quest chain' },
+  priorityDefault: 'Jira default',
+  briefPlaceholder: 'What is it about? Keywords are enough — technical terms are kept word for word.',
+  draft: 'Write it up',
+  drafting: 'Writing …',
+  draftHint: 'Let the AI write title and orders up as a quest; read and adjust them afterwards',
+  draftNote: 'AI draft — read it before handing it out',
+  draftUndo: 'Discard draft',
+  rewardPreview: (experience, coins) => `Reward: ${experience} XP · ${coins}`,
+  rewardChain: 'Reward: the sum of the quests in this chain',
   submit: 'Hand out',
   submitting: 'Handing out …',
   cancel: 'Cancel',

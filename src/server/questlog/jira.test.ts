@@ -12,6 +12,7 @@ import {
   epicTitle,
   estimationField,
   fetchPage,
+  fetchPriorities,
   fieldList,
   pickEpicLinkField,
   pickEpicNameField,
@@ -41,7 +42,7 @@ const page: PageConfig = {
   title: 'KI',
   boardId: 7,
   jql: null,
-  create: { project: 'PRO', issueType: 'Task', labels: ['questlog'] },
+  create: { project: 'PRO', issueType: 'Task', epicIssueType: 'Epic', labels: ['questlog'] },
 }
 
 const issue = (over: Record<string, any> = {}) => ({
@@ -203,6 +204,7 @@ describe('toQuest', () => {
       seriesKey: 'PRO-100',
       seriesName: 'Krieg der Dornen',
       experience: 1650,
+      coins: { gold: 4, silver: 95, copper: 0 },
       objective: 'Sprich mit Mathias Shaw.',
       description: 'Die Allianz braucht dich.',
       webUrl: 'https://jira.test/browse/PRO-42',
@@ -400,11 +402,20 @@ describe('fieldList', () => {
 describe('validateNewQuest', () => {
   it('trims and keeps the values', () => {
     expect(validateNewQuest({ title: '  Hilf mir  ', points: 3, priority: 'Major' })).toEqual({
+      kind: 'story',
       title: 'Hilf mir',
       description: '',
       points: 3,
       priority: 'Major',
     })
+  })
+
+  it('drops the estimate of an epic, which is worth what its stories are', () => {
+    expect(validateNewQuest({ kind: 'epic', title: 'Reihe', points: 8 })).toMatchObject({ kind: 'epic', points: null })
+  })
+
+  it('refuses a kind it does not know', () => {
+    expect(() => validateNewQuest({ kind: 'bug' as never, title: 'a' })).toThrow(/story or an epic/)
   })
 
   it('refuses a quest without a title', () => {
@@ -421,10 +432,11 @@ describe('validateNewQuest', () => {
 })
 
 describe('createBody', () => {
-  const quest = { title: 'Hilf mir', description: 'Eins\n\nZwei', points: 3, priority: 'Major' }
+  const quest = { kind: 'story' as const, title: 'Hilf mir', description: 'Eins\n\nZwei', points: 3, priority: 'Major' }
+  const ids = { points: 'customfield_1', epicName: 'customfield_9' }
 
   it('builds the Data Center body with plain text', () => {
-    expect(createBody(page, quest, 'customfield_1', 'server')).toEqual({
+    expect(createBody(page, quest, ids, 'server')).toEqual({
       fields: {
         project: { key: 'PRO' },
         issuetype: { name: 'Task' },
@@ -438,20 +450,31 @@ describe('createBody', () => {
   })
 
   it('wraps the description in ADF for Cloud', () => {
-    const body = createBody(page, quest, 'customfield_1', 'cloud') as any
+    const body = createBody(page, quest, ids, 'cloud') as any
     expect(body.fields.description.type).toBe('doc')
     expect(body.fields.description.content).toHaveLength(2)
   })
 
   it('leaves the reporter to Jira when nobody is signed in', () => {
-    const body = createBody(page, quest, null, 'server') as any
+    const body = createBody(page, quest, { points: null, epicName: null }, 'server') as any
     expect(body.fields.reporter).toBeUndefined()
     expect(body.fields.customfield_1).toBeUndefined()
   })
 
+  it('files an epic under the epic type and gives it the Epic Name Data Center insists on', () => {
+    const body = createBody(page, { ...quest, kind: 'epic', points: null }, ids, 'server') as any
+    expect(body.fields.issuetype).toEqual({ name: 'Epic' })
+    expect(body.fields.customfield_9).toBe('Hilf mir')
+    expect(body.fields.customfield_1).toBeUndefined()
+  })
+
+  it('names no Epic Name on a story', () => {
+    expect((createBody(page, quest, ids, 'server') as any).fields.customfield_9).toBeUndefined()
+  })
+
   it('leaves out an empty description and empty labels', () => {
-    const bare: PageConfig = { ...page, create: { project: 'PRO', issueType: 'Bug', labels: [] } }
-    const body = createBody(bare, { ...quest, description: '' }, null, 'server') as any
+    const bare: PageConfig = { ...page, create: { project: 'PRO', issueType: 'Bug', epicIssueType: 'Epic', labels: [] } }
+    const body = createBody(bare, { ...quest, description: '' }, { points: null, epicName: null }, 'server') as any
     expect(body.fields.description).toBeUndefined()
     expect(body.fields.labels).toBeUndefined()
   })
@@ -951,6 +974,27 @@ describe('createQuest', () => {
     expect(posted![0]).toBe('https://jira.test/rest/api/2/issue')
   })
 
+  it('looks the Epic Name field up before it files an epic', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: any) => {
+      if (url.endsWith('/field')) {
+        return ok([
+          { id: 'customfield_1', name: 'Story Points', schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:float' } },
+          { id: 'customfield_9', name: 'Epic Name', schema: { custom: 'com.pyxis.greenhopper.jira:gh-epic-label' } },
+        ])
+      }
+      if (init?.method === 'POST') return ok({ key: 'PRO-78' })
+      return ok({})
+    })
+    await createQuest(jira, { ...page, boardId: null }, { token: 't', email: null }, { fetch: fetchMock as any }, {
+      kind: 'epic',
+      title: 'Der lange Marsch',
+    })
+
+    const posted = JSON.parse((fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1] as any).body)
+    expect(posted.fields.issuetype).toEqual({ name: 'Epic' })
+    expect(posted.fields.customfield_9).toBe('Der lange Marsch')
+  })
+
   it('refuses a page that hands out no quests', async () => {
     const readOnly: PageConfig = { ...page, create: null }
     await expect(
@@ -972,6 +1016,25 @@ describe('createQuest', () => {
         title: 'Hilf mir',
       }),
     ).rejects.toThrow(/issuetype is required/)
+  })
+})
+
+describe('fetchPriorities', () => {
+  it('offers the priorities the instance really has, in its order', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      void url
+      return ok([{ name: 'Blocker' }, { name: 'Mittel' }, {}, { name: 'Niedrig' }])
+    })
+
+    const names = await fetchPriorities(jira, { token: 't', email: null }, { fetch: fetchMock as any })
+
+    expect(names).toEqual(['Blocker', 'Mittel', 'Niedrig'])
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://jira.test/rest/api/2/priority')
+  })
+
+  it('treats an answer that is not a list as no priorities', async () => {
+    const fetchMock = vi.fn(async () => ok({ html: 'proxy page' }))
+    expect(await fetchPriorities(jira, { token: 't', email: null }, { fetch: fetchMock as any })).toEqual([])
   })
 })
 
@@ -1033,10 +1096,10 @@ describe('acting for the signed-in person', () => {
   })
 
   it('makes that person the giver of a new quest', () => {
-    const quest = { title: 'Hilf mir', description: '', points: null, priority: null }
+    const quest = { kind: 'story' as const, title: 'Hilf mir', description: '', points: null, priority: null }
 
-    expect((createBody(page, quest, null, 'server', dietrich) as any).fields.reporter).toEqual({ name: 'D.Dietrich' })
-    expect((createBody(page, quest, null, 'cloud', { accountId: 'acc-7' }) as any).fields.reporter).toEqual({
+    expect((createBody(page, quest, { points: null, epicName: null }, 'server', dietrich) as any).fields.reporter).toEqual({ name: 'D.Dietrich' })
+    expect((createBody(page, quest, { points: null, epicName: null }, 'cloud', { accountId: 'acc-7' }) as any).fields.reporter).toEqual({
       accountId: 'acc-7',
     })
   })

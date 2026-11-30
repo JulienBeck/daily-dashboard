@@ -96,15 +96,45 @@ describe('splitCoins', () => {
 })
 
 describe('coinsFor', () => {
-  it('pays more for a higher priority', () => {
-    expect(coinsFor('Blocker').gold).toBeGreaterThan(coinsFor('Major').gold)
-    expect(coinsFor('Trivial')).toEqual({ gold: 0, silver: 0, copper: 94 })
+  it('pays thirty silver per point at medium priority', () => {
+    expect(coinsFor(1, 'Mittel')).toEqual({ gold: 0, silver: 30, copper: 0 })
+    expect(coinsFor(3, 'Mittel')).toEqual({ gold: 0, silver: 90, copper: 0 })
+    expect(coinsFor(8, 'Mittel')).toEqual({ gold: 2, silver: 40, copper: 0 })
   })
 
-  it('ignores case and falls back to medium', () => {
-    expect(coinsFor('major')).toEqual(coinsFor('Major'))
-    expect(coinsFor('Gibt es nicht')).toEqual(coinsFor('Medium'))
-    expect(coinsFor(null)).toEqual(coinsFor('Medium'))
+  it('scales the pay with the priority', () => {
+    expect(coinsFor(2, 'Blocker')).toEqual({ gold: 1, silver: 80, copper: 0 })
+    expect(coinsFor(2, 'Kritisch')).toEqual({ gold: 1, silver: 20, copper: 0 })
+    expect(coinsFor(2, 'Schwerwiegend')).toEqual({ gold: 0, silver: 90, copper: 0 })
+    expect(coinsFor(2, 'Niedrig')).toEqual({ gold: 0, silver: 45, copper: 0 })
+    expect(coinsFor(2, 'Unwesentlich')).toEqual({ gold: 0, silver: 30, copper: 0 })
+  })
+
+  it('knows the English names Cloud and older instances use', () => {
+    expect(coinsFor(2, 'Critical')).toEqual(coinsFor(2, 'Kritisch'))
+    expect(coinsFor(2, 'major')).toEqual(coinsFor(2, 'Hoch'))
+    expect(coinsFor(2, 'Trivial')).toEqual(coinsFor(2, 'Unwesentlich'))
+  })
+
+  it('reads the numbered priorities with or without the umlaut', () => {
+    expect(coinsFor(2, 'Priorität 1')).toEqual(coinsFor(2, 'Blocker'))
+    expect(coinsFor(2, 'Priorität 2')).toEqual(coinsFor(2, 'Kritisch'))
+    expect(coinsFor(2, 'Prioritat 4')).toEqual(coinsFor(2, 'Niedrig'))
+    expect(coinsFor(2, 'Ohne Priorität')).toEqual(coinsFor(2, 'Mittel'))
+  })
+
+  it('counts an unknown or missing priority as medium', () => {
+    expect(coinsFor(2, 'Gibt es nicht')).toEqual(coinsFor(2, 'Mittel'))
+    expect(coinsFor(2, null)).toEqual(coinsFor(2, 'Mittel'))
+  })
+
+  it('pays nothing for a quest without an estimate, like the experience', () => {
+    expect(coinsFor(null, 'Blocker')).toEqual({ gold: 0, silver: 0, copper: 0 })
+    expect(coinsFor(0, 'Blocker')).toEqual({ gold: 0, silver: 0, copper: 0 })
+  })
+
+  it('pays half points too', () => {
+    expect(coinsFor(0.5, 'Mittel')).toEqual({ gold: 0, silver: 15, copper: 0 })
   })
 })
 
@@ -184,6 +214,14 @@ describe('chainReward', () => {
     const reward = chainReward(epic, [quest({ points: null }), quest({ points: null })])
     expect(reward.points).toBeNull()
     expect(reward.level).toBeNull()
+  })
+
+  it('pays what its stories pay together', () => {
+    const reward = chainReward(epic, [
+      quest({ coins: { gold: 0, silver: 90, copper: 0 } }),
+      quest({ coins: { gold: 1, silver: 20, copper: 5 } }),
+    ])
+    expect(reward.coins).toEqual({ gold: 2, silver: 10, copper: 5 })
   })
 
   it('counts a chain in which only some stories carry an estimate', () => {

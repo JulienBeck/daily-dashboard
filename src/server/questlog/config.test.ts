@@ -7,12 +7,17 @@ describe('parseCreate', () => {
     expect(parseCreate(null)).toBeNull()
   })
 
-  it('defaults the issue type to Task', () => {
+  it('defaults the issue type to Task and the chain type to Epic', () => {
     expect(parseCreate({ project: 'PRO' })).toEqual({
       project: 'PRO',
       issueType: 'Task',
+      epicIssueType: 'Epic',
       labels: [],
     })
+  })
+
+  it('takes a renamed epic type', () => {
+    expect(parseCreate({ project: 'PRO', epicIssueType: 'Initiative' })?.epicIssueType).toBe('Initiative')
   })
 })
 

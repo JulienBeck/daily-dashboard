@@ -509,7 +509,7 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 | Schlüssel | Wirkung |
 |---|---|
 | `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title`, `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite „Sprint“ aus `jira.boardId`/`jira.jql`** |
-| `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests |
+| `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests; `epicIssueType` (Vorgabe `Epic`) für Questreihen |
 | `questlog.jira.maxQuests` | wie viele Vorgänge je Seite geholt werden, Vorgabe 100 |
 | `questlog.jira.epicLinkField` / `epicNameField` | nur nötig, wenn die Felder in der Instanz umbenannt wurden |
 | `questlog.refreshSeconds` | wie oft das offene Buch nachlädt, Vorgabe 120 |
@@ -519,6 +519,40 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 legt Vorgänge an. Der `JIRA_TOKEN` braucht dafür **Create Issues** in jedem Projekt aus
 `questlog.pages[].create`, und das Board gehört hinter eine Anmeldung — wer die Adresse kennt,
 vergibt sonst Quests im Namen des Token-Besitzers.
+
+### Quests anlegen und ausformulieren
+
+Der Dialog „Quest erstellen“ legt wahlweise eine **Quest** (Story, `issueType`) oder eine
+**Questreihe** (Epic, `epicIssueType`) an. Ein Epic bekommt kein eigenes Estimate, sein
+Titel geht in Data Center zusätzlich ins Pflichtfeld „Epic Name“. Die Prioritäten kommen aus
+Jira (`/api/questlog/priorities`), vorausgewählt ist `Mittel` bzw. `Medium`.
+
+„Ausformulieren“ schickt Art, Titel, Notiz und Estimate an ein LLM und ersetzt Titel und
+Auftrag durch den Entwurf. Der Text bleibt im Dialog editierbar, erst „Aushändigen“ legt den
+Vorgang an; „Entwurf verwerfen“ holt die eigenen Worte zurück. Prompt und Vorlage stehen in
+`src/server/questlog/scribe.ts`: technische Begriffe wörtlich, nichts dazuerfinden, Fehlendes
+unter „Offene Fragen“, Abschnitte als Jira-Wiki-Markup (`h4. Ziel`, `h4. Aufgaben`,
+`h4. Erfüllt, wenn` bzw. `h4. Etappen` bei einer Reihe).
+
+| Variable | Wirkung |
+|---|---|
+| `LLM_API_KEY` | schaltet „Ausformulieren“ ein; leer blendet den Knopf aus |
+| `LLM_BASE_URL` | OpenAI-kompatibler Endpunkt, Vorgabe `https://api.mistral.ai/v1` |
+| `LLM_MODEL` | Vorgabe `mistral-medium-latest` |
+
+Titel und Notiz der neuen Quest verlassen dabei das Haus — an den Anbieter hinter
+`LLM_BASE_URL`.
+
+### Belohnung
+
+| Größe | Formel |
+|---|---|
+| Erfahrung | 150 XP je Story Point |
+| Münzen | 30 Silber je Story Point × Faktor der Priorität: Blocker/Priorität 1 ×3, Kritisch/Priorität 2 ×2, Hoch/Schwerwiegend/Zugesagt ×1,5, Mittel ×1, Niedrig/Priorität 4 ×0,75, Unwesentlich ×0,5. Deutsche und englische Namen gelten gleich, unbekannte wie Mittel |
+| ohne Estimate | weder XP noch Münzen |
+| Questreihe | Summe ihrer Quests |
+
+Bereits abgegebene Quests behalten den Betrag, mit dem sie in die Datenbank geschrieben wurden.
 
 ## Profil, Belohnungen und Posteingang
 

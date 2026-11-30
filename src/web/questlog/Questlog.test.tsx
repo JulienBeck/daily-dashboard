@@ -40,6 +40,7 @@ const info: QuestlogInfo = {
   ],
   refreshSeconds: 0,
   jiraBaseUrl: 'https://jira.test',
+  canDraft: true,
 }
 
 const payload = (quests: Quest[], over: Partial<PagePayload> = {}): Payload<PagePayload> => ({
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getQuestlog).mockResolvedValue(info)
   vi.mocked(api.getPage).mockResolvedValue(payload(quests))
+  vi.mocked(api.getPriorities).mockResolvedValue(['Blocker', 'Kritisch', 'Mittel', 'Niedrig'])
 })
 
 describe('Questlog in English', () => {
@@ -118,6 +120,12 @@ describe('Questlog in English', () => {
     expect(await screen.findByText('Julien took PRO-1')).toBeInTheDocument()
   })
 })
+
+const openForm = async () => {
+  render(<Questlog />)
+  await screen.findByText('Quests: 1/2')
+  await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
+}
 
 describe('Questlog', () => {
   it('opens the first page and selects the first quest', async () => {
@@ -175,18 +183,16 @@ describe('Questlog', () => {
       key: 'PRO-77',
       webUrl: 'https://jira.test/browse/PRO-77',
     })
-    render(<Questlog />)
-    await screen.findByText('Quests: 1/2')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
+    await openForm()
     await userEvent.type(screen.getByLabelText('Titel'), 'Hilf mir')
     await userEvent.type(screen.getByLabelText('Auftrag'), 'Sprich mit Shaw.')
     await userEvent.type(screen.getByLabelText('Story Points'), '5')
-    await userEvent.selectOptions(screen.getByLabelText('Priorität'), 'Blocker')
+    await userEvent.selectOptions(await screen.findByLabelText('Priorität'), 'Blocker')
     await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
 
     await waitFor(() =>
       expect(api.createQuest).toHaveBeenCalledWith('ki', {
+        kind: 'story',
         title: 'Hilf mir',
         description: 'Sprich mit Shaw.',
         points: 5,
@@ -201,10 +207,7 @@ describe('Questlog', () => {
 
   it('keeps the form open and shows what Jira complained about', async () => {
     vi.mocked(api.createQuest).mockRejectedValue(new Error('Jira 403 Forbidden'))
-    render(<Questlog />)
-    await screen.findByText('Quests: 1/2')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
+    await openForm()
     await userEvent.type(screen.getByLabelText('Titel'), 'Hilf mir')
     await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
 
@@ -212,11 +215,167 @@ describe('Questlog', () => {
     expect(screen.getByLabelText('Titel')).toBeInTheDocument()
   })
 
-  it('starts the form blank when it is opened again', async () => {
-    render(<Questlog />)
-    await screen.findByText('Quests: 1/2')
+  it('offers the priorities of this Jira and starts on medium', async () => {
+    await openForm()
 
+    const priority = screen.getByLabelText('Priorität')
+    await waitFor(() => expect(priority).toHaveValue('Mittel'))
+    expect([...priority.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+      'Jira-Vorgabe',
+      'Blocker',
+      'Kritisch',
+      'Mittel',
+      'Niedrig',
+    ])
+  })
+
+  it('leaves the priority to Jira when the list cannot be read', async () => {
+    vi.mocked(api.getPriorities).mockRejectedValue(new Error('403'))
+    vi.mocked(api.createQuest).mockResolvedValue({ key: 'PRO-77', webUrl: '' })
+    await openForm()
+    await userEvent.type(screen.getByLabelText('Titel'), 'Hilf mir')
+    await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
+
+    await waitFor(() => expect(api.createQuest).toHaveBeenCalledWith('ki', expect.objectContaining({ priority: null })))
+  })
+
+  it('asks for the priorities again when the dialog is reopened after a failure', async () => {
+    vi.mocked(api.getPriorities).mockRejectedValueOnce(new Error('403'))
+    await openForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+    expect(api.getPriorities).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for the priorities only once while they are known', async () => {
+    await openForm()
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+    await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
+
+    expect(api.getPriorities).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows what the quest will pay, growing with points and priority', async () => {
+    await openForm()
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+
+    expect(screen.getByText('Belohnung: 0 XP · 0 Kupfer')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Story Points'), '3')
+    expect(screen.getByText('Belohnung: 450 XP · 90 Silber')).toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Priorität'), 'Kritisch')
+    expect(screen.getByText('Belohnung: 450 XP · 1 Gold 80 Silber')).toBeInTheDocument()
+  })
+
+  it('hands out a quest chain as an epic, without an estimate of its own', async () => {
+    vi.mocked(api.createQuest).mockResolvedValue({ key: 'PRO-200', webUrl: '' })
+    await openForm()
+
+    await userEvent.type(screen.getByLabelText('Story Points'), '5')
+    await userEvent.click(screen.getByRole('radio', { name: 'Questreihe' }))
+
+    expect(screen.queryByLabelText('Story Points')).not.toBeInTheDocument()
+    expect(screen.getByText('Belohnung: die Summe der Quests in dieser Reihe')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Titel'), 'Der lange Marsch')
+    await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
+
+    await waitFor(() =>
+      expect(api.createQuest).toHaveBeenCalledWith('ki', expect.objectContaining({ kind: 'epic', points: null })),
+    )
+  })
+
+  it('lets the AI write the quest up, and the text stays editable before it is handed out', async () => {
+    vi.mocked(api.draftQuest).mockResolvedValue({
+      title: 'Der Fluch der verlorenen Umlaute',
+      description: 'Die Gilde klagt.\n\nh4. Ziel\nUmlaute werden gefunden.',
+    })
+    vi.mocked(api.createQuest).mockResolvedValue({ key: 'PRO-78', webUrl: '' })
+    await openForm()
+
+    await userEvent.type(screen.getByLabelText('Titel'), 'Suche')
+    await userEvent.type(screen.getByLabelText('Auftrag'), 'Umlaute kaputt')
+    await userEvent.type(screen.getByLabelText('Story Points'), '2')
+    await userEvent.click(screen.getByRole('button', { name: 'Ausformulieren' }))
+
+    expect(api.draftQuest).toHaveBeenCalledWith('ki', { kind: 'story', title: 'Suche', brief: 'Umlaute kaputt', points: 2 }, 'de')
+    expect(await screen.findByLabelText('Titel')).toHaveValue('Der Fluch der verlorenen Umlaute')
+    expect(screen.getByLabelText('Auftrag')).toHaveValue('Die Gilde klagt.\n\nh4. Ziel\nUmlaute werden gefunden.')
+    expect(screen.getByText('Entwurf der KI — vor dem Aushändigen gegenlesen')).toBeInTheDocument()
+    expect(api.createQuest).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText('Titel'), '!')
+    await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
+
+    await waitFor(() =>
+      expect(api.createQuest).toHaveBeenCalledWith(
+        'ki',
+        expect.objectContaining({
+          title: 'Der Fluch der verlorenen Umlaute!',
+          description: 'Die Gilde klagt.\n\nh4. Ziel\nUmlaute werden gefunden.',
+        }),
+      ),
+    )
+  })
+
+  it('lets the orders field grow with a drafted text', async () => {
+    vi.mocked(api.draftQuest).mockResolvedValue({ title: 'Entwurf', description: Array.from({ length: 9 }, () => 'x').join('\n') })
+    await openForm()
+    await userEvent.type(screen.getByLabelText('Titel'), 'Suche')
+    expect(screen.getByLabelText('Auftrag')).toHaveAttribute('rows', '5')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ausformulieren' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Auftrag')).toHaveAttribute('rows', '10'))
+  })
+
+  it('brings the own words back when the draft is discarded', async () => {
+    vi.mocked(api.draftQuest).mockResolvedValue({ title: 'Entwurf', description: 'Text' })
+    await openForm()
+    await userEvent.type(screen.getByLabelText('Titel'), 'Suche')
+    await userEvent.type(screen.getByLabelText('Auftrag'), 'kaputt')
+    await userEvent.click(screen.getByRole('button', { name: 'Ausformulieren' }))
+    await screen.findByText('Entwurf der KI — vor dem Aushändigen gegenlesen')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entwurf verwerfen' }))
+
+    expect(screen.getByLabelText('Titel')).toHaveValue('Suche')
+    expect(screen.getByLabelText('Auftrag')).toHaveValue('kaputt')
+    expect(screen.queryByRole('button', { name: 'Entwurf verwerfen' })).not.toBeInTheDocument()
+  })
+
+  it('says why the draft failed and keeps what was typed', async () => {
+    vi.mocked(api.draftQuest).mockRejectedValue(new Error('LLM_API_KEY ist nicht gesetzt'))
+    await openForm()
+    await userEvent.type(screen.getByLabelText('Titel'), 'Suche')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ausformulieren' }))
+
+    expect(await screen.findByText('LLM_API_KEY ist nicht gesetzt')).toBeInTheDocument()
+    expect(screen.getByLabelText('Titel')).toHaveValue('Suche')
+  })
+
+  it('offers no drafting while there is nothing to write up', async () => {
+    await openForm()
+
+    expect(screen.getByRole('button', { name: 'Ausformulieren' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Auftrag'), 'x')
+    expect(screen.getByRole('button', { name: 'Ausformulieren' })).toBeEnabled()
+  })
+
+  it('offers no drafting without an LLM key on the server', async () => {
+    vi.mocked(api.getQuestlog).mockResolvedValue({ ...info, canDraft: false })
+    await openForm()
+
+    expect(screen.queryByRole('button', { name: 'Ausformulieren' })).not.toBeInTheDocument()
+  })
+
+  it('starts the form blank when it is opened again', async () => {
+    await openForm()
     await userEvent.type(screen.getByLabelText('Titel'), 'Verworfen')
     await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
