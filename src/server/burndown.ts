@@ -17,6 +17,7 @@ export interface ChartChange {
 
 export interface ScopeChangeChart {
   startTime?: number
+  activatedTime?: number
   endTime?: number
   now?: number
   changes?: Record<string, ChartChange[]>
@@ -61,7 +62,7 @@ export function toBurndown(
     .filter((stamp) => Number.isFinite(stamp))
     .sort((left, right) => left - right)
 
-  const start = chart.startTime ?? (sprint.startDate ? Date.parse(sprint.startDate) : stamps[0]) ?? 0
+  const start = chart.activatedTime ?? chart.startTime ?? (sprint.startDate ? Date.parse(sprint.startDate) : stamps[0]) ?? 0
   const end = chart.endTime ?? (sprint.endDate ? Date.parse(sprint.endDate) : start)
 
   let startScope = 0

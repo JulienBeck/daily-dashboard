@@ -48,6 +48,23 @@ describe('toBurndown', () => {
     expect(remainingAt(result, 0)).toBe(16)
   })
 
+  it('measures the committed scope when the sprint was activated, not when it was planned to start', () => {
+    const lateStart: ScopeChangeChart = {
+      startTime: START,
+      activatedTime: START + 3_600_000,
+      endTime: END,
+      statisticField: { fieldId: 'customfield_10002' },
+      changes: {
+        [String(START + 600_000)]: [{ key: 'AI-1', added: true }],
+        [String(START + 1_200_000)]: [{ key: 'AI-1', statC: { newValue: 8 } }],
+        [String(START + 7_200_000)]: [{ key: 'AI-2', added: true, statC: { newValue: 3 } }],
+      },
+    }
+    const result = toBurndown(lateStart, sprint, new Date(START))
+    expect(result.startScope).toBe(8)
+    expect(result.start).toBe(new Date(START + 3_600_000).toISOString())
+  })
+
   it('burns the estimate down when an issue reaches the done column', () => {
     const result = toBurndown(chart, sprint, new Date(START))
     expect(remainingAt(result, 1)).toBe(11)
