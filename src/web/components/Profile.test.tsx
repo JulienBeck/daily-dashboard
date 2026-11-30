@@ -187,11 +187,12 @@ describe('ProfileWindow layout', () => {
     expect(screen.getByRole('link', { name: /PRO-3990/ }).closest('ul')!.className).toContain('scroller')
   })
 
-  it('lets the equipment column scroll when an open slot list makes it taller than the window', () => {
+  it('keeps the equipment column unclipped, so the choice next to a slot can overlap the figure', () => {
     windowWith(profile())
     const sheet = screen.getByRole('region', { name: 'Ausrüstung' })
 
-    expect(sheet.className).toContain('scroller')
+    expect(sheet.className).not.toContain('scroller')
+    expect(sheet.className).not.toMatch(/overflow-/)
     expect(sheet.className).toContain('min-h-0')
   })
 })
