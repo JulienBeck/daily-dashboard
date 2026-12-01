@@ -71,7 +71,7 @@ export function split(total: number, weights: readonly number[]): number[] {
     .sort((a, b) => b.rest - a.rest || a.index - b.index)
   for (const { index } of order) {
     if (left <= 0) break
-    Show a local backdrop picture across the full stage widthparts[index] = parts[index]! + 1
+    parts[index] = parts[index]! + 1
     left -= 1
   }
   return parts
