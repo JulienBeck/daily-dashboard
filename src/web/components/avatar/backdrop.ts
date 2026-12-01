@@ -25,6 +25,7 @@ export interface Backdrop {
   root: Object3D
   ready: Promise<void>
   update(seconds: number): void
+  fit(aspect: number): void
   dispose(): void
 }
 
@@ -53,6 +54,7 @@ interface Motion {
 }
 
 export const EYE = { y: 0.9, z: 5.6 }
+export const PICTURE = 'picture.webp'
 const UNIT = 100
 const SUN = { u: 6.65, v: 8.2 }
 const SHADOW = { u: -0.35, v: -0.3 }
@@ -88,6 +90,26 @@ export function motion(name: string, seconds: number, phase: number) {
 
 export function drift(start: number, speed: number, seconds: number, span: number): number {
   return ((((start + speed * seconds + span / 2) % span) + span) % span) - span / 2
+}
+
+export function cover(texture: Texture, aspect: number) {
+  const { width, height } = texture.image as { width: number; height: number }
+  const ratio = width / height
+  const x = Math.min(1, aspect / ratio)
+  const y = Math.min(1, ratio / aspect)
+  texture.repeat.set(x, y)
+  texture.offset.set((1 - x) / 2, (1 - y) / 2)
+}
+
+function release(object: Object3D) {
+  object.traverse((node) => {
+    const mesh = node as Mesh
+    if (!mesh.geometry) return
+    mesh.geometry.dispose()
+    const material = mesh.material as Material & { map?: Texture | null }
+    material.map?.dispose()
+    material.dispose()
+  })
 }
 
 function alpha(width: number, height: number, shape: (u: number, v: number) => number): DataTexture {
@@ -262,12 +284,15 @@ export function createBackdrop(scene: Scene, base: string, sources: Sources = br
   const root = new Group()
   root.name = 'backdrop'
   const fan = rays(rng)
-  const flock = birds(rng)
+  let beams = fan.rays
+  let flock = birds(rng)
   root.add(sky(), sun(), fan.group, terrace(), ...flock.map((bird) => bird.object))
   scene.add(root)
 
   const sheets: Sheet[] = []
   let clock = 0
+  let aspect = 1
+  let picture: Texture | null = null
   let gone = false
 
   const update = (seconds: number) => {
@@ -278,7 +303,7 @@ export function createBackdrop(scene: Scene, base: string, sources: Sources = br
       sheet.mesh.position.y = sheet.home.y + offset.v * sheet.home.scale
       sheet.mesh.rotation.z = offset.roll
     }
-    for (const ray of fan.rays) {
+    for (const ray of beams) {
       ray.mesh.rotation.z = ray.angle + 0.03 * Math.sin(seconds * 0.15 + ray.phase)
       ;(ray.mesh.material as MeshBasicMaterial).opacity = 0.14 + 0.16 * Math.sin(seconds * 0.4 + ray.phase) ** 2
     }
@@ -307,10 +332,29 @@ export function createBackdrop(scene: Scene, base: string, sources: Sources = br
     sheets.push({ mesh, name: layer.name, home: { x, y, scale }, phase: index * 1.9 })
   }
 
+  const hang = (texture: Texture) => {
+    if (gone) return texture.dispose()
+    texture.colorSpace = SRGBColorSpace
+    cover(texture, aspect)
+    picture = texture
+    scene.background = texture
+    for (const child of [...root.children]) {
+      root.remove(child)
+      release(child)
+    }
+    beams = []
+    flock = []
+  }
+
+  const layered = () =>
+    sources
+      .manifest(`${base}layers.json`)
+      .then(({ unit, layers }) => Promise.all(layers.map((layer, index) => sheet(layer, unit, index))))
+      .then(() => update(clock))
+
   const ready = sources
-    .manifest(`${base}layers.json`)
-    .then(({ unit, layers }) => Promise.all(layers.map((layer, index) => sheet(layer, unit, index))))
-    .then(() => update(clock))
+    .texture(`${base}${PICTURE}`)
+    .then(hang, layered)
     .catch(() => undefined)
 
   update(0)
@@ -319,17 +363,16 @@ export function createBackdrop(scene: Scene, base: string, sources: Sources = br
     root,
     ready,
     update,
+    fit(next) {
+      aspect = next
+      if (picture) cover(picture, aspect)
+    },
     dispose() {
       gone = true
       scene.remove(root)
-      root.traverse((node) => {
-        const mesh = node as Mesh
-        if (!mesh.geometry) return
-        mesh.geometry.dispose()
-        const material = mesh.material as Material & { map?: Texture | null }
-        material.map?.dispose()
-        material.dispose()
-      })
+      if (picture && scene.background === picture) scene.background = null
+      picture?.dispose()
+      release(root)
     },
   }
 }

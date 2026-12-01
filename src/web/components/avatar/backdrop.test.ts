@@ -1,6 +1,6 @@
 import { type Mesh, type MeshBasicMaterial, Scene, Texture } from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { createBackdrop, drift, EYE, type Manifest, motion, place, placement, type Sources } from './backdrop.js'
+import { cover, createBackdrop, drift, EYE, type Manifest, motion, PICTURE, place, placement, type Sources } from './backdrop.js'
 
 const manifest: Manifest = {
   unit: 100,
@@ -16,7 +16,8 @@ function sources(overrides: Partial<Sources> = {}) {
     textures,
     sources: {
       manifest: vi.fn(async () => manifest),
-      texture: vi.fn(async () => {
+      texture: vi.fn(async (url: string) => {
+        if (url.endsWith(PICTURE)) throw new Error('404')
         const texture = new Texture()
         vi.spyOn(texture, 'dispose')
         textures.push(texture)
@@ -73,6 +74,32 @@ describe('drift', () => {
     expect(drift(0, 1, 60, 100)).toBe(-40)
     expect(drift(-45, 2, 0, 100)).toBe(-45)
     expect(drift(0, -1, 60, 100)).toBe(40)
+  })
+})
+
+const painting = () => {
+  const texture = new Texture({ width: 1600, height: 1200 } as unknown as HTMLImageElement)
+  vi.spyOn(texture, 'dispose')
+  return texture
+}
+
+describe('cover', () => {
+  it('spans the full width of a wide canvas and crops top and bottom evenly', () => {
+    const texture = painting()
+    cover(texture, 2)
+    expect(texture.repeat.x).toBe(1)
+    expect(texture.repeat.y).toBeCloseTo(2 / 3)
+    expect(texture.offset.x).toBe(0)
+    expect(texture.offset.y).toBeCloseTo(1 / 6)
+  })
+
+  it('crops the sides of a narrow canvas instead of leaving bars', () => {
+    const texture = painting()
+    cover(texture, 1)
+    expect(texture.repeat.x).toBeCloseTo(0.75)
+    expect(texture.repeat.y).toBe(1)
+    expect(texture.offset.x).toBeCloseTo(0.125)
+    expect(texture.offset.y).toBe(0)
   })
 })
 
@@ -156,5 +183,61 @@ describe('createBackdrop', () => {
     expect(scene.children).not.toContain(backdrop.root)
     expect(geometry).toHaveBeenCalled()
     expect(texture.dispose).toHaveBeenCalled()
+  })
+
+  describe('with a picture next to the layers', () => {
+    const withPicture = (texture = painting()) => {
+      const { sources: from } = sources()
+      return { texture, from: { ...from, texture: vi.fn(async () => texture) } satisfies Sources }
+    }
+
+    it('hangs the picture behind the figure instead of the paper city', async () => {
+      const { texture, from } = withPicture()
+      const scene = new Scene()
+      const backdrop = createBackdrop(scene, '/avatar/backdrop/', from)
+      backdrop.fit(2)
+      await backdrop.ready
+
+      expect(from.texture).toHaveBeenCalledWith('/avatar/backdrop/picture.webp')
+      expect(from.manifest).not.toHaveBeenCalled()
+      expect(scene.background).toBe(texture)
+      expect(texture.repeat.y).toBeCloseTo(2 / 3)
+      expect(backdrop.root.children).toHaveLength(0)
+      expect(() => backdrop.update(3)).not.toThrow()
+    })
+
+    it('refits the picture when the canvas changes shape', async () => {
+      const { texture, from } = withPicture()
+      const backdrop = createBackdrop(new Scene(), '/b/', from)
+      backdrop.fit(2)
+      await backdrop.ready
+
+      backdrop.fit(1)
+
+      expect(texture.repeat.x).toBeCloseTo(0.75)
+    })
+
+    it('takes the picture down again', async () => {
+      const { texture, from } = withPicture()
+      const scene = new Scene()
+      const backdrop = createBackdrop(scene, '/b/', from)
+      await backdrop.ready
+
+      backdrop.dispose()
+
+      expect(scene.background).toBeNull()
+      expect(texture.dispose).toHaveBeenCalled()
+    })
+
+    it('throws away a picture that arrives after the stage is gone', async () => {
+      const { texture, from } = withPicture()
+      const scene = new Scene()
+      const backdrop = createBackdrop(scene, '/b/', from)
+      backdrop.dispose()
+      await backdrop.ready
+
+      expect(scene.background).toBeNull()
+      expect(texture.dispose).toHaveBeenCalled()
+    })
   })
 })

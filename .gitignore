@@ -6,3 +6,5 @@ dist-server/
 .env
 *.local
 dashboard.config.local.json
+# Third-party artwork (Blizzard), not ours to publish.
+pics/Stormwind.webp

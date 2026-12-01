@@ -65,7 +65,6 @@ function paint(root: Object3D) {
   })
 }
 
-
 function posed(figure: Object3D): Box3 {
   const body = figure.getObjectByName('body') ?? figure
   figure.updateMatrixWorld(true)
@@ -155,6 +154,7 @@ function stage(
     const height = canvas.clientHeight || 340
     renderer.setSize(width, height, false)
     camera.aspect = width / height
+    backdrop.fit(camera.aspect)
     const area = focus ? relative(focus.getBoundingClientRect(), canvas.getBoundingClientRect()) : null
     const { distance, offsetX, offsetY } = fitFigure({ width, height }, area, { width: size.x, height: size.y }, camera.fov)
     camera.setViewOffset(width, height, offsetX, offsetY, width, height)
