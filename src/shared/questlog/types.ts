@@ -77,7 +77,6 @@ export interface PageInfo {
 export interface QuestlogInfo {
   pages: PageInfo[]
   refreshSeconds: number
-  jiraBaseUrl: string
   canDraft: boolean
 }
 

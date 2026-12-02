@@ -18,6 +18,7 @@ import { NewQuestForm } from './components/NewQuestForm'
 import { QuestActions, type QuestAction } from './components/QuestActions'
 import { QuestDetail } from './components/QuestDetail'
 import { QuestList } from './components/QuestList'
+import { openMapWindow } from '../map/window'
 import { MapIcon } from './icons'
 import { useStrings } from './strings'
 import { usePolled } from './usePolled'
@@ -260,20 +261,17 @@ export function Questlog({ initialKey = null, onClose }: Props) {
         </div>
 
         <div className="half right">
-          {log.data?.jiraBaseUrl && (
-            <a
-              className="jira-link"
-              href={log.data.jiraBaseUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={t.openJira}
-            >
-              {t.showMap}
-              <span className="thumb">
-                <MapIcon />
-              </span>
-            </a>
-          )}
+          <button
+            type="button"
+            className="jira-link"
+            onClick={() => openMapWindow(window, import.meta.env.BASE_URL, t.lang)}
+            title={t.openMap}
+          >
+            {t.showMap}
+            <span className="thumb">
+              <MapIcon />
+            </span>
+          </button>
         </div>
       </div>
 

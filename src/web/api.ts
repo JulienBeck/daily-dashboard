@@ -1,3 +1,4 @@
+import type { MapPayload } from '../shared/map.js'
 import type {
   BurndownPayload,
   CalendarByMember,
@@ -50,6 +51,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const getBoard = () => get<BoardConfig>('/board')
+export const getMap = () => get<MapPayload>('/map')
 export const saveThemeName = (name: string | null) => post<{ themeName: string | null }>('/theme', { name })
 export const getPipelines = (fresh = false) => get<Payload<PipelineRow[]>>('/pipelines', fresh)
 export const getMergeRequests = () => get<Payload<MergeRequestRow[]>>('/mrs')

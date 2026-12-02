@@ -50,6 +50,18 @@
   "questlog": {
     "refreshSeconds": 120
   },
+  "map": {
+    "title": "Karte der bekannten Inseln",
+    "islands": [
+      { "id": "core", "label": "Kernsystem", "x": 0.5, "y": 0.5, "size": 1.5, "ports": ["REST", "GraphQL"] },
+      { "id": "ui", "label": "Oberfläche", "x": 0.15, "y": 0.25 },
+      { "id": "worker", "label": "Verarbeitung", "x": 0.85, "y": 0.3 }
+    ],
+    "routes": [
+      { "from": "ui", "to": "core", "via": "GraphQL" },
+      { "from": "worker", "to": "core", "via": "REST" }
+    ]
+  },
   "refreshSeconds": 60,
   "cacheSeconds": {
     "gitlab": 60,

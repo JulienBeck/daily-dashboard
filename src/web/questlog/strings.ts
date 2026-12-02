@@ -16,7 +16,7 @@ export interface Strings {
   filters: Record<Filter, string>
   counter: (done: number, total: number) => string
   showMap: string
-  openJira: string
+  openMap: string
 
   loading: string
   pageFailed: (reason: string) => string
@@ -107,7 +107,7 @@ export const de: Strings = {
   filters: { all: 'Alle', available: 'Offen', active: 'In Arbeit', complete: 'Erledigt' },
   counter: (done, total) => `Quests: ${done}/${total}`,
   showMap: 'Karte zeigen',
-  openJira: 'Jira öffnen',
+  openMap: 'Seekarte unserer Komponenten in einem eigenen Fenster',
 
   loading: 'Das Buch wird aufgeschlagen …',
   pageFailed: (reason) => `Diese Seite blieb leer: ${reason}`,
@@ -199,7 +199,7 @@ export const en: Strings = {
   filters: { all: 'All', available: 'Open', active: 'In progress', complete: 'Done' },
   counter: (done, total) => `Quests: ${done}/${total}`,
   showMap: 'Show Map',
-  openJira: 'Open Jira',
+  openMap: 'Sea chart of our components in a window of its own',
 
   loading: 'Opening the book …',
   pageFailed: (reason) => `This page stayed empty: ${reason}`,

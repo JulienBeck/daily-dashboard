@@ -564,6 +564,54 @@ Titel und Notiz der neuen Quest verlassen dabei das Haus — an den Anbieter hin
 
 Bereits abgegebene Quests behalten den Betrag, mit dem sie in die Datenbank geschrieben wurden.
 
+### Seekarte
+
+„Karte zeigen“ im Questlog öffnet ein **eigenes Fenster** genau über dem Board: gleiche Lage,
+gleiche Außenmaße. Der Browser rechnet beim Öffnen mit der Fensterleiste eines Popups, deshalb
+rückt sich die Karte nach dem Laden selbst zurecht (`moveTo`/`resizeTo` auf das öffnende Fenster).
+Blockiert der Browser Popups, passiert nichts — dann die Seite freigeben.
+
+Gezeichnet wird eine Pergamentkarte: **Inseln** sind Komponenten, **Häfen** ihre Schnittstellen,
+**Schiffsrouten** verbinden die Häfen zweier Inseln, die miteinander sprechen. Das Schiff zeigt
+die Schnittstelle:
+
+| Schnittstelle | Schiff |
+|---|---|
+| `REST` | Schaluppe |
+| `GraphQL` | Galeone |
+| `Advanced Connector` | Raddampfer |
+| alles andere, etwa `MCP` | Kogge |
+
+Ein Hafen entsteht für jede Schnittstelle, die eine Insel unter `ports` anbietet oder auf einer
+Route benutzt. Wer Bewegung abgeschaltet hat (`prefers-reduced-motion`), sieht die Schiffe vor Anker
+in der Mitte ihrer Route.
+
+**Was auf der Karte steht, gehört in die Konfiguration, nicht hierher** — dieses Repository ist
+öffentlich.
+
+```json
+{
+  "map": {
+    "title": "Karte der bekannten Inseln",
+    "islands": [
+      { "id": "core", "label": "Kernsystem", "x": 0.5, "y": 0.5, "size": 1.5, "ports": ["REST", "GraphQL"] },
+      { "id": "ui", "label": "Oberfläche" }
+    ],
+    "routes": [{ "from": "ui", "to": "core", "via": "GraphQL", "label": "Suche" }]
+  }
+}
+```
+
+| Schlüssel | Wirkung |
+|---|---|
+| `map.islands[].x` / `y` | Lage zwischen 0 und 1 innerhalb des Kartenrands. Fehlt sie, kommt die Insel mit den meisten Routen in die Mitte, der Rest auf einen Ring darum |
+| `map.islands[].size` | Größe, Vorgabe 1, höchstens 3 |
+| `map.islands[].ports` | angebotene Schnittstellen — auch ohne Route bekommen sie einen Hafen |
+| `map.routes[]` | `from` spricht `to` über `via` an; `label` steht optional über der Route |
+
+Was sich nicht zeichnen lässt — unbekannte Insel, Route ohne `via`, doppelte `id` — fällt weg und
+steht rot unten rechts auf der Karte, statt das Board anzuhalten.
+
 ## Profil, Belohnungen und Posteingang
 
 Oben rechts sitzen zwei Knöpfe: der **Posteingang** (Umschlag, rote Zahl = Neues) und das

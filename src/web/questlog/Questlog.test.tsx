@@ -39,7 +39,6 @@ const info: QuestlogInfo = {
     { id: 'lesen', title: 'Chronik', canCreate: false },
   ],
   refreshSeconds: 0,
-  jiraBaseUrl: 'https://jira.test',
   canDraft: true,
 }
 
@@ -85,7 +84,7 @@ describe('Questlog in English', () => {
     expect(await screen.findByText('Quests: 1/2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /All/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create quest' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Show Map/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Show Map/ })).toBeInTheDocument()
   })
 
   it('labels the parchment and its actions in English', async () => {
@@ -731,6 +730,25 @@ describe('Questlog opened on an epic', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Chronik' }))
 
     await waitFor(() => expect(screen.queryByRole('button', { name: /Der Ruf/ })).not.toBeInTheDocument())
+  })
+})
+
+describe('Questlog map button', () => {
+  it('opens the chart in a window laid exactly over this one instead of going to Jira', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<Questlog />)
+    await screen.findByText('Quests: 1/2')
+
+    await userEvent.click(screen.getByRole('button', { name: /Karte zeigen/ }))
+
+    expect(open).toHaveBeenCalledTimes(1)
+    const [url, name, features] = open.mock.calls[0]!
+    expect(url).toBe('/?view=map&lang=de')
+    expect(name).toBe('questlog-map')
+    expect(features).toBe(
+      `popup=yes,left=${window.screenX},top=${window.screenY},width=${window.outerWidth},height=${window.outerHeight}`,
+    )
+    open.mockRestore()
   })
 })
 

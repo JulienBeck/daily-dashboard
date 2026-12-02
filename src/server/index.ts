@@ -96,6 +96,8 @@ const viewerFor = (request: FastifyRequest) => viewerOf(request.headers, config.
 
 app.get('/api/me', async (request) => ({ viewer: viewerFor(request) }))
 
+app.get('/api/map', async () => config.map)
+
 app.get('/api/board', async () => ({
   team: await teamForBoard(),
   refreshSeconds: config.refreshSeconds,
@@ -260,7 +262,6 @@ app.get('/api/questlog', async (request) => ({
     canCreate: page.create != null,
   })),
   refreshSeconds: config.questlog.refreshSeconds,
-  jiraBaseUrl: config.questlog.jira.baseUrl,
   canDraft: scribe != null,
 }))
 

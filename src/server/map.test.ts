@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_TITLE, parseMap } from './map.js'
+
+describe('parseMap', () => {
+  it('reads islands with their harbours and the routes between them', () => {
+    const map = parseMap({
+      title: 'Seekarte',
+      islands: [
+        { id: 'al', label: 'Application Layer', x: 0.5, y: 0.4, size: 1.4, ports: ['REST', 'GraphQL', 'REST'] },
+        { id: 'clm', label: 'NBS CLM' },
+      ],
+      routes: [{ from: 'clm', to: 'al', via: 'Advanced Connector', label: 'Akten' }],
+    })
+
+    expect(map).toEqual({
+      title: 'Seekarte',
+      islands: [
+        { id: 'al', label: 'Application Layer', x: 0.5, y: 0.4, size: 1.4, ports: ['REST', 'GraphQL'] },
+        { id: 'clm', label: 'NBS CLM', x: null, y: null, size: 1, ports: [] },
+      ],
+      routes: [{ from: 'clm', to: 'al', via: 'Advanced Connector', label: 'Akten' }],
+      problems: [],
+    })
+  })
+
+  it('draws an empty sea without config', () => {
+    expect(parseMap(undefined)).toEqual({ title: DEFAULT_TITLE, islands: [], routes: [], problems: [] })
+  })
+
+  it('keeps positions and sizes on the chart', () => {
+    const [island] = parseMap({ islands: [{ id: 'a', x: 1.7, y: -2, size: 9 }] }).islands
+    expect(island).toMatchObject({ x: 1, y: 0, size: 3 })
+    expect(parseMap({ islands: [{ id: 'a', x: 'links', size: -1 }] }).islands[0]).toMatchObject({ x: null, size: 1 })
+  })
+
+  it('drops what cannot be drawn and says why instead of failing the board', () => {
+    const map = parseMap({
+      islands: [{ id: 'a' }, { id: 'b' }, { label: 'namenlos' }, { id: 'a' }],
+      routes: [
+        { from: 'a', to: 'x', via: 'REST' },
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'a', via: 'REST' },
+        { from: 'a', to: 'b', via: 'REST' },
+      ],
+    })
+
+    expect(map.islands.map((island) => island.id)).toEqual(['a', 'b'])
+    expect(map.routes).toEqual([{ from: 'a', to: 'b', via: 'REST', label: null }])
+    expect(map.problems).toEqual([
+      'Eine Insel ohne id wurde ausgelassen',
+      'Die Insel a steht doppelt, die zweite wurde ausgelassen',
+      'Route a → x: unbekannte Insel x',
+      'Route a → b: ohne Schnittstelle (via)',
+      'Route a → a: führt auf dieselbe Insel',
+    ])
+  })
+})
