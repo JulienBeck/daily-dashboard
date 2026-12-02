@@ -45,6 +45,7 @@ const page: PageConfig = {
   boardId: 7,
   jql: null,
   create: { project: 'PRO', issueType: 'Task', epicIssueType: 'Epic', labels: ['questlog'] },
+  members: '*',
 }
 
 const issue = (over: Record<string, any> = {}) => ({

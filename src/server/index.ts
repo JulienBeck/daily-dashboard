@@ -20,7 +20,7 @@ import {
   moveIssue,
   setIssueWeek,
 } from './jira.js'
-import { type PageConfig, pageById } from './questlog/config.js'
+import { type PageConfig, pageById, pagesFor, visibleTo } from './questlog/config.js'
 import {
   abandonQuest,
   acceptQuest,
@@ -225,11 +225,11 @@ app.post<{ Params: { key: string }; Body: { week?: unknown } }>(
   },
 )
 
-const questlogPage = (id: string) => {
+const questlogPage = (id: string, request: FastifyRequest) => {
   guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
   guard(Boolean(config.questlog.jira.baseUrl), 'Keine Jira-Adresse konfiguriert')
   const page = pageById(config.questlog, id)
-  guard(page != null, `Unbekannte Questlog-Seite: ${id}`)
+  guard(page != null && visibleTo(page, viewerFor(request)), `Unbekannte Questlog-Seite: ${id}`)
   return page!
 }
 
@@ -253,8 +253,8 @@ function afterQuestWrite() {
 
 const scribe = scribeConfig(process.env)
 
-app.get('/api/questlog', async () => ({
-  pages: config.questlog.pages.map((page) => ({
+app.get('/api/questlog', async (request) => ({
+  pages: pagesFor(config.questlog, viewerFor(request)).map((page) => ({
     id: page.id,
     title: page.title,
     canCreate: page.create != null,
@@ -285,7 +285,7 @@ app.get<{ Params: { key: string } }>('/api/questlog/series/:key', async (request
 app.post<{ Params: { id: string }; Body: Partial<QuestDraftInput> & { language?: string } }>(
   '/api/questlog/pages/:id/draft',
   async (request) => {
-    const page = questlogPage(request.params.id)
+    const page = questlogPage(request.params.id, request)
     guard(page.create != null, `Auf der Seite „${page.title}“ werden keine Quests erstellt`)
     guard(scribe != null, 'LLM_API_KEY ist nicht gesetzt')
     const body = request.body ?? {}
@@ -373,7 +373,7 @@ app.get<{ Querystring: { q?: string } }>('/api/users', async (request) =>
 )
 
 app.get<{ Params: { id: string } }>('/api/questlog/pages/:id', async (request) => {
-  const payload = await pagePayload(questlogPage(request.params.id))
+  const payload = await pagePayload(questlogPage(request.params.id, request))
   if (!rewards) return payload
   const stamped = await rewards.stamp(payload.data).catch((error: unknown) => {
     app.log.warn(error)
@@ -385,7 +385,7 @@ app.get<{ Params: { id: string } }>('/api/questlog/pages/:id', async (request) =
 app.post<{ Params: { id: string }; Body: Partial<NewQuest> }>(
   '/api/questlog/pages/:id/quests',
   async (request, reply) => {
-    const page = questlogPage(request.params.id)
+    const page = questlogPage(request.params.id, request)
     const created = await createQuest(
       config.questlog.jira,
       page,
@@ -403,7 +403,7 @@ app.post<{ Params: { id: string }; Body: Partial<NewQuest> }>(
 app.post<{ Params: { id: string; key: string } }>(
   '/api/questlog/pages/:id/quests/:key/accept',
   async (request) => {
-    questlogPage(request.params.id)
+    questlogPage(request.params.id, request)
     guard(isIssueKey(request.params.key), 'Kein gültiger Jira-Schlüssel')
     const taken = await acceptQuest(
       config.questlog.jira,
@@ -420,7 +420,7 @@ app.post<{ Params: { id: string; key: string } }>(
 app.post<{ Params: { id: string; key: string } }>(
   '/api/questlog/pages/:id/quests/:key/complete',
   async (request) => {
-    const page = questlogPage(request.params.id)
+    const page = questlogPage(request.params.id, request)
     const key = request.params.key
     guard(isIssueKey(key), 'Kein gültiger Jira-Schlüssel')
     const quest = rewards ? questOn((await pagePayload(page)).data, key) : null
@@ -436,7 +436,7 @@ app.post<{ Params: { id: string; key: string } }>(
 app.post<{ Params: { id: string; key: string } }>(
   '/api/questlog/pages/:id/quests/:key/abandon',
   async (request) => {
-    questlogPage(request.params.id)
+    questlogPage(request.params.id, request)
     guard(isIssueKey(request.params.key), 'Kein gültiger Jira-Schlüssel')
     await rewards?.assertAbandonable(request.params.key)
     const dropped = await abandonQuest(

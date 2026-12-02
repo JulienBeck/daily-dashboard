@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { pageById, parseConfig, parseCreate, parsePage } from './config.js'
+import type { Viewer } from '../../shared/types.js'
+import { pageById, pagesFor, parseConfig, parseCreate, parseMembers, parsePage } from './config.js'
 
 describe('parseCreate', () => {
   it('needs a project key', () => {
@@ -63,5 +64,59 @@ describe('pageById', () => {
   it('finds a page and reports an unknown one', () => {
     expect(pageById(config, 'ki')?.title).toBe('KI')
     expect(pageById(config, 'nope')).toBeNull()
+  })
+})
+
+describe('parseMembers', () => {
+  it('opens a page to everyone when no members are named', () => {
+    expect(parseMembers(undefined)).toBe('*')
+    expect(parseMembers('*')).toBe('*')
+    expect(parseMembers(['Timo', '*'])).toBe('*')
+  })
+
+  it('takes a list or a single name and drops blanks', () => {
+    expect(parseMembers([' Timo ', '', 'j.beck@ceyoniq.test'])).toEqual(['Timo', 'j.beck@ceyoniq.test'])
+    expect(parseMembers('Timo')).toEqual(['Timo'])
+  })
+
+  it('keeps an empty list closed instead of opening it to everyone', () => {
+    expect(parseMembers([])).toEqual([])
+  })
+})
+
+describe('pages per viewer', () => {
+  const config = parseConfig({
+    pages: [
+      { id: 'ki', title: 'KI', boardId: 253, members: ['Julien', 'T.Krause@ceyoniq.test', 'saverio'] },
+      { id: 'clm', title: 'CLM', boardId: 300, members: ['Daniel'] },
+      { id: 'sidequests', title: 'Sidequests', jql: 'labels = sidequest', members: '*' },
+    ],
+  })
+  const viewer = (over: Partial<Viewer>): Viewer => ({ email: 'nobody@ceyoniq.test', name: 'nobody', member: null, ...over })
+  const ids = (who: Viewer | null) => pagesFor(config, who).map((page) => page.id)
+
+  it('shows a team member the board assigned to their team name', () => {
+    expect(ids(viewer({ email: 'j.beck@ceyoniq.test', name: 'Julien', member: 'Julien' }))).toEqual(['ki', 'sidequests'])
+    expect(ids(viewer({ email: 'd.dietrich@ceyoniq.test', name: 'Daniel', member: 'Daniel' }))).toEqual(['clm', 'sidequests'])
+  })
+
+  it('matches the Keycloak mail address regardless of case', () => {
+    expect(ids(viewer({ email: 't.krause@ceyoniq.test' }))).toEqual(['ki', 'sidequests'])
+  })
+
+  it('matches the Keycloak user name of someone outside the team list', () => {
+    expect(ids(viewer({ name: 'Saverio' }))).toEqual(['ki', 'sidequests'])
+  })
+
+  it('leaves everyone else with the sidequests, never with an empty book', () => {
+    expect(ids(viewer({}))).toEqual(['sidequests'])
+  })
+
+  it('shows only the open pages without a login', () => {
+    expect(ids(null)).toEqual(['sidequests'])
+  })
+
+  it('refuses a config in which no page is open to everyone', () => {
+    expect(() => parseConfig({ pages: [{ id: 'ki', title: 'KI', members: ['Julien'] }] })).toThrow('members "*"')
   })
 })

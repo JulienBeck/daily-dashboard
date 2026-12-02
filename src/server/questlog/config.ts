@@ -1,3 +1,7 @@
+import type { Viewer } from '../../shared/types.js'
+
+export const EVERYONE = '*'
+
 export interface CreateTarget {
   project: string
   issueType: string
@@ -12,6 +16,7 @@ export interface PageConfig {
   boardId: number | null
   jql: string | null
   create: CreateTarget | null
+  members: string[] | typeof EVERYONE
 }
 
 export interface JiraConfig {
@@ -54,6 +59,12 @@ export function parseCreate(raw: unknown): CreateTarget | null {
   }
 }
 
+export function parseMembers(raw: unknown): PageConfig['members'] {
+  if (raw == null) return EVERYONE
+  const members = (Array.isArray(raw) ? raw : [raw]).map((entry) => String(entry).trim()).filter(Boolean)
+  return members.includes(EVERYONE) ? EVERYONE : members
+}
+
 export function parsePage(raw: unknown, index: number): PageConfig {
   const source = (raw ?? {}) as Record<string, any>
   const title = String(source.title ?? `Seite ${index + 1}`)
@@ -63,6 +74,7 @@ export function parsePage(raw: unknown, index: number): PageConfig {
     boardId: source.boardId == null ? null : Number(source.boardId),
     jql: source.jql ? String(source.jql) : null,
     create: parseCreate(source.create),
+    members: parseMembers(source.members),
   }
 }
 
@@ -70,6 +82,11 @@ export function parseConfig(raw: unknown): QuestlogConfig {
   const source = (raw ?? {}) as Record<string, any>
   const jira = source.jira ?? {}
   const cache = source.cacheSeconds ?? {}
+
+  const pages = (Array.isArray(source.pages) ? source.pages : []).map(parsePage)
+  if (pages.length > 0 && !pages.some((page) => page.members === EVERYONE)) {
+    throw new Error('questlog.pages braucht eine Seite für alle (members "*" oder weggelassen), sonst bleibt das Buch für manche leer')
+  }
 
   return {
     jira: {
@@ -89,7 +106,7 @@ export function parseConfig(raw: unknown): QuestlogConfig {
         : ['new'],
       maxQuests: Number(jira.maxQuests ?? 100),
     },
-    pages: (Array.isArray(source.pages) ? source.pages : []).map(parsePage),
+    pages,
     refreshSeconds: Number(source.refreshSeconds ?? 120),
     cacheSeconds: { jira: Number(cache.jira ?? 120) },
   }
@@ -97,4 +114,15 @@ export function parseConfig(raw: unknown): QuestlogConfig {
 
 export function pageById(config: QuestlogConfig, id: string): PageConfig | null {
   return config.pages.find((page) => page.id === id) ?? null
+}
+
+export function visibleTo(page: PageConfig, viewer: Viewer | null): boolean {
+  if (page.members === EVERYONE) return true
+  if (!viewer) return false
+  const names = [viewer.email.toLowerCase(), viewer.name.toLowerCase()]
+  return page.members.some((member) => names.includes(member.toLowerCase()))
+}
+
+export function pagesFor(config: QuestlogConfig, viewer: Viewer | null): PageConfig[] {
+  return config.pages.filter((page) => visibleTo(page, viewer))
 }

@@ -263,7 +263,7 @@ describe('readConfigText', () => {
       questlog: { pages: [{ id: 'ki', title: 'KI', boardId: 7 }], refreshSeconds: 90 },
     })
     expect(config.questlog.pages).toEqual([
-      { id: 'ki', title: 'KI', boardId: 7, jql: null, create: null },
+      { id: 'ki', title: 'KI', boardId: 7, jql: null, create: null, members: '*' },
     ])
     expect(config.questlog.refreshSeconds).toBe(90)
   })
@@ -306,7 +306,7 @@ describe('readConfigText', () => {
   it('opens the book on the board sprint when no pages are configured', () => {
     const config = parseConfig({ jira: { boardId: 253 } })
     expect(config.questlog.pages).toEqual([
-      { id: 'sprint', title: 'Sprint', boardId: 253, jql: null, create: null },
+      { id: 'sprint', title: 'Sprint', boardId: 253, jql: null, create: null, members: '*' },
     ])
   })
 

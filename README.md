@@ -481,6 +481,12 @@ Buchs unsichtbar machen.
 Seiten unter `questlog.pages` ersetzen sie; soll der Sprint dann dabei bleiben, gehört er als
 eigene Seite mit in die Liste.
 
+**Jeder sieht nur seine Seiten.** Wer angemeldet ist, kommt über `x-forwarded-email` von
+oauth2-proxy; `/api/questlog` listet nur die Seiten, deren `members` ihn nennen, und jede Route
+unter `/api/questlog/pages/<id>` weist eine fremde Seite ab, als gäbe es sie nicht. Ohne Anmeldung
+gibt es nur die offenen Seiten. Gelesen und geschrieben wird trotzdem mit dem einen `JIRA_TOKEN` —
+die Zuordnung entscheidet, was das Board zeigt, nicht, was Jira erlaubt.
+
 Gesucht wird die Story der Reihe nach auf den Buchseiten. Steht sie auf keiner, öffnet das Buch
 auf der letzten Seite mit deren erster Quest.
 
@@ -498,9 +504,11 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
   "questlog": {
     "pages": [
       { "id": "ki", "title": "KI", "boardId": 253,
+        "members": ["Julien", "t.krause@ceyoniq.com"],
         "create": { "project": "PRO", "issueType": "Task", "labels": ["questlog"] } },
       { "id": "sidequests", "title": "Sidequests",
-        "jql": "labels = sidequest AND resolution = Unresolved ORDER BY rank" }
+        "jql": "labels = sidequest AND resolution = Unresolved ORDER BY rank",
+        "members": "*" }
     ],
     "refreshSeconds": 120
   }
@@ -510,6 +518,7 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 | Schlüssel | Wirkung |
 |---|---|
 | `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title`, `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite „Sprint“ aus `jira.boardId`/`jira.jql`** |
+| `questlog.pages[].members` | wer die Seite sieht: Mailadresse aus Keycloak oder `team[].name`, Groß- und Kleinschreibung egal. Wer nicht in `team` steht, kann auch über den Keycloak-Benutzernamen eingetragen werden. `"*"` oder weggelassen: alle. **Mindestens eine Seite muss für alle offen sein**, sonst startet der Proxy nicht — so bleibt niemandem ein leeres Buch |
 | `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests; `epicIssueType` (Vorgabe `Epic`) für Questreihen |
 | `questlog.jira.maxQuests` | wie viele Vorgänge je Seite geholt werden, Vorgabe 100 |
 | `questlog.jira.epicLinkField` / `epicNameField` | nur nötig, wenn die Felder in der Instanz umbenannt wurden |
