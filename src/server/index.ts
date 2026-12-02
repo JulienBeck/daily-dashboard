@@ -33,6 +33,7 @@ import {
 } from './questlog/jira.js'
 import { draftQuest, scribeConfig } from './questlog/scribe.js'
 import { postgres, retry } from './db.js'
+import { currentThemeName, parseThemeName, storeThemeName } from './theme.js'
 import { migrate } from './rewards/schema.js'
 import { createPeople } from './rewards/people.js'
 import { createRewards, parseBody, parseEquip, parseIds, parseShares, questOn, type Rewards } from './rewards/service.js'
@@ -83,6 +84,14 @@ async function teamForBoard() {
   )
 }
 
+const themeName = () => currentThemeName(db, config.theme.name, (error) => app.log.warn(error))
+
+app.post<{ Body: { name?: unknown } }>('/api/theme', async (request) => {
+  guard(db != null, 'DATABASE_URL ist nicht gesetzt')
+  await storeThemeName(db!, parseThemeName(request.body?.name))
+  return { themeName: await themeName() }
+})
+
 const viewerFor = (request: FastifyRequest) => viewerOf(request.headers, config.team)
 
 app.get('/api/me', async (request) => ({ viewer: viewerFor(request) }))
@@ -91,6 +100,7 @@ app.get('/api/board', async () => ({
   team: await teamForBoard(),
   refreshSeconds: config.refreshSeconds,
   reminderLeadMonths: config.theme.reminderLeadMonths,
+  themeName: await themeName(),
   weekComponents: config.jira.weekComponents,
 }))
 

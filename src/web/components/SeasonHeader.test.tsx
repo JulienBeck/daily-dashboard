@@ -27,6 +27,7 @@ const header = (over: Over = {}) =>
       onDismiss={over.onDismiss ?? (() => undefined)}
       preview={over.preview ?? false}
       clock={new Date(2027, 1, 8, 9, 0)}
+      themeName={null}
       epics={[{ key: 'KI-100', summary: 'Mandantenfähigkeit', status: 'Offen', lane: 'todo', colour: null, webUrl: 'https://jira.test/browse/KI-100' }]}
       epicsJql={null}
       epicsError={null}

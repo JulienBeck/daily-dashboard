@@ -67,7 +67,7 @@ export function forBoard(
 export interface DashboardConfig {
   gitlab: GitlabConfig
   jira: JiraConfig
-  theme: { reminderLeadMonths: number; absenceLookaheadDays: number }
+  theme: { name: string | null; reminderLeadMonths: number; absenceLookaheadDays: number }
   team: ConfigMember[]
   absences: Absence[]
   calendar: CalendarConfig
@@ -136,6 +136,7 @@ export function parseConfig(raw: unknown): DashboardConfig {
       },
     },
     theme: {
+      name: typeof theme.name === 'string' && theme.name.trim() ? theme.name.trim() : null,
       reminderLeadMonths: Number(theme.reminderLeadMonths ?? 1),
       absenceLookaheadDays: Number(theme.absenceLookaheadDays ?? 14),
     },

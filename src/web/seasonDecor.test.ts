@@ -85,6 +85,40 @@ describe('winter', () => {
     }
   })
 
+  it('winds every icicle like the ice ledge, so their overlap stays filled instead of cutting a hole', () => {
+    const area = (shape: string) => {
+      const n = (shape.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+      const points = Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i]!, n[2 * i + 1]!] as const)
+      return points.reduce((sum, [x1, y1], i) => {
+        const [x2, y2] = points[(i + 1) % points.length]!
+        return sum + x1 * y2 - x2 * y1
+      }, 0)
+    }
+
+    for (const piece of ofKind(pieces, 'ice')) {
+      const shapes = piece.d.split('M').filter(Boolean)
+      expect(shapes.length).toBeGreaterThan(1)
+      for (const shape of shapes) expect(area(shape)).toBeGreaterThan(0)
+    }
+  })
+
+  it('mixes short stubs with long icicles instead of a row of equal teeth', () => {
+    const lengths = ofKind(pieces, 'ice').flatMap((piece) => {
+      const shapes = piece.d.split('M').filter(Boolean)
+      const ledge = Math.min(...ys(shapes[0]!))
+      return shapes.slice(1).map((shape) => Math.max(...ys(shape)) - ledge)
+    })
+
+    expect(Math.max(...lengths)).toBeGreaterThan(25)
+    expect(lengths.filter((length) => length < 10).length).toBeGreaterThan(3)
+    expect(lengths.filter((length) => length > 20).length).toBeGreaterThan(3)
+  })
+
+  it('hangs the icicles in front of the snow on the panel below', () => {
+    const kinds = pieces.map((piece) => piece.kind)
+    expect(kinds.indexOf('ice')).toBeGreaterThan(kinds.lastIndexOf('snow'))
+  })
+
   it('leaves the panel on the bottom rim without icicles, the frozen rim takes over there', () => {
     const bottom = panels[panels.length - 1]
 

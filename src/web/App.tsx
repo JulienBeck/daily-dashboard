@@ -10,6 +10,7 @@ import {
 } from '../shared/season.js'
 import {
   getBoard,
+  saveThemeName,
   getBurndown,
   getCalendar,
   getCommits,
@@ -80,6 +81,14 @@ export function App() {
 
   const board = usePolled(useCallback(() => getBoard(), []), 600)
   const refresh = board.value?.refreshSeconds ?? 60
+  const reloadBoard = board.reload
+  const renameTheme = useCallback(
+    async (name: string | null) => {
+      await saveThemeName(name)
+      await reloadBoard()
+    },
+    [reloadBoard],
+  )
 
   const pipelines = usePolled(useCallback((fresh: boolean) => getPipelines(fresh), []), refresh)
   const mrs = usePolled(useCallback(() => getMergeRequests(), []), refresh)
@@ -174,6 +183,8 @@ export function App() {
         onDismiss={onDismiss}
         preview={Boolean(forced)}
         clock={clock}
+        themeName={board.value?.themeName ?? null}
+        onSaveThemeName={renameTheme}
         epics={epics.value?.data.rows ?? []}
         epicsJql={epics.value?.data.jql ?? null}
         epicsError={epics.error}

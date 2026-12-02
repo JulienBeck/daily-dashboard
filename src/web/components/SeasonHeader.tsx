@@ -15,6 +15,8 @@ interface Props {
   onDismiss: () => void
   preview: boolean
   clock: Date
+  themeName: string | null
+  onSaveThemeName?: (name: string | null) => Promise<void>
   epics: EpicRow[]
   epicsJql: string | null
   epicsError: string | null
@@ -45,6 +47,8 @@ export function SeasonHeader({
   onDismiss,
   preview,
   clock,
+  themeName,
+  onSaveThemeName,
   epics,
   epicsJql,
   epicsError,
@@ -87,7 +91,7 @@ export function SeasonHeader({
         </div>
       </div>
 
-      <Epics rows={epics} jql={epicsJql} error={epicsError} onOpen={onOpenEpic} />
+      <Epics headline={themeName} onSaveHeadline={onSaveThemeName} rows={epics} jql={epicsJql} error={epicsError} onOpen={onOpenEpic} />
 
       <div className="flex gap-2">
         <InboxButton count={inboxCount} error={inboxError} onOpen={onOpenInbox} />

@@ -29,7 +29,7 @@ die ehrlichere Vereinfachung, die Scope-Änderung steht als Zahl daneben.
 Browser (SPA, kein Token)
    │  /api/board /api/pipelines /api/mrs /api/sprint /api/epics
    │  /api/commits /api/calendar /api/avatar /api/burndown /api/me
-   │  POST /api/issues/<key>/lane
+   │  POST /api/issues/<key>/lane  POST /api/theme
    │  /api/questlog /api/questlog/pages/<id> (+ POST quests, accept, complete)
    ▼
 Fastify-Proxy (GITLAB_TOKEN, JIRA_TOKEN)
@@ -253,6 +253,7 @@ Merge-Request-Läufe und externe Läufe bleiben außen vor — die gehören nich
 | `jira.flavor` | `auto`, `server` oder `cloud` — bestimmt API-Pfad und Anmeldeverfahren |
 | `jira.boardId` / `jira.jql` | entweder aktiver Sprint eines Boards oder freie Abfrage |
 | `jira.storyPointsField` | leer lassen: erst fragt das Board, womit es schätzt (`/board/<id>/configuration`), erst danach wird nach dem Feldnamen gesucht |
+| `theme.name` | Vorgabe für die Überschrift über den Epics, das laufende Quartals-Theme. Ein Klick auf die Überschrift im Board ändert sie **für alle Browser**: der Name liegt dann in Postgres (Tabelle `setting`) und hat Vorrang vor diesem Wert. Leeren setzt auf die Konfiguration zurück, ohne beides steht dort „Theme dieses Quartals“. Ohne `DATABASE_URL` lässt sich nichts speichern |
 | `theme.reminderLeadMonths` | Vorlauf der Theme-Erinnerung, Vorgabe 1 Monat |
 | `team` | Namen und Abwesenheiten. `gitlabUser: true` heißt **„das bin ich"** → der Proxy liest `/events` des Token-Besitzers. Ein **String** ist ein Benutzername → `/users/<name>/events`. `false` oder weggelassen → für diese Person werden keine Commits geholt |
 

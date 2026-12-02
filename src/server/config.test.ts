@@ -110,6 +110,12 @@ describe('parseConfig', () => {
     expect(parseConfig({ theme: { absenceLookaheadDays: 5 } }).theme.absenceLookaheadDays).toBe(5)
   })
 
+  it('takes the theme name from the config and treats a blank one as missing', () => {
+    expect(parseConfig({ theme: { name: ' Winter: Mandanten ' } }).theme.name).toBe('Winter: Mandanten')
+    expect(parseConfig({ theme: { name: '  ' } }).theme.name).toBeNull()
+    expect(parseConfig({}).theme.name).toBeNull()
+  })
+
   it('searches by name when no address is given', () => {
     expect(parseConfig({ team: [{ name: 'Timo' }] }).team[0]!.email).toBeNull()
     expect(parseConfig({ team: [{ name: 'Timo', email: '' }] }).team[0]!.email).toBeNull()

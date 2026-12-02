@@ -28,7 +28,7 @@ export type Piece =
 
 export const REACH = 11
 export const RIM = 8
-export const ICICLE = 15
+export const ICICLE = 34
 export const LEAF = 34
 export const BLOOM = 17
 
@@ -91,17 +91,49 @@ function snowCap({ x, y, w }: Box, r: Rand): Piece {
   return { kind: 'snow', d: `M${f(x - 1.5)} ${f(y + 2)}${top}L${f(x + w + 1.5)} ${f(y + 2)}${bottom}Z` }
 }
 
+function icicleLength(r: Rand, centre: number): number {
+  const roll = r()
+  const raw = roll < 0.22 ? between(r, 20, ICICLE) : roll < 0.6 ? between(r, 9, 20) : between(r, 3, 9)
+  return Math.min(ICICLE, raw * (0.75 + 0.25 * centre))
+}
+
+function icicle(at: number, base: number, length: number, r: Rand): string {
+  const half = between(r, 1.3, 2.4) + length * 0.06
+  const lean = between(r, -0.07, 0.07) * length
+  const tipX = at + lean
+  const tipY = base + length
+  const top = base - 1
+  const shoulder = between(r, 0.12, 0.4)
+  const taper = between(r, 0.2, 0.55)
+  const point = (side: number, depth: number, width: number) =>
+    `${f(at + lean * depth + side * half * width)} ${f(base + length * depth)}`
+  if (length > 16 && r() < 0.45) {
+    const neck = between(r, 0.3, 0.5)
+    const narrow = between(r, 0.45, 0.7)
+    return (
+      `M${f(at - half)} ${f(top)}L${f(at + half)} ${f(top)}` +
+      `C${point(1, neck * 0.4, 1)} ${point(1, neck * 0.8, narrow)} ${point(1, neck, narrow)}` +
+      `C${point(1, neck + 0.12, narrow + 0.15)} ${point(1, 0.8, taper)} ${f(tipX)} ${f(tipY)}` +
+      `C${point(-1, 0.8, taper)} ${point(-1, neck + 0.12, narrow + 0.15)} ${point(-1, neck, narrow)}` +
+      `C${point(-1, neck * 0.8, narrow)} ${point(-1, neck * 0.4, 1)} ${f(at - half)} ${f(top)}Z`
+    )
+  }
+  return (
+    `M${f(at - half)} ${f(top)}L${f(at + half)} ${f(top)}` +
+    `C${point(1, shoulder, 1)} ${point(1, 0.75, taper)} ${f(tipX)} ${f(tipY)}` +
+    `C${point(-1, 0.75, taper)} ${point(-1, shoulder, 1)} ${f(at - half)} ${f(top)}Z`
+  )
+}
+
 function icicles({ x, y, w, h }: Box, r: Rand): Piece[] {
   const base = y + h - 1
-  return Array.from({ length: w > 260 ? 2 : 1 }, () => {
-    const span = Math.min(w * 0.8, between(r, 50, 130))
+  return Array.from({ length: w > 900 ? 3 : w > 260 ? 2 : 1 }, () => {
+    const span = Math.min(w * 0.8, between(r, 50, 170))
     const start = x + between(r, 0.05, 0.95) * (w - span)
     let d = `M${f(start)} ${f(base - 1.5)}L${f(start + span)} ${f(base - 1.5)}Q${f(start + span)} ${f(base + 2.5)} ${f(start + span - 4)} ${f(base + 2)}L${f(start + 4)} ${f(base + 2)}Q${f(start)} ${f(base + 2.5)} ${f(start)} ${f(base - 1.5)}Z`
-    for (let at = start + 4; at < start + span - 4; at += between(r, 5, 11)) {
+    for (let at = start + 5; at < start + span - 5; at += between(r, 3, 12)) {
       const centre = 1 - Math.abs((at - start) / span - 0.5) * 2
-      const length = Math.min(ICICLE, 3 + between(r, 0.25, 1) * (4 + centre * 10))
-      const half = between(r, 1.5, 3.2)
-      d += `M${f(at - half)} ${f(base)}Q${f(at - half / 2)} ${f(base + length * 0.55)} ${f(at)} ${f(base + length)}Q${f(at + half / 2)} ${f(base + length * 0.55)} ${f(at + half)} ${f(base)}Z`
+      d += icicle(at, base, icicleLength(r, centre), r)
     }
     return { kind: 'ice', d } as Piece
   })
@@ -217,11 +249,12 @@ function framePieces(season: SeasonKey, frame: Box, r: Rand): Piece[] {
 
 export function decorate(season: SeasonKey, frame: Box, panels: readonly Box[]): Piece[] {
   const pieces = framePieces(season, frame, random(SEED[season]))
+  const hanging: Piece[] = []
   panels.forEach((box, index) => {
     const r = random(SEED[season] * 1000 + index + 1)
     if (season === 'winter') {
       pieces.push(snowCap(box, r))
-      if (frame.h - (box.y + box.h) > 20 && r() < 0.7) pieces.push(...icicles(box, r))
+      if (frame.h - (box.y + box.h) > 20 && r() < 0.7) hanging.push(...icicles(box, r))
     } else if (season === 'autumn') {
       pieces.push(...leaves(box, r))
     } else if (season === 'spring') {
@@ -230,5 +263,5 @@ export function decorate(season: SeasonKey, frame: Box, panels: readonly Box[]):
       pieces.push(...summerDecor(box, r))
     }
   })
-  return pieces
+  return [...pieces, ...hanging]
 }

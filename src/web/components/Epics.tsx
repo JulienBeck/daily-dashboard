@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { EpicRow } from '../../shared/types.js'
 import { IconEpic, IconPencil } from '../icons.js'
 
-const STORAGE_KEY = 'epic-headline'
 const FALLBACK = 'Theme dieses Quartals'
 
 const LANE_COLOUR: Record<EpicRow['lane'], string> = {
@@ -11,28 +10,48 @@ const LANE_COLOUR: Record<EpicRow['lane'], string> = {
   todo: 'var(--ink-muted)',
 }
 
-export function Headline() {
-  const [text, setText] = useState(() => localStorage.getItem(STORAGE_KEY) ?? FALLBACK)
+interface HeadlineProps {
+  text: string | null
+  onSave?: (name: string | null) => Promise<void>
+}
+
+export function Headline({ text, onSave }: HeadlineProps) {
   const [editing, setEditing] = useState(false)
+  const [pending, setPending] = useState<{ name: string | null } | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const shown = (pending ? pending.name : text) ?? FALLBACK
 
   useEffect(() => {
     if (editing) input.current?.select()
   }, [editing])
 
   const commit = (value: string) => {
-    const trimmed = value.trim() || FALLBACK
-    setText(trimmed)
-    localStorage.setItem(STORAGE_KEY, trimmed)
     setEditing(false)
+    const name = value.trim() || null
+    if (!onSave || name === text) return
+    setPending({ name })
+    setError(null)
+    onSave(name).then(
+      () => setPending(null),
+      (failure: unknown) => {
+        setPending(null)
+        setError(failure instanceof Error ? failure.message : String(failure))
+      },
+    )
+  }
+
+  if (!onSave) {
+    return <h2 className="text-[17px] font-semibold tracking-tight text-ink">{shown}</h2>
   }
 
   if (editing) {
     return (
       <input
         ref={input}
-        defaultValue={text}
-        aria-label="Überschrift der Epics"
+        defaultValue={text ?? ''}
+        placeholder={FALLBACK}
+        aria-label="Theme dieses Quartals"
         onBlur={(event) => commit(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit(event.currentTarget.value)
@@ -44,30 +63,39 @@ export function Headline() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      title="Überschrift ändern"
-      className="group flex items-center justify-center gap-2 text-[17px] font-semibold tracking-tight text-ink"
-    >
-      {text}
-      <IconPencil className="text-sm text-muted opacity-0 transition-opacity group-hover:opacity-100" />
-    </button>
+    <h2 className="flex flex-col items-center">
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        title="Theme ändern – gilt für alle, leer setzt auf die Konfiguration zurück"
+        className="group flex items-center justify-center gap-2 text-[17px] font-semibold tracking-tight text-ink"
+      >
+        {shown}
+        <IconPencil className="text-sm text-muted opacity-0 transition-opacity group-hover:opacity-100" />
+      </button>
+      {error ? (
+        <span role="alert" className="text-[10px] font-normal text-serious">
+          Nicht gespeichert: {error}
+        </span>
+      ) : null}
+    </h2>
   )
 }
 
 interface Props {
+  headline: string | null
+  onSaveHeadline?: (name: string | null) => Promise<void>
   rows: EpicRow[]
   jql: string | null
   error: string | null
   onOpen?: (key: string) => void
 }
 
-export function Epics({ rows, jql, error, onOpen }: Props) {
+export function Epics({ headline, onSaveHeadline, rows, jql, error, onOpen }: Props) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="relative flex items-center justify-center">
-        <Headline />
+        <Headline text={headline} onSave={onSaveHeadline} />
         {jql ? (
           <span
             title={jql}
