@@ -15,6 +15,8 @@ import {
   fetchPriorities,
   fetchSeries,
   fieldList,
+  KANBAN_DONE_DAYS,
+  kanbanJql,
   pickEpicLinkField,
   pickEpicNameField,
   pickStoryPointsField,
@@ -44,7 +46,7 @@ const page: PageConfig = {
   title: 'KI',
   boardId: 7,
   jql: null,
-  create: { project: 'PRO', issueType: 'Task', epicIssueType: 'Epic', labels: ['questlog'] },
+  create: { project: 'PRO', epicProject: 'PRO', issueType: 'Task', epicIssueType: 'Epic', labels: ['questlog'] },
   members: '*',
 }
 
@@ -476,7 +478,7 @@ describe('createBody', () => {
   })
 
   it('leaves out an empty description and empty labels', () => {
-    const bare: PageConfig = { ...page, create: { project: 'PRO', issueType: 'Bug', epicIssueType: 'Epic', labels: [] } }
+    const bare: PageConfig = { ...page, create: { project: 'PRO', epicProject: 'PRO', issueType: 'Bug', epicIssueType: 'Epic', labels: [] } }
     const body = createBody(bare, { ...quest, description: '' }, { points: null, epicName: null }, 'server') as any
     expect(body.fields.description).toBeUndefined()
     expect(body.fields.labels).toBeUndefined()
@@ -488,6 +490,7 @@ const ok = (payload: unknown) => ({ ok: true, json: async () => payload })
 describe('fetchPage', () => {
   it('reads the active sprint of a board page', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue')) return ok({ issues: [issue()] })
       throw new Error(`unerwartet: ${url}`)
@@ -509,6 +512,7 @@ describe('fetchPage', () => {
 
   it('counts finished quests for the header', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({
@@ -528,6 +532,7 @@ describe('fetchPage', () => {
 
   it('turns epics into series headers instead of rows', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({
@@ -552,6 +557,7 @@ describe('fetchPage', () => {
 
   it('also drops an epic recognised by its hierarchy level', async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({
@@ -569,6 +575,7 @@ describe('fetchPage', () => {
   it('asks the sprint for the resolved epic alongside the plain fields', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({
@@ -598,6 +605,7 @@ describe('fetchPage', () => {
           { id: 'customfield_10008', name: 'Epic Link' },
           { id: 'customfield_10009', name: 'Epic Name' },
         ])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({ issues: [issue({ parent: undefined, customfield_10008: 'PRO-100' })] })
@@ -621,6 +629,7 @@ describe('fetchPage', () => {
   it('keeps the name a story brought, even when the epic search says otherwise', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([{ id: 'customfield_10008', name: 'Epic Link' }])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({
@@ -657,6 +666,7 @@ describe('fetchPage', () => {
   it('falls back to the key when the epic cannot be read', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([{ id: 'customfield_10008', name: 'Epic Link' }])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({ issues: [issue({ parent: undefined, customfield_10008: 'PRO-100' })] })
@@ -677,6 +687,7 @@ describe('fetchPage', () => {
   it('hangs the epic with its own text on the series', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue')) return ok({ issues: [issue()] })
       if (url.includes('key%20in'))
@@ -712,6 +723,7 @@ describe('fetchPage', () => {
   it('counts the whole chain into the reward of its epic', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue'))
         return ok({ issues: [issue(), issue({ key: 'PRO-43', customfield_1: 5 })] })
@@ -731,6 +743,7 @@ describe('fetchPage', () => {
   it('leaves the epic null when Jira hands none over', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes('/field')) return ok([])
+      if (url.endsWith('/board/7')) return ok({ type: 'scrum' })
       if (url.includes('/board/7/sprint')) return ok({ values: [{ id: 99, name: 'Sprint 12' }] })
       if (url.includes('/sprint/99/issue')) return ok({ issues: [issue()] })
       if (url.includes('key%20in')) return { ok: false, status: 403, statusText: 'Forbidden' }
@@ -1167,5 +1180,98 @@ describe('acting for the signed-in person', () => {
     expect((createBody(page, quest, { points: null, epicName: null }, 'cloud', { accountId: 'acc-7' }) as any).fields.reporter).toEqual({
       accountId: 'acc-7',
     })
+  })
+})
+
+describe('kanbanJql', () => {
+  it('narrows the board filter by its sub-filter and recent work, keeping the order', () => {
+    expect(kanbanJql('project = SQ ORDER BY Rang ASC', 'fixVersion is EMPTY')).toBe(
+      `(project = SQ) AND (fixVersion is EMPTY) AND (statusCategory != Done OR resolved >= -${KANBAN_DONE_DAYS}d) ORDER BY Rang ASC`,
+    )
+  })
+
+  it('works without sub-filter and without order', () => {
+    expect(kanbanJql('project = SQ', null, 7)).toBe('(project = SQ) AND (statusCategory != Done OR resolved >= -7d)')
+  })
+
+  it('finds the order clause regardless of case', () => {
+    expect(kanbanJql('project = SQ order by created DESC', null, 7)).toMatch(/^\(project = SQ\) AND .* ORDER BY created DESC$/)
+  })
+})
+
+describe('kanban pages', () => {
+  const kanban: PageConfig = { ...page, boardId: 344 }
+
+  it('reads the board filter instead of a sprint', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/board/344')) return ok({ type: 'kanban' })
+      if (url.endsWith('/board/344/configuration'))
+        return ok({ filter: { id: 5 }, subQuery: { query: 'fixVersion is EMPTY' } })
+      if (url.endsWith('/filter/5')) return ok({ jql: 'project = SQ ORDER BY Rang ASC' })
+      if (url.includes('/search?')) return ok({ issues: [issue()] })
+      if (url.endsWith('/field')) return ok([])
+      throw new Error(`unerwartet: ${url}`)
+    })
+
+    const payload = await fetchPage(jira, kanban, { token: 't', email: null }, { fetch: fetchMock as any })
+
+    expect(payload.jql).toBe(kanbanJql('project = SQ ORDER BY Rang ASC', 'fixVersion is EMPTY'))
+    expect(payload.chapter).toBe('KI')
+    expect(payload.total).toBe(1)
+    const searched = fetchMock.mock.calls.map(([url]) => url).find((url) => url.includes('/search?'))!
+    expect(decodeURIComponent(searched)).toContain('(project = SQ) AND (fixVersion is EMPTY)')
+  })
+})
+
+describe('createQuest on the open board', () => {
+  const routes = (type: string, sprint: unknown = { values: [{ id: 99, name: 'Sprint 12' }] }) =>
+    vi.fn(async (url: string, init?: any) => {
+      if (url.endsWith('/rest/api/2/issue') && init?.method === 'POST') return ok({ key: 'AI-1' })
+      if (url.endsWith('/board/7')) return ok({ type })
+      if (url.includes('/board/7/sprint')) return ok(sprint)
+      if (url.endsWith('/sprint/99/issue') && init?.method === 'POST') return { ok: true, status: 204, json: async () => { throw new Error('leer') } }
+      return ok([])
+    })
+  const sprintMoves = (fetchMock: ReturnType<typeof routes>) =>
+    fetchMock.mock.calls.filter(([url, init]) => url.endsWith('/sprint/99/issue') && init?.method === 'POST')
+
+  it('puts a new story into the running sprint of a scrum board', async () => {
+    const fetchMock = routes('scrum')
+    await createQuest(jira, page, { token: 't', email: null }, { fetch: fetchMock as any }, { title: 'Hilf mir' })
+
+    const moves = sprintMoves(fetchMock)
+    expect(moves).toHaveLength(1)
+    expect(JSON.parse(moves[0]![1].body)).toEqual({ issues: ['AI-1'] })
+  })
+
+  it('leaves a story on a kanban board where the filter puts it', async () => {
+    const fetchMock = routes('kanban')
+    await createQuest(jira, page, { token: 't', email: null }, { fetch: fetchMock as any }, { title: 'Hilf mir' })
+    expect(sprintMoves(fetchMock)).toHaveLength(0)
+  })
+
+  it('leaves the story in the backlog when no sprint runs', async () => {
+    const fetchMock = routes('scrum', { values: [] })
+    await createQuest(jira, page, { token: 't', email: null }, { fetch: fetchMock as any }, { title: 'Hilf mir' })
+    expect(sprintMoves(fetchMock)).toHaveLength(0)
+  })
+
+  it('keeps epics out of the sprint and files them in the epic project', async () => {
+    const fetchMock = routes('scrum')
+    const split: PageConfig = { ...page, create: { ...page.create!, project: 'AI', epicProject: 'PRO' } }
+    await createQuest(jira, split, { token: 't', email: null }, { fetch: fetchMock as any }, { kind: 'epic', title: 'Der lange Marsch' })
+
+    expect(sprintMoves(fetchMock)).toHaveLength(0)
+    const posted = JSON.parse(fetchMock.mock.calls.find(([url]) => url.endsWith('/rest/api/2/issue'))![1].body)
+    expect(posted.fields.project).toEqual({ key: 'PRO' })
+  })
+
+  it('still reports the created story when the sprint refuses it, so nobody files it twice', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: any) => {
+      if (url.endsWith('/sprint/99/issue')) return { ok: false, status: 403, statusText: 'Forbidden', text: async () => 'nein' }
+      return routes('scrum')(url, init)
+    })
+    const created = await createQuest(jira, page, { token: 't', email: null }, { fetch: fetchMock as any }, { title: 'Hilf mir' })
+    expect(created.key).toBe('AI-1')
   })
 })

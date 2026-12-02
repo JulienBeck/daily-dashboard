@@ -517,9 +517,9 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 
 | Schlüssel | Wirkung |
 |---|---|
-| `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title`, `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite „Sprint“ aus `jira.boardId`/`jira.jql`** |
+| `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title`, `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ein **Scrum**-Board zeigt seinen laufenden Sprint, ein **Kanban**-Board seinen Filter samt Sub-Filter, Erledigtes davon nur 14 Tage. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite „Sprint“ aus `jira.boardId`/`jira.jql`** |
 | `questlog.pages[].members` | wer die Seite sieht: Mailadresse aus Keycloak oder `team[].name`, Groß- und Kleinschreibung egal. Wer nicht in `team` steht, kann auch über den Keycloak-Benutzernamen eingetragen werden. `"*"` oder weggelassen: alle. **Mindestens eine Seite muss für alle offen sein**, sonst startet der Proxy nicht — so bleibt niemandem ein leeres Buch |
-| `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests; `epicIssueType` (Vorgabe `Epic`) für Questreihen |
+| `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests; `epicIssueType` (Vorgabe `Epic`) für Questreihen, `epicProject` (Vorgabe `project`), wenn das Projekt des Boards keinen Epic-Typ kennt. Eine neue Story auf einer **Scrum**-Seite wandert in den laufenden Sprint, sonst wäre sie auf der Seite unsichtbar; läuft keiner, bleibt sie im Backlog |
 | `questlog.jira.maxQuests` | wie viele Vorgänge je Seite geholt werden, Vorgabe 100 |
 | `questlog.jira.epicLinkField` / `epicNameField` | nur nötig, wenn die Felder in der Instanz umbenannt wurden |
 | `questlog.refreshSeconds` | wie oft das offene Buch nachlädt, Vorgabe 120 |

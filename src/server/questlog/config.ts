@@ -4,6 +4,7 @@ export const EVERYONE = '*'
 
 export interface CreateTarget {
   project: string
+  epicProject: string
   issueType: string
   epicIssueType: string
   /** Labels stamped on every quest handed out from this page. */
@@ -53,6 +54,7 @@ export function parseCreate(raw: unknown): CreateTarget | null {
   if (!project) return null
   return {
     project,
+    epicProject: String(source.epicProject ?? '').trim() || project,
     issueType: String(source.issueType ?? 'Task').trim() || 'Task',
     epicIssueType: String(source.epicIssueType ?? 'Epic').trim() || 'Epic',
     labels: strings(source.labels),

@@ -11,10 +11,15 @@ describe('parseCreate', () => {
   it('defaults the issue type to Task and the chain type to Epic', () => {
     expect(parseCreate({ project: 'PRO' })).toEqual({
       project: 'PRO',
+      epicProject: 'PRO',
       issueType: 'Task',
       epicIssueType: 'Epic',
       labels: [],
     })
+  })
+
+  it('files epics in their own project when the board project has no epic type', () => {
+    expect(parseCreate({ project: 'SQ', epicProject: ' PRO ' })).toMatchObject({ project: 'SQ', epicProject: 'PRO' })
   })
 
   it('takes a renamed epic type', () => {

@@ -377,6 +377,71 @@ async function resolveEpics(
   return epics
 }
 
+export const KANBAN_DONE_DAYS = 14
+
+export function kanbanJql(filter: string, subQuery: string | null, doneDays = KANBAN_DONE_DAYS): string {
+  const ordered = filter.match(/^([\s\S]*?)\s+ORDER\s+BY\s+([\s\S]+)$/i)
+  const where = (ordered ? ordered[1]! : filter).trim()
+  const parts = [where, subQuery?.trim()].filter((part): part is string => Boolean(part)).map((part) => `(${part})`)
+  parts.push(`(statusCategory != Done OR resolved >= -${doneDays}d)`)
+  return `${parts.join(' AND ')}${ordered ? ` ORDER BY ${ordered[2]!.trim()}` : ''}`
+}
+
+async function boardType(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  flavor: Flavor,
+  deps: JiraDeps,
+  boardId: number,
+): Promise<string | null> {
+  const board = await call<{ type?: string }>(config, credentials, flavor, deps, `/rest/agile/1.0/board/${boardId}`)
+  return board.type ?? null
+}
+
+async function activeSprint(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  flavor: Flavor,
+  deps: JiraDeps,
+  boardId: number,
+): Promise<{ id: number; name: string } | null> {
+  const sprints = await call<{ values?: { id: number; name: string }[] }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `/rest/agile/1.0/board/${boardId}/sprint?state=active`,
+  )
+  return sprints.values?.[0] ?? null
+}
+
+async function kanbanJqlOf(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  flavor: Flavor,
+  deps: JiraDeps,
+  boardId: number,
+): Promise<string> {
+  const configuration = await call<{ filter?: { id?: string | number }; subQuery?: { query?: string } }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `/rest/agile/1.0/board/${boardId}/configuration`,
+  )
+  const filterId = configuration.filter?.id
+  if (filterId == null) throw new Error(`Jira: board ${boardId} has no filter we can read`)
+  const filter = await call<{ jql?: string }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `/rest/api/${apiPath(flavor)}/filter/${filterId}`,
+  )
+  if (!filter.jql) throw new Error(`Jira: the filter of board ${boardId} is empty`)
+  return kanbanJql(filter.jql, configuration.subQuery?.query ?? null)
+}
+
 export async function fetchPage(
   config: JiraConfig,
   page: PageConfig,
@@ -401,15 +466,18 @@ export async function fetchPage(
       `/rest/api/${version}/search?maxResults=${config.maxQuests}&fields=${fields}&jql=${encodeURIComponent(page.jql)}`,
     )
     issues = result.issues ?? []
-  } else if (page.boardId != null) {
-    const sprints = await call<{ values: { id: number; name: string }[] }>(
+  } else if (page.boardId != null && (await boardType(config, credentials, flavor, deps, page.boardId)) === 'kanban') {
+    jql = await kanbanJqlOf(config, credentials, flavor, deps, page.boardId)
+    const result = await call<{ issues: JiraIssue[] }>(
       config,
       credentials,
       flavor,
       deps,
-      `/rest/agile/1.0/board/${page.boardId}/sprint?state=active`,
+      `/rest/api/${version}/search?maxResults=${config.maxQuests}&fields=${fields}&jql=${encodeURIComponent(jql)}`,
     )
-    const active = sprints.values?.[0]
+    issues = result.issues ?? []
+  } else if (page.boardId != null) {
+    const active = await activeSprint(config, credentials, flavor, deps, page.boardId)
     if (!active) throw new Error(`Jira: no running sprint on board ${page.boardId}`)
     chapter = active.name
     jql = `sprint = ${active.id}`
@@ -667,7 +735,7 @@ export function createBody(
   const create = page.create!
   const epic = quest.kind === 'epic'
   const fields: Record<string, unknown> = {
-    project: { key: create.project },
+    project: { key: epic ? create.epicProject : create.project },
     issuetype: { name: epic ? create.epicIssueType : create.issueType },
     summary: quest.title,
   }
@@ -692,6 +760,20 @@ export function createBody(
   return { fields }
 }
 
+async function intoRunningSprint(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  flavor: Flavor,
+  deps: JiraDeps,
+  boardId: number,
+  key: string,
+): Promise<void> {
+  if ((await boardType(config, credentials, flavor, deps, boardId)) !== 'scrum') return
+  const active = await activeSprint(config, credentials, flavor, deps, boardId)
+  if (!active) return
+  await post(config, credentials, flavor, deps, `/rest/agile/1.0/sprint/${active.id}/issue`, { issues: [key] })
+}
+
 export async function createQuest(
   config: JiraConfig,
   page: PageConfig,
@@ -713,6 +795,9 @@ export async function createQuest(
     `/rest/api/${apiPath(flavor)}/issue`,
     createBody(page, quest, ids, flavor, reporter),
   )
+  if (quest.kind === 'story' && page.boardId != null) {
+    await intoRunningSprint(config, credentials, flavor, deps, page.boardId, created.key).catch(() => undefined)
+  }
   return { key: created.key, webUrl: `${config.baseUrl}/browse/${created.key}` }
 }
 
