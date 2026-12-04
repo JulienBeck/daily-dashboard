@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { applyFilter, type Filter } from '../../shared/questlog/quest'
 import type { Quest, Series } from '../../shared/questlog/types'
 import {
@@ -18,10 +18,11 @@ import { NewQuestForm } from './components/NewQuestForm'
 import { QuestActions, type QuestAction } from './components/QuestActions'
 import { QuestDetail } from './components/QuestDetail'
 import { QuestList } from './components/QuestList'
-import { openMapWindow } from '../map/window'
 import { MapIcon } from './icons'
 import { useStrings } from './strings'
 import { usePolled } from './usePolled'
+
+const MapOverlay = lazy(() => import('../map/MapOverlay'))
 
 const FILTERS: Filter[] = ['all', 'available', 'active', 'complete']
 
@@ -46,6 +47,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const [confirming, setConfirming] = useState<Quest | null>(null)
   const [priorities, setPriorities] = useState<string[] | null>(null)
   const [visiting, setVisiting] = useState<Series | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
 
   const pages = useMemo(() => log.data?.pages ?? [], [log.data])
   const active = pageId ?? pages[0]?.id ?? null
@@ -264,7 +266,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
           <button
             type="button"
             className="jira-link"
-            onClick={() => openMapWindow(window, import.meta.env.BASE_URL, t.lang)}
+            onClick={() => setMapOpen(true)}
             title={t.openMap}
           >
             {t.showMap}
@@ -358,6 +360,12 @@ export function Questlog({ initialKey = null, onClose }: Props) {
         onClose={() => setFormOpen(false)}
         onDraft={log.data?.canDraft && active ? (input) => draftQuest(active, input, t.lang) : undefined}
       />
+
+      {mapOpen ? (
+        <Suspense fallback={null}>
+          <MapOverlay lang={t.lang} onClose={() => setMapOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

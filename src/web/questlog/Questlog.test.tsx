@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PagePayload, Payload, Quest, QuestlogInfo } from '../../shared/questlog/types'
 import { Questlog } from './Questlog'
+import * as boardApi from '../api'
 import * as api from './api'
 import { en, StringsContext } from './strings'
 
@@ -734,21 +735,23 @@ describe('Questlog opened on an epic', () => {
 })
 
 describe('Questlog map button', () => {
-  it('opens the chart in a window laid exactly over this one instead of going to Jira', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  it('lays the chart over the board instead of opening a window', async () => {
+    const open = vi.spyOn(window, 'open')
+    const getMap = vi.spyOn(boardApi, 'getMap').mockResolvedValue({ title: 'Seekarte', islands: [], routes: [], problems: [] })
     render(<Questlog />)
     await screen.findByText('Quests: 1/2')
 
     await userEvent.click(screen.getByRole('button', { name: /Karte zeigen/ }))
 
-    expect(open).toHaveBeenCalledTimes(1)
-    const [url, name, features] = open.mock.calls[0]!
-    expect(url).toBe('/?view=map&lang=de')
-    expect(name).toBe('questlog-map')
-    expect(features).toBe(
-      `popup=yes,left=${window.screenX},top=${window.screenY},width=${window.outerWidth},height=${window.outerHeight}`,
-    )
+    expect(await screen.findByRole('dialog', { name: 'Seekarte' })).toBeInTheDocument()
+    expect(open).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Karte einrollen' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Seekarte' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Questlog' })).toBeInTheDocument()
     open.mockRestore()
+    getMap.mockRestore()
   })
 })
 

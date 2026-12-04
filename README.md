@@ -566,10 +566,9 @@ Bereits abgegebene Quests behalten den Betrag, mit dem sie in die Datenbank gesc
 
 ### Seekarte
 
-„Karte zeigen“ im Questlog öffnet ein **eigenes Fenster** genau über dem Board: gleiche Lage,
-gleiche Außenmaße. Der Browser rechnet beim Öffnen mit der Fensterleiste eines Popups, deshalb
-rückt sich die Karte nach dem Laden selbst zurecht (`moveTo`/`resizeTo` auf das öffnende Fenster).
-Blockiert der Browser Popups, passiert nichts — dann die Seite freigeben.
+„Karte zeigen“ im Questlog legt die Karte als **Overlay** über Board und Questlog, wie das
+Questlog selbst. Geschlossen wird sie mit demselben roten Knopf oben rechts oder mit Escape; das
+Questlog darunter bleibt dabei offen.
 
 Gezeichnet wird eine Pergamentkarte: **Inseln** sind Komponenten, **Häfen** ihre Schnittstellen,
 **Schiffsrouten** verbinden die Häfen zweier Inseln, die miteinander sprechen. Das Schiff zeigt

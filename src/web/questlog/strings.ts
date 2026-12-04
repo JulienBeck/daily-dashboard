@@ -107,7 +107,7 @@ export const de: Strings = {
   filters: { all: 'Alle', available: 'Offen', active: 'In Arbeit', complete: 'Erledigt' },
   counter: (done, total) => `Quests: ${done}/${total}`,
   showMap: 'Karte zeigen',
-  openMap: 'Seekarte unserer Komponenten in einem eigenen Fenster',
+  openMap: 'Seekarte unserer Komponenten über dem Board',
 
   loading: 'Das Buch wird aufgeschlagen …',
   pageFailed: (reason) => `Diese Seite blieb leer: ${reason}`,
@@ -199,7 +199,7 @@ export const en: Strings = {
   filters: { all: 'All', available: 'Open', active: 'In progress', complete: 'Done' },
   counter: (done, total) => `Quests: ${done}/${total}`,
   showMap: 'Show Map',
-  openMap: 'Sea chart of our components in a window of its own',
+  openMap: 'Sea chart of our components laid over the board',
 
   loading: 'Opening the book …',
   pageFailed: (reason) => `This page stayed empty: ${reason}`,

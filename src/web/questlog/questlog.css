@@ -1460,3 +1460,26 @@
 .ql .ql-close:active:not(:disabled) {
   padding: 1px 0 1px;
 }
+
+/* ── Sea chart ────────────────────────────────────────────────────────── */
+
+/* Covers the whole board above the book, in the dark wood the chart was
+   always laid on; it has no frame, so the close button sits inside the corner. */
+.ql.ql-map {
+  z-index: 50;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  background: #2a1d0c;
+}
+
+.ql.ql-map .ql-close {
+  top: 12px;
+  right: 12px;
+}
+
+.ql .ql-map-status {
+  font-family: Caudex, Georgia, serif;
+  font-size: 20px;
+  color: #f4e7c5;
+}
