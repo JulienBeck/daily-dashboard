@@ -23,6 +23,17 @@ describe('MapOverlay', () => {
     expect(screen.getByRole('dialog', { name: 'Seekarte' })).toHaveAttribute('aria-modal', 'true')
   })
 
+  it('frames the chart like the book, close button on the window corner', async () => {
+    vi.spyOn(api, 'getMap').mockResolvedValue(empty)
+    overlay()
+
+    const chart = await screen.findByRole('img', { name: 'Seekarte' })
+    const frame = chart.closest('.frame')
+    expect(frame?.parentElement).toHaveClass('ql-root')
+    expect(screen.getByRole('button', { name: 'Karte einrollen' }).parentElement).toBe(frame)
+    expect(screen.getByRole('heading', { level: 1, name: 'Seekarte' }).closest('.frame')).toBe(frame)
+  })
+
   it('says why the chart is missing', async () => {
     vi.spyOn(api, 'getMap').mockRejectedValue(new Error('502 Bad Gateway'))
     overlay()

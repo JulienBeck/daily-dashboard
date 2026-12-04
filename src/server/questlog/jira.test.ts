@@ -12,6 +12,7 @@ import {
   epicTitle,
   estimationField,
   fetchPage,
+  describePage,
   fetchPriorities,
   fetchSeries,
   fieldList,
@@ -44,6 +45,7 @@ const jira: JiraConfig = {
 const page: PageConfig = {
   id: 'ki',
   title: 'KI',
+  named: true,
   boardId: 7,
   jql: null,
   create: { project: 'PRO', epicProject: 'PRO', issueType: 'Task', epicIssueType: 'Epic', labels: ['questlog'] },
@@ -437,7 +439,7 @@ describe('validateNewQuest', () => {
 })
 
 describe('createBody', () => {
-  const quest = { kind: 'story' as const, title: 'Hilf mir', description: 'Eins\n\nZwei', points: 3, priority: 'Major' }
+  const quest = { kind: 'story' as const, title: 'Hilf mir', description: 'Eins\n\nZwei', points: 3, priority: '3' }
   const ids = { points: 'customfield_1', epicName: 'customfield_9' }
 
   it('builds the Data Center body with plain text', () => {
@@ -447,7 +449,7 @@ describe('createBody', () => {
         issuetype: { name: 'Task' },
         summary: 'Hilf mir',
         labels: ['questlog'],
-        priority: { name: 'Major' },
+        priority: { id: '3' },
         customfield_1: 3,
         description: 'Eins\n\nZwei',
       },
@@ -486,6 +488,7 @@ describe('createBody', () => {
 })
 
 const ok = (payload: unknown) => ({ ok: true, json: async () => payload })
+const notFound = () => ({ ok: false, status: 404, statusText: 'Not Found', text: async () => '' })
 
 describe('fetchPage', () => {
   it('reads the active sprint of a board page', async () => {
@@ -1098,21 +1101,113 @@ describe('fetchSeries', () => {
 })
 
 describe('fetchPriorities', () => {
-  it('offers the priorities the instance really has, in its order', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
-      void url
-      return ok([{ name: 'Blocker' }, { name: 'Mittel' }, {}, { name: 'Niedrig' }])
+  const credentials = { token: 't', email: null }
+  const types = { values: [{ id: '10', name: 'Task' }, { id: '11', name: 'Epic' }] }
+  const meta = (priority: Record<string, unknown> | null) => ({
+    values: [{ fieldId: 'summary' }, ...(priority ? [{ fieldId: 'priority', ...priority }] : [])],
+  })
+  const scheme = {
+    allowedValues: [{ id: '1', name: 'Blocker' }, { id: '3', name: 'Medium' }, {}, { id: '4', name: 'Niedrig' }],
+    defaultValue: { id: '3', name: 'Medium' },
+  }
+
+  it('offers only what the project accepts, by id, starting on its default', async () => {
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith('/issuetypes?maxResults=200') ? ok(types) : ok(meta(scheme))))
+
+    const priorities = await fetchPriorities(jira, page, credentials, { fetch: fetchMock as any })
+
+    expect(priorities.story).toEqual({
+      options: [
+        { id: '1', name: 'Blocker' },
+        { id: '3', name: 'Medium' },
+        { id: '4', name: 'Niedrig' },
+      ],
+      defaultId: '3',
     })
-
-    const names = await fetchPriorities(jira, { token: 't', email: null }, { fetch: fetchMock as any })
-
-    expect(names).toEqual(['Blocker', 'Mittel', 'Niedrig'])
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://jira.test/rest/api/2/priority')
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://jira.test/rest/api/2/issue/createmeta/PRO/issuetypes?maxResults=200',
+      'https://jira.test/rest/api/2/issue/createmeta/PRO/issuetypes/10?maxResults=500',
+      'https://jira.test/rest/api/2/issue/createmeta/PRO/issuetypes?maxResults=200',
+      'https://jira.test/rest/api/2/issue/createmeta/PRO/issuetypes/11?maxResults=500',
+    ])
   })
 
-  it('treats an answer that is not a list as no priorities', async () => {
-    const fetchMock = vi.fn(async () => ok({ html: 'proxy page' }))
-    expect(await fetchPriorities(jira, { token: 't', email: null }, { fetch: fetchMock as any })).toEqual([])
+  it('reads the cloud shape of the create meta', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith('/issuetypes?maxResults=200')
+        ? ok({ issueTypes: types.values })
+        : ok({ fields: [{ key: 'priority', allowedValues: [{ id: 2, name: 'High' }] }] }),
+    )
+
+    const priorities = await fetchPriorities(jira, page, credentials, { fetch: fetchMock as any })
+
+    expect(priorities.epic).toEqual({ options: [{ id: '2', name: 'High' }], defaultId: null })
+  })
+
+  it('offers nothing to choose when the screen has no priority', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/priority')) return ok([{ id: '1', name: 'Blocker' }])
+      return url.endsWith('/issuetypes?maxResults=200') ? ok(types) : ok(meta(null))
+    })
+
+    const priorities = await fetchPriorities(jira, page, credentials, { fetch: fetchMock as any })
+
+    expect(priorities.story).toEqual({ options: [], defaultId: null })
+  })
+
+  it('falls back to every priority of the instance when the create meta cannot be read', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes('/createmeta/') ? notFound() : ok([{ id: '1', name: 'Blocker' }, { name: 'ohne id' }]),
+    )
+
+    const priorities = await fetchPriorities(jira, page, credentials, { fetch: fetchMock as any })
+
+    expect(priorities.story).toEqual({ options: [{ id: '1', name: 'Blocker' }], defaultId: null })
+  })
+
+  it('asks once when stories and epics are made alike', async () => {
+    const same = { ...page, create: { ...page.create!, epicIssueType: 'Task' } }
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith('/issuetypes?maxResults=200') ? ok(types) : ok(meta(scheme))))
+
+    const priorities = await fetchPriorities(jira, same, credentials, { fetch: fetchMock as any })
+
+    expect(priorities.epic).toBe(priorities.story)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('describePage', () => {
+  const credentials = { token: 't', email: null }
+  const board = (body: Record<string, unknown>) =>
+    vi.fn(async (url: string) => {
+      void url
+      return ok(body)
+    })
+
+  it('names a page without a title after its board and knows a scrum board runs sprints', async () => {
+    const fetchMock = board({ name: 'KI', type: 'scrum' })
+
+    const info = await describePage(jira, { ...page, title: 'Seite 1', named: false }, credentials, { fetch: fetchMock as any })
+
+    expect(info).toEqual({ id: 'ki', title: 'KI', canCreate: true, sprint: true })
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://jira.test/rest/agile/1.0/board/7')
+  })
+
+  it('keeps a configured title', async () => {
+    const info = await describePage(jira, { ...page, title: 'Team' }, credentials, { fetch: board({ name: 'KI', type: 'kanban' }) as any })
+
+    expect(info).toEqual({ id: 'ki', title: 'Team', canCreate: true, sprint: false })
+  })
+
+  it('needs no board for a page on plain JQL', async () => {
+    const fetchMock = vi.fn()
+
+    const info = await describePage(jira, { ...page, boardId: null, jql: 'labels = side', named: false, title: 'Seite 2' }, credentials, {
+      fetch: fetchMock as any,
+    })
+
+    expect(info).toEqual({ id: 'ki', title: 'Seite 2', canCreate: true, sprint: false })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

@@ -14,6 +14,8 @@ export interface CreateTarget {
 export interface PageConfig {
   id: string
   title: string
+  /** False when the config left the title out; the page then takes its board's name. */
+  named: boolean
   boardId: number | null
   jql: string | null
   create: CreateTarget | null
@@ -69,10 +71,12 @@ export function parseMembers(raw: unknown): PageConfig['members'] {
 
 export function parsePage(raw: unknown, index: number): PageConfig {
   const source = (raw ?? {}) as Record<string, any>
-  const title = String(source.title ?? `Seite ${index + 1}`)
+  const named = source.title != null && String(source.title).trim() !== ''
+  const title = named ? String(source.title) : `Seite ${index + 1}`
   return {
     id: String(source.id ?? slug(title) ?? `page-${index}`) || `page-${index}`,
     title,
+    named,
     boardId: source.boardId == null ? null : Number(source.boardId),
     jql: source.jql ? String(source.jql) : null,
     create: parseCreate(source.create),

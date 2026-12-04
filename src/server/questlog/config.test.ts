@@ -39,6 +39,12 @@ describe('parsePage', () => {
   it('numbers a page without a title', () => {
     expect(parsePage({}, 2)).toMatchObject({ id: 'seite-3', title: 'Seite 3' })
   })
+
+  it('leaves the name to the board unless a title is configured', () => {
+    expect(parsePage({ boardId: 7 }, 0).named).toBe(false)
+    expect(parsePage({ title: '  ' }, 0).named).toBe(false)
+    expect(parsePage({ title: 'KI' }, 0).named).toBe(true)
+  })
 })
 
 describe('parseConfig', () => {

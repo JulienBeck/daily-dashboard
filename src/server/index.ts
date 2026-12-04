@@ -26,6 +26,7 @@ import {
   acceptQuest,
   completeQuest,
   createQuest,
+  describePage,
   fetchPage,
   fetchPriorities,
   fetchSeries,
@@ -235,6 +236,17 @@ const questlogPage = (id: string, request: FastifyRequest) => {
   return page!
 }
 
+const pageInfo = async (page: PageConfig) => {
+  const fallback = { id: page.id, title: page.title, canCreate: page.create != null, sprint: false }
+  if (page.boardId == null || !jiraCredentials.token || !config.questlog.jira.baseUrl) return fallback
+  const payload = await cache
+    .get(`questlog:board:${page.id}`, config.questlog.cacheSeconds.jira * 60, () =>
+      describePage(config.questlog.jira, page, jiraCredentials, deps),
+    )
+    .catch(() => null)
+  return payload?.data ?? fallback
+}
+
 const pagePayload = (page: PageConfig) =>
   cache.get(`questlog:${page.id}`, config.questlog.cacheSeconds.jira, () =>
     fetchPage(config.questlog.jira, page, jiraCredentials, deps),
@@ -256,19 +268,16 @@ function afterQuestWrite() {
 const scribe = scribeConfig(process.env)
 
 app.get('/api/questlog', async (request) => ({
-  pages: pagesFor(config.questlog, viewerFor(request)).map((page) => ({
-    id: page.id,
-    title: page.title,
-    canCreate: page.create != null,
-  })),
+  pages: await Promise.all(pagesFor(config.questlog, viewerFor(request)).map(pageInfo)),
   refreshSeconds: config.questlog.refreshSeconds,
   canDraft: scribe != null,
 }))
 
-app.get('/api/questlog/priorities', async () => {
-  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
-  const payload = await cache.get('questlog:priorities', config.questlog.cacheSeconds.jira * 60, () =>
-    fetchPriorities(config.questlog.jira, jiraCredentials, deps),
+app.get<{ Params: { id: string } }>('/api/questlog/pages/:id/priorities', async (request) => {
+  const page = questlogPage(request.params.id, request)
+  guard(page.create != null, `Auf der Seite „${page.title}“ werden keine Quests erstellt`)
+  const payload = await cache.get(`questlog:priorities:${page.id}`, config.questlog.cacheSeconds.jira * 60, () =>
+    fetchPriorities(config.questlog.jira, page, jiraCredentials, deps),
   )
   return payload.data
 })

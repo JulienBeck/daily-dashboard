@@ -72,7 +72,22 @@ export interface PageInfo {
   title: string
   /** Set when this page may hand out quests of its own. */
   canCreate: boolean
+  /** Set when new stories go into the running sprint of the page's board. */
+  sprint: boolean
 }
+
+export interface Priority {
+  id: string
+  name: string
+}
+
+export interface PriorityChoice {
+  options: Priority[]
+  /** The project's own default, preselected in the form; null when Jira does not say. */
+  defaultId: string | null
+}
+
+export type Priorities = Record<QuestKind, PriorityChoice>
 
 export interface QuestlogInfo {
   pages: PageInfo[]

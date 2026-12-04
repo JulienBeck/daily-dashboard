@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PagePayload, Payload, Quest, QuestlogInfo } from '../../shared/questlog/types'
+import type { PagePayload, Payload, PriorityChoice, Quest, QuestlogInfo } from '../../shared/questlog/types'
 import { Questlog } from './Questlog'
 import * as boardApi from '../api'
 import * as api from './api'
@@ -36,8 +36,8 @@ const quest = (over: Partial<Quest>): Quest => ({
 
 const info: QuestlogInfo = {
   pages: [
-    { id: 'ki', title: 'KI', canCreate: true },
-    { id: 'lesen', title: 'Chronik', canCreate: false },
+    { id: 'ki', title: 'KI', canCreate: true, sprint: true },
+    { id: 'lesen', title: 'Chronik', canCreate: false, sprint: false },
   ],
   refreshSeconds: 0,
   canDraft: true,
@@ -45,7 +45,7 @@ const info: QuestlogInfo = {
 
 const payload = (quests: Quest[], over: Partial<PagePayload> = {}): Payload<PagePayload> => ({
   data: {
-    page: { id: 'ki', title: 'KI', canCreate: true },
+    page: { id: 'ki', title: 'KI', canCreate: true, sprint: false },
     jql: 'sprint = 99',
     chapter: 'Sprint 12',
     series: [{ key: 'PRO-100', name: 'Krieg der Dornen', webUrl: 'https://jira.test/browse/PRO-100', epic: null, quests }],
@@ -59,6 +59,16 @@ const payload = (quests: Quest[], over: Partial<PagePayload> = {}): Payload<Page
   error: null,
 })
 
+const scheme: PriorityChoice = {
+  options: [
+    { id: '1', name: 'Blocker' },
+    { id: '2', name: 'Kritisch' },
+    { id: '3', name: 'Mittel' },
+    { id: '4', name: 'Niedrig' },
+  ],
+  defaultId: null,
+}
+
 const quests = [quest({}), quest({ key: 'PRO-2', title: 'Der Seelenjäger', state: 'complete' })]
 const taken = quest({ state: 'active', status: 'In Progress', assignee: 'Julien' })
 
@@ -67,7 +77,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getQuestlog).mockResolvedValue(info)
   vi.mocked(api.getPage).mockResolvedValue(payload(quests))
-  vi.mocked(api.getPriorities).mockResolvedValue(['Blocker', 'Kritisch', 'Mittel', 'Niedrig'])
+  vi.mocked(api.getPriorities).mockResolvedValue({ story: scheme, epic: scheme })
   vi.mocked(api.getSeries).mockRejectedValue(new Error('not an epic'))
 })
 
@@ -197,7 +207,7 @@ describe('Questlog', () => {
         title: 'Hilf mir',
         description: 'Sprich mit Shaw.',
         points: 5,
-        priority: 'Blocker',
+        priority: '1',
       }),
     )
     expect(await screen.findByText(/PRO-77 ist vergeben/)).toBeInTheDocument()
@@ -216,11 +226,18 @@ describe('Questlog', () => {
     expect(screen.getByLabelText('Titel')).toBeInTheDocument()
   })
 
-  it('offers the priorities of this Jira and starts on medium', async () => {
+  it('names the running sprint of the board it hands out into', async () => {
+    await openForm()
+
+    expect(screen.getByRole('heading', { name: 'Neue Quest im aktuellen KI Sprint' })).toBeInTheDocument()
+    await waitFor(() => expect(api.getPriorities).toHaveBeenCalledWith('ki'))
+  })
+
+  it('offers the priorities of this project and starts on medium', async () => {
     await openForm()
 
     const priority = screen.getByLabelText('Priorität')
-    await waitFor(() => expect(priority).toHaveValue('Mittel'))
+    await waitFor(() => expect(priority).toHaveValue('3'))
     expect([...priority.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
       'Jira-Vorgabe',
       'Blocker',
@@ -228,6 +245,18 @@ describe('Questlog', () => {
       'Mittel',
       'Niedrig',
     ])
+  })
+
+  it("starts on the project's own default when Jira names one", async () => {
+    vi.mocked(api.getPriorities).mockResolvedValue({ story: { ...scheme, defaultId: '4' }, epic: scheme })
+    vi.mocked(api.createQuest).mockResolvedValue({ key: 'PRO-77', webUrl: '' })
+    await openForm()
+
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('4'))
+    await userEvent.type(screen.getByLabelText('Titel'), 'Hilf mir')
+    await userEvent.click(screen.getByRole('button', { name: 'Aushändigen' }))
+
+    await waitFor(() => expect(api.createQuest).toHaveBeenCalledWith('ki', expect.objectContaining({ priority: '4' })))
   })
 
   it('leaves the priority to Jira when the list cannot be read', async () => {
@@ -246,30 +275,37 @@ describe('Questlog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
 
-    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('3'))
     expect(api.getPriorities).toHaveBeenCalledTimes(2)
   })
 
   it('asks for the priorities only once while they are known', async () => {
     await openForm()
-    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('3'))
     await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     await userEvent.click(screen.getByRole('button', { name: 'Quest erstellen' }))
 
     expect(api.getPriorities).toHaveBeenCalledTimes(1)
   })
 
-  it('shows what the quest will pay, growing with points and priority', async () => {
+  it('shows what the quest will pay in coins, growing with points and priority', async () => {
     await openForm()
-    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('Mittel'))
+    await waitFor(() => expect(screen.getByLabelText('Priorität')).toHaveValue('3'))
+    const preview = () => document.querySelector('.reward-preview')!
+    const coins = () =>
+      [...preview().querySelectorAll('.coins b')].map(
+        (coin) => `${coin.textContent} ${coin.querySelector('svg')!.getAttribute('aria-label')}`,
+      )
 
-    expect(screen.getByText('Belohnung: 0 XP · 0 Kupfer')).toBeInTheDocument()
+    expect(preview()).toHaveTextContent('Belohnung:0 XP')
+    expect(coins()).toEqual(['0 Kupfer'])
 
     await userEvent.type(screen.getByLabelText('Story Points'), '3')
-    expect(screen.getByText('Belohnung: 450 XP · 90 Silber')).toBeInTheDocument()
+    expect(preview()).toHaveTextContent('450 XP')
+    expect(coins()).toEqual(['90 Silber'])
 
     await userEvent.selectOptions(screen.getByLabelText('Priorität'), 'Kritisch')
-    expect(screen.getByText('Belohnung: 450 XP · 1 Gold 80 Silber')).toBeInTheDocument()
+    expect(coins()).toEqual(['1 Gold', '80 Silber'])
   })
 
   it('hands out a quest chain as an epic, without an estimate of its own', async () => {
@@ -613,7 +649,7 @@ describe('Questlog', () => {
 describe('Questlog opened on a quest', () => {
   const chronicle = payload(
     [quest({ key: 'LES-4', title: 'Das Vorwort' }), quest({ key: 'LES-5', title: 'Die Chronik der Zeit' })],
-    { page: { id: 'lesen', title: 'Chronik', canCreate: false } },
+    { page: { id: 'lesen', title: 'Chronik', canCreate: false, sprint: false } },
   )
 
   beforeEach(() => {
@@ -644,7 +680,7 @@ describe('Questlog opened on a quest', () => {
   it('stops looking once a page is picked by hand', async () => {
     vi.mocked(api.getQuestlog).mockResolvedValue({
       ...info,
-      pages: [...info.pages, { id: 'anhang', title: 'Anhang', canCreate: false }],
+      pages: [...info.pages, { id: 'anhang', title: 'Anhang', canCreate: false, sprint: false }],
     })
     vi.mocked(api.getPage).mockImplementation((id) =>
       id === 'ki'
@@ -653,7 +689,7 @@ describe('Questlog opened on a quest', () => {
             id === 'lesen'
               ? chronicle
               : payload([quest({ key: 'PRO-2', title: 'Der Seelenjäger' })], {
-                  page: { id: 'anhang', title: 'Anhang', canCreate: false },
+                  page: { id: 'anhang', title: 'Anhang', canCreate: false, sprint: false },
                 }),
           ),
     )
@@ -676,7 +712,7 @@ describe('Questlog opened on an epic', () => {
 
   beforeEach(() => {
     vi.mocked(api.getPage).mockImplementation(async (id) => {
-      const page = payload(id === 'lesen' ? [quest({ key: 'LES-4', title: 'Das Vorwort' })] : quests, { page: { id, title: id, canCreate: id === 'ki' } })
+      const page = payload(id === 'lesen' ? [quest({ key: 'LES-4', title: 'Das Vorwort' })] : quests, { page: { id, title: id, canCreate: id === 'ki', sprint: false } })
       if (id === 'ki') page.data.series[0]!.epic = thorns
       return page
     })

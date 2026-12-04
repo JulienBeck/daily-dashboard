@@ -41,18 +41,30 @@ export default function MapOverlay({ lang, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
+  const title = state && 'map' in state ? state.map.title : strings.loading
+
   return createPortal(
-    <div className="ql ql-map" role="dialog" aria-modal="true" aria-label={state && 'map' in state ? state.map.title : strings.loading}>
-      {state && 'map' in state ? (
-        <MapView map={state.map} strings={strings} reducedMotion={reducedMotion} />
-      ) : (
-        <p role="status" className="ql-map-status">
-          {state ? strings.failed(state.error) : strings.loading}
-        </p>
-      )}
-      <button type="button" className="btn ql-close" aria-label={strings.close} title={strings.close} onClick={onClose}>
-        ×
-      </button>
+    <div className="ql ql-map" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="ql-root">
+        <div className="frame">
+          <div className="portrait" aria-hidden="true" />
+          <button type="button" className="btn ql-close" aria-label={strings.close} title={strings.close} onClick={onClose}>
+            ×
+          </button>
+          <div className="titlebar">
+            <h1>{state && 'map' in state ? title : null}</h1>
+          </div>
+          <div className="map-sheet">
+            {state && 'map' in state ? (
+              <MapView map={state.map} strings={strings} reducedMotion={reducedMotion} />
+            ) : (
+              <p role="status" className="ql-map-status">
+                {state ? strings.failed(state.error) : strings.loading}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
     </div>,
     document.body,
   )

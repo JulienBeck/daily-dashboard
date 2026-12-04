@@ -517,7 +517,7 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 
 | Schlüssel | Wirkung |
 |---|---|
-| `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title`, `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ein **Scrum**-Board zeigt seinen laufenden Sprint, ein **Kanban**-Board seinen Filter samt Sub-Filter, Erledigtes davon nur 14 Tage. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite „Sprint“ aus `jira.boardId`/`jira.jql`** |
+| `questlog.pages[]` | je Buchseite ein Eintrag mit `id`, `title` (weggelassen: Name des Boards aus Jira), `boardId` **oder** `jql` (gesetzt schlägt `jql`) und optional `create`. Ein **Scrum**-Board zeigt seinen laufenden Sprint, ein **Kanban**-Board seinen Filter samt Sub-Filter, Erledigtes davon nur 14 Tage. Ohne `create` ist die Seite nur lesend. **Weggelassen oder leer: eine Seite aus `jira.boardId`/`jira.jql`, benannt nach dem Board** |
 | `questlog.pages[].members` | wer die Seite sieht: Mailadresse aus Keycloak oder `team[].name`, Groß- und Kleinschreibung egal. Wer nicht in `team` steht, kann auch über den Keycloak-Benutzernamen eingetragen werden. `"*"` oder weggelassen: alle. **Mindestens eine Seite muss für alle offen sein**, sonst startet der Proxy nicht — so bleibt niemandem ein leeres Buch |
 | `questlog.pages[].create` | `project`, `issueType` und `labels` für selbst vergebene Quests; `epicIssueType` (Vorgabe `Epic`) für Questreihen, `epicProject` (Vorgabe `project`), wenn das Projekt des Boards keinen Epic-Typ kennt. Eine neue Story auf einer **Scrum**-Seite wandert in den laufenden Sprint, sonst wäre sie auf der Seite unsichtbar; läuft keiner, bleibt sie im Backlog |
 | `questlog.jira.maxQuests` | wie viele Vorgänge je Seite geholt werden, Vorgabe 100 |
@@ -535,7 +535,11 @@ vergibt sonst Quests im Namen des Token-Besitzers.
 Der Dialog „Quest erstellen“ legt wahlweise eine **Quest** (Story, `issueType`) oder eine
 **Questreihe** (Epic, `epicIssueType`) an. Ein Epic bekommt kein eigenes Estimate, sein
 Titel geht in Data Center zusätzlich ins Pflichtfeld „Epic Name“. Die Prioritäten kommen aus
-Jira (`/api/questlog/priorities`), vorausgewählt ist `Mittel` bzw. `Medium`.
+der Create-Meta des Projekts (`/api/questlog/pages/:id/priorities`), also nur die, die das
+Prioritätsschema des Projekts annimmt; gesendet wird die ID, nicht der übersetzte Name.
+Vorausgewählt ist die Vorgabe des Projekts, sonst `Mittel` bzw. `Medium`. Liefert Jira keine
+Create-Meta (vor Data Center 8.4), bietet der Dialog alle Prioritäten der Instanz an.
+Die Vorschau zeigt die Belohnung mit denselben Münzen wie die Pergamentseite.
 
 „Ausformulieren“ schickt Art, Titel, Notiz und Estimate an ein LLM und ersetzt Titel und
 Auftrag durch den Entwurf. Der Text bleibt im Dialog editierbar, erst „Aushändigen“ legt den

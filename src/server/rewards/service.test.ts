@@ -54,7 +54,7 @@ const quest = (key: string, state: Quest['state'] = 'complete'): Quest => ({
 })
 
 const page = (quests: Quest[]): PagePayload => ({
-  page: { id: 'sprint', title: 'Sprint', canCreate: false },
+  page: { id: 'sprint', title: 'Sprint', canCreate: false, sprint: true },
   jql: 'sprint = 1',
   chapter: 'Sprint 47',
   series: [{ key: '', name: null, webUrl: null, epic: null, quests }],

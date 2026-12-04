@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { applyFilter, type Filter } from '../../shared/questlog/quest'
-import type { Quest, Series } from '../../shared/questlog/types'
+import type { Priorities, Quest, Series } from '../../shared/questlog/types'
 import {
   abandonQuest,
   acceptQuest,
@@ -45,7 +45,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const [busy, setBusy] = useState<{ key: string; action: QuestAction } | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<Quest | null>(null)
-  const [priorities, setPriorities] = useState<string[] | null>(null)
+  const [priorities, setPriorities] = useState<Readonly<Record<string, Priorities>>>({})
   const [visiting, setVisiting] = useState<Series | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
 
@@ -53,19 +53,20 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const active = pageId ?? pages[0]?.id ?? null
 
   useEffect(() => {
-    if (!formOpen || priorities) return
+    if (!pageId && pages[0]) setPageId(pages[0].id)
+  }, [pageId, pages])
+
+  const known = active ? priorities[active] : undefined
+  useEffect(() => {
+    if (!formOpen || !active || known) return
     let live = true
-    getPriorities()
-      .then((names) => live && setPriorities(Array.isArray(names) ? names : []))
+    getPriorities(active)
+      .then((choice) => live && setPriorities((current) => ({ ...current, [active]: choice })))
       .catch(() => undefined)
     return () => {
       live = false
     }
-  }, [formOpen, priorities])
-
-  useEffect(() => {
-    if (!pageId && pages[0]) setPageId(pages[0].id)
-  }, [pageId, pages])
+  }, [formOpen, active, known])
 
   const page = usePolled(
     () => (active ? getPage(active) : Promise.resolve(null)),
@@ -353,9 +354,10 @@ export function Questlog({ initialKey = null, onClose }: Props) {
       <NewQuestForm
         open={formOpen}
         pageTitle={pageInfo?.title ?? ''}
+        sprint={pageInfo?.sprint ?? false}
         busy={saving}
         error={formError}
-        priorities={priorities ?? []}
+        priorities={known ?? null}
         onSubmit={submit}
         onClose={() => setFormOpen(false)}
         onDraft={log.data?.canDraft && active ? (input) => draftQuest(active, input, t.lang) : undefined}

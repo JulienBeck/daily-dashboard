@@ -75,7 +75,7 @@ export interface Strings {
   abandoned: (key: string, status: string) => string
   created: (key: string) => string
 
-  formTitle: (page: string) => string
+  formTitle: (page: string, sprint: boolean) => string
   fieldTitle: string
   fieldBrief: string
   fieldPoints: string
@@ -89,7 +89,7 @@ export interface Strings {
   draftHint: string
   draftNote: string
   draftUndo: string
-  rewardPreview: (experience: string, coins: string) => string
+  rewardLabel: string
   rewardChain: string
   submit: string
   submitting: string
@@ -167,7 +167,7 @@ export const de: Strings = {
   abandoned: (key, status) => `${key} ist abgebrochen und wieder frei, Status ${status}`,
   created: (key) => `${key} ist vergeben — du bist der Questgeber`,
 
-  formTitle: (page) => `Neue Quest auf der Seite „${page}“`,
+  formTitle: (page, sprint) => (sprint ? `Neue Quest im aktuellen ${page} Sprint` : `Neue Quest auf der Seite „${page}“`),
   fieldTitle: 'Titel',
   fieldBrief: 'Auftrag',
   fieldPoints: 'Story Points',
@@ -181,7 +181,7 @@ export const de: Strings = {
   draftHint: 'Titel und Auftrag von der KI als Quest ausformulieren lassen; danach gegenlesen und anpassen',
   draftNote: 'Entwurf der KI — vor dem Aushändigen gegenlesen',
   draftUndo: 'Entwurf verwerfen',
-  rewardPreview: (experience, coins) => `Belohnung: ${experience} XP · ${coins}`,
+  rewardLabel: 'Belohnung:',
   rewardChain: 'Belohnung: die Summe der Quests in dieser Reihe',
   submit: 'Aushändigen',
   submitting: 'Wird ausgehändigt …',
@@ -259,7 +259,7 @@ export const en: Strings = {
   abandoned: (key, status) => `${key} is abandoned and free again, status ${status}`,
   created: (key) => `${key} is handed out — you are its quest giver`,
 
-  formTitle: (page) => `New quest on the “${page}” page`,
+  formTitle: (page, sprint) => (sprint ? `New quest in the current ${page} sprint` : `New quest on the “${page}” page`),
   fieldTitle: 'Title',
   fieldBrief: 'Orders',
   fieldPoints: 'Story points',
@@ -273,7 +273,7 @@ export const en: Strings = {
   draftHint: 'Let the AI write title and orders up as a quest; read and adjust them afterwards',
   draftNote: 'AI draft — read it before handing it out',
   draftUndo: 'Discard draft',
-  rewardPreview: (experience, coins) => `Reward: ${experience} XP · ${coins}`,
+  rewardLabel: 'Reward:',
   rewardChain: 'Reward: the sum of the quests in this chain',
   submit: 'Hand out',
   submitting: 'Handing out …',

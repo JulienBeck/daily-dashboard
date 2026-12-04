@@ -1,6 +1,7 @@
 import type {
   PagePayload,
   Payload,
+  Priorities,
   QuestDraft,
   QuestDraftInput,
   QuestKind,
@@ -48,10 +49,10 @@ export const getSeries = (key: string) =>
     headers: { accept: 'application/json' },
   }).then(unwrap<Series>)
 
-export const getPriorities = () =>
-  fetch(`${base}/api/questlog/priorities`, { headers: { accept: 'application/json' } }).then(
-    unwrap<string[]>,
-  )
+export const getPriorities = (id: string) =>
+  fetch(`${base}/api/questlog/pages/${encodeURIComponent(id)}/priorities`, {
+    headers: { accept: 'application/json' },
+  }).then(unwrap<Priorities>)
 
 export const draftQuest = (id: string, input: QuestDraftInput, language: string) =>
   fetch(`${base}/api/questlog/pages/${encodeURIComponent(id)}/draft`, {

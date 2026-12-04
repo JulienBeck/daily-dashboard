@@ -1,36 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { coinsFor, experienceOf, formatNumber, levelOf } from '../../../shared/questlog/quest'
-import type { Coins, QuestDraft, QuestDraftInput, QuestKind } from '../../../shared/questlog/types'
+import type { Priorities, PriorityChoice, QuestDraft, QuestDraftInput, QuestKind } from '../../../shared/questlog/types'
 import type { NewQuestInput } from '../api'
-import { type Strings, useStrings } from '../strings'
+import { CoinRow } from '../icons'
+import { useStrings } from '../strings'
 
 const PREFERRED_PRIORITIES = ['mittel', 'medium', 'normal']
 
-export function defaultPriority(priorities: readonly string[]): string {
-  return priorities.find((name) => PREFERRED_PRIORITIES.includes(name.toLowerCase())) ?? ''
+export function defaultPriority(choice: PriorityChoice | null): string {
+  if (!choice) return ''
+  if (choice.defaultId) return choice.defaultId
+  return choice.options.find((option) => PREFERRED_PRIORITIES.includes(option.name.toLowerCase()))?.id ?? ''
 }
 
 export const rowsFor = (text: string) => Math.min(18, Math.max(5, text.split('\n').length + 1))
 
-export function formatCoins(coins: Coins, t: Strings): string {
-  const parts = (['gold', 'silver', 'copper'] as const)
-    .filter((kind) => coins[kind] > 0)
-    .map((kind) => `${formatNumber(coins[kind], t.locale)} ${t.coins[kind]}`)
-  return parts.length > 0 ? parts.join(' ') : `0 ${t.coins.copper}`
-}
-
 interface Props {
   open: boolean
   pageTitle: string
+  sprint: boolean
   busy: boolean
   error: string | null
-  priorities: readonly string[]
+  priorities: Priorities | null
   onSubmit: (quest: NewQuestInput) => void
   onClose: () => void
   onDraft?: (input: QuestDraftInput) => Promise<QuestDraft>
 }
 
-export function NewQuestForm({ open, pageTitle, busy, error, priorities, onSubmit, onClose, onDraft }: Props) {
+export function NewQuestForm({ open, pageTitle, sprint, busy, error, priorities, onSubmit, onClose, onDraft }: Props) {
   const t = useStrings()
   const dialog = useRef<HTMLDialogElement>(null)
   const [kind, setKind] = useState<QuestKind>('story')
@@ -61,7 +58,13 @@ export function NewQuestForm({ open, pageTitle, busy, error, priorities, onSubmi
     }
   }, [open])
 
-  const priority = chosenPriority ?? defaultPriority(priorities)
+  const choice = priorities?.[kind] ?? null
+  const options = choice?.options ?? []
+  const priority =
+    chosenPriority != null && (chosenPriority === '' || options.some((option) => option.id === chosenPriority))
+      ? chosenPriority
+      : defaultPriority(choice)
+  const priorityName = options.find((option) => option.id === priority)?.name ?? null
   const estimate = kind === 'epic' || points.trim() === '' ? null : Number(points)
 
   const draft = async () => {
@@ -87,23 +90,15 @@ export function NewQuestForm({ open, pageTitle, busy, error, priorities, onSubmi
     setBefore(null)
   }
 
-  const reward =
-    kind === 'epic'
-      ? t.rewardChain
-      : t.rewardPreview(
-          formatNumber(experienceOf(levelOf(estimate)), t.locale),
-          formatCoins(coinsFor(estimate, priority || null), t),
-        )
-
   return (
-    <dialog className="quest-form" ref={dialog} onCancel={onClose} aria-label={t.formTitle(pageTitle)}>
+    <dialog className="quest-form" ref={dialog} onCancel={onClose} aria-label={t.formTitle(pageTitle, sprint)}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
           onSubmit({ kind, title, description, points: estimate, priority: priority || null })
         }}
       >
-        <h2>{t.formTitle(pageTitle)}</h2>
+        <h2>{t.formTitle(pageTitle, sprint)}</h2>
 
         <div className="kind" role="radiogroup" aria-label={t.fieldKind}>
           {(['story', 'epic'] as const).map((entry) => (
@@ -183,14 +178,24 @@ export function NewQuestForm({ open, pageTitle, busy, error, priorities, onSubmi
             {t.fieldPriority}
             <select value={priority} onChange={(event) => setChosenPriority(event.target.value)}>
               <option value="">{t.priorityDefault}</option>
-              {priorities.map((name) => (
-                <option key={name}>{name}</option>
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
               ))}
             </select>
           </label>
         </div>
 
-        <p className="form-note">{reward}</p>
+        {kind === 'epic' ? (
+          <p className="form-note">{t.rewardChain}</p>
+        ) : (
+          <p className="form-note reward-preview">
+            {t.rewardLabel}
+            <strong>{formatNumber(experienceOf(levelOf(estimate)), t.locale)} XP</strong>
+            <CoinRow {...coinsFor(estimate, priorityName)} />
+          </p>
+        )}
 
         {error && <p className="form-error">{error}</p>}
 

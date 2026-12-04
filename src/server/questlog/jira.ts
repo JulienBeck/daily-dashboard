@@ -9,7 +9,7 @@ import {
   levelOf,
   stateOf,
 } from '../../shared/questlog/quest.js'
-import type { PagePayload, Quest, QuestKind, Series } from '../../shared/questlog/types.js'
+import type { PageInfo, PagePayload, Priorities, Priority, PriorityChoice, Quest, QuestKind, Series } from '../../shared/questlog/types.js'
 import type { JiraConfig, PageConfig } from './config.js'
 
 export interface JiraCredentials {
@@ -387,15 +387,36 @@ export function kanbanJql(filter: string, subQuery: string | null, doneDays = KA
   return `${parts.join(' AND ')}${ordered ? ` ORDER BY ${ordered[2]!.trim()}` : ''}`
 }
 
-async function boardType(
+interface Board {
+  name: string | null
+  type: string | null
+}
+
+async function fetchBoard(
   config: JiraConfig,
   credentials: JiraCredentials,
   flavor: Flavor,
   deps: JiraDeps,
   boardId: number,
-): Promise<string | null> {
-  const board = await call<{ type?: string }>(config, credentials, flavor, deps, `/rest/agile/1.0/board/${boardId}`)
-  return board.type ?? null
+): Promise<Board> {
+  const board = await call<{ name?: string; type?: string }>(config, credentials, flavor, deps, `/rest/agile/1.0/board/${boardId}`)
+  return { name: board.name?.trim() || null, type: board.type ?? null }
+}
+
+export async function describePage(
+  config: JiraConfig,
+  page: PageConfig,
+  credentials: JiraCredentials,
+  deps: JiraDeps,
+): Promise<PageInfo> {
+  const board =
+    page.boardId == null ? null : await fetchBoard(config, credentials, await detectFlavor(config, deps), deps, page.boardId)
+  return {
+    id: page.id,
+    title: page.named ? page.title : (board?.name ?? page.title),
+    canCreate: page.create != null,
+    sprint: board?.type === 'scrum',
+  }
 }
 
 async function activeSprint(
@@ -456,6 +477,7 @@ export async function fetchPage(
   let issues: JiraIssue[] = []
   let chapter = page.title
   let jql = page.jql ?? ''
+  let sprint = false
 
   if (page.jql) {
     const result = await call<{ issues: JiraIssue[] }>(
@@ -466,7 +488,7 @@ export async function fetchPage(
       `/rest/api/${version}/search?maxResults=${config.maxQuests}&fields=${fields}&jql=${encodeURIComponent(page.jql)}`,
     )
     issues = result.issues ?? []
-  } else if (page.boardId != null && (await boardType(config, credentials, flavor, deps, page.boardId)) === 'kanban') {
+  } else if (page.boardId != null && (await fetchBoard(config, credentials, flavor, deps, page.boardId)).type === 'kanban') {
     jql = await kanbanJqlOf(config, credentials, flavor, deps, page.boardId)
     const result = await call<{ issues: JiraIssue[] }>(
       config,
@@ -481,6 +503,7 @@ export async function fetchPage(
     if (!active) throw new Error(`Jira: no running sprint on board ${page.boardId}`)
     chapter = active.name
     jql = `sprint = ${active.id}`
+    sprint = true
     const result = await call<{ issues: JiraIssue[] }>(
       config,
       credentials,
@@ -516,7 +539,7 @@ export async function fetchPage(
   const counted = countComplete(series)
 
   return {
-    page: { id: page.id, title: page.title, canCreate: page.create != null },
+    page: { id: page.id, title: page.title, canCreate: page.create != null, sprint },
     jql,
     chapter,
     series,
@@ -741,7 +764,7 @@ export function createBody(
   }
   if (create.labels.length > 0) fields.labels = create.labels
   if (reporter) fields.reporter = asUser(flavor, reporter)
-  if (quest.priority) fields.priority = { name: quest.priority }
+  if (quest.priority) fields.priority = { id: quest.priority }
   if (ids.points && quest.points != null) fields[ids.points] = quest.points
   if (epic && ids.epicName) fields[ids.epicName] = quest.title
   if (quest.description) {
@@ -768,7 +791,7 @@ async function intoRunningSprint(
   boardId: number,
   key: string,
 ): Promise<void> {
-  if ((await boardType(config, credentials, flavor, deps, boardId)) !== 'scrum') return
+  if ((await fetchBoard(config, credentials, flavor, deps, boardId)).type !== 'scrum') return
   const active = await activeSprint(config, credentials, flavor, deps, boardId)
   if (!active) return
   await post(config, credentials, flavor, deps, `/rest/agile/1.0/sprint/${active.id}/issue`, { issues: [key] })
@@ -841,18 +864,90 @@ export async function fetchSeries(
   }
 }
 
-export async function fetchPriorities(
+interface MetaField {
+  fieldId?: string
+  key?: string
+  allowedValues?: { id?: string | number; name?: string }[]
+  defaultValue?: { id?: string | number } | null
+}
+
+const asPriority = (entry: { id?: string | number; name?: string }): Priority | null =>
+  entry.id != null && entry.name ? { id: String(entry.id), name: String(entry.name) } : null
+
+/*
+ * The global priority list names every priority of the instance, but a project
+ * only accepts those of its priority scheme - anything else Jira rejects with
+ * 400. So the choice comes from the project's create meta, by id, since names
+ * are translated per user and ids are not.
+ */
+async function priorityChoice(
   config: JiraConfig,
   credentials: JiraCredentials,
+  flavor: Flavor,
   deps: JiraDeps,
-): Promise<string[]> {
-  const flavor = await detectFlavor(config, deps)
-  const answer = await call<{ name?: string }[]>(
+  project: string,
+  issueType: string,
+): Promise<PriorityChoice> {
+  const base = `/rest/api/${apiPath(flavor)}/issue/createmeta/${encodeURIComponent(project)}/issuetypes`
+  const types = await call<{ values?: { id?: string; name?: string }[]; issueTypes?: { id?: string; name?: string }[] }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `${base}?maxResults=200`,
+  )
+  const wanted = issueType.trim().toLowerCase()
+  const type = (types.values ?? types.issueTypes ?? []).find((entry) => entry.name?.trim().toLowerCase() === wanted)
+  if (!type?.id) throw new Error(`Jira: project ${project} has no issue type "${issueType}" to create`)
+
+  const meta = await call<{ values?: MetaField[]; fields?: MetaField[] }>(
+    config,
+    credentials,
+    flavor,
+    deps,
+    `${base}/${encodeURIComponent(type.id)}?maxResults=500`,
+  )
+  const field = (meta.values ?? meta.fields ?? []).find((entry) => (entry.fieldId ?? entry.key) === 'priority')
+  if (!field) return { options: [], defaultId: null }
+  const options = (field.allowedValues ?? []).map(asPriority).filter((entry) => entry != null)
+  const defaultId = field.defaultValue?.id == null ? null : String(field.defaultValue.id)
+  return { options, defaultId: options.some((option) => option.id === defaultId) ? defaultId : null }
+}
+
+async function globalPriorities(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  flavor: Flavor,
+  deps: JiraDeps,
+): Promise<PriorityChoice> {
+  const answer = await call<{ id?: string; name?: string }[]>(
     config,
     credentials,
     flavor,
     deps,
     `/rest/api/${apiPath(flavor)}/priority`,
   )
-  return (Array.isArray(answer) ? answer : []).map((entry) => String(entry.name ?? '')).filter(Boolean)
+  const options = (Array.isArray(answer) ? answer : []).map(asPriority).filter((entry) => entry != null)
+  return { options, defaultId: null }
+}
+
+export async function fetchPriorities(
+  config: JiraConfig,
+  page: PageConfig,
+  credentials: JiraCredentials,
+  deps: JiraDeps,
+): Promise<Priorities> {
+  if (!page.create) throw new Error(`The page "${page.title}" hands out no quests`)
+  const create = page.create
+  const flavor = await detectFlavor(config, deps)
+  const choose = (project: string, issueType: string) =>
+    priorityChoice(config, credentials, flavor, deps, project, issueType).catch(() =>
+      globalPriorities(config, credentials, flavor, deps),
+    )
+  const story = await choose(create.project, create.issueType)
+  const epic =
+    create.epicProject === create.project && create.epicIssueType === create.issueType
+      ? story
+      : await choose(create.epicProject, create.epicIssueType)
+  return { story, epic }
 }
