@@ -117,6 +117,28 @@ describe('CharacterSheet', () => {
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 
+  it('goes straight from one slot to the next, never closing in between, so the camera takes no detour', async () => {
+    const onSelect = vi.fn()
+    await sheet(onSelect)
+    const press = (name: string) => {
+      const button = screen.getByRole('button', { name })
+      fireEvent.pointerDown(button)
+      fireEvent.click(button)
+    }
+
+    press('Kopf: Wollkapuze')
+    const before = onSelect.mock.calls.length
+    press('Füße: leer')
+    press('Hände: leer')
+
+    expect(onSelect.mock.calls.slice(before)).toEqual([['boots'], ['gloves']])
+    expect(screen.getByRole('region', { name: 'Hände' })).toBeInTheDocument()
+
+    press('Hände: leer')
+    expect(onSelect).toHaveBeenLastCalledWith(null)
+    expect(screen.queryByRole('region', { name: 'Hände' })).not.toBeInTheDocument()
+  })
+
   it('keeps the choice open while the figure is turned, and closes it on a plain click on the figure', async () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Hände: leer' }))

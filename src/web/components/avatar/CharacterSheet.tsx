@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type ItemDef, itemById, ITEMS, type OwnedItem, QUALITY, type Slot, SLOTS, slotLabel, worn } from '../../../shared/avatar.js'
 import { ItemIcon } from './ItemIcon.js'
 import { Tip } from './Tip.js'
@@ -154,7 +154,6 @@ export function CharacterSheet({
 }) {
   const { items, error, busy, change } = equipment
   const [selected, setSelected] = useState<Slot | null>(null)
-  const open = useRef<HTMLLIElement>(null)
 
   useEffect(() => {
     onSelect?.(selected)
@@ -165,8 +164,11 @@ export function CharacterSheet({
     // dragging the figure turns it under the close-up; a plain click on it closes like one elsewhere
     let pressed: { x: number; y: number } | null = null
     const down = (event: PointerEvent) => {
-      if (open.current?.contains(event.target as Node)) return
-      if ((event.target as Element | null)?.closest?.('[data-stage]')) pressed = { x: event.clientX, y: event.clientY }
+      const target = event.target as Element | null
+      // on a slot (or inside its choice) the click decides: the same slot closes, another one
+      // takes over at once, so the camera moves straight across instead of backing out first
+      if (target?.closest?.('[data-slot]')) return
+      if (target?.closest?.('[data-stage]')) pressed = { x: event.clientX, y: event.clientY }
       else setSelected(null)
     }
     const up = (event: PointerEvent) => {
@@ -201,7 +203,7 @@ export function CharacterSheet({
       </div>
       <ul className="m-0 grid list-none gap-1 p-0" style={GRID}>
         {SLOTS.map(({ slot }, index) => (
-          <li key={slot} ref={selected === slot ? open : undefined} className="relative">
+          <li key={slot} data-slot={slot} className="relative">
             <SlotButton
               slot={slot}
               item={wearing[slot]}
