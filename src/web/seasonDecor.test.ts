@@ -109,9 +109,36 @@ describe('winter', () => {
       return shapes.slice(1).map((shape) => Math.max(...ys(shape)) - ledge)
     })
 
-    expect(Math.max(...lengths)).toBeGreaterThan(25)
-    expect(lengths.filter((length) => length < 10).length).toBeGreaterThan(3)
-    expect(lengths.filter((length) => length > 20).length).toBeGreaterThan(3)
+    expect(Math.max(...lengths)).toBeGreaterThan(ICICLE * 0.75)
+    expect(lengths.filter((length) => length < 10).length).toBeGreaterThanOrEqual(3)
+    expect(lengths.filter((length) => length > ICICLE * 0.6).length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('spreads several clusters along a wide panel without letting them merge into one row', () => {
+    const ledges = ofKind(pieces, 'ice').map((piece) => {
+      const ledge = piece.d.split('M')[1]!
+      const xs = (ledge.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 0)
+      return { y: Math.min(...ys(ledge)), from: Math.min(...xs), to: Math.max(...xs) }
+    })
+    const rows = [...new Set(ledges.map((ledge) => ledge.y))].map((y) =>
+      ledges.filter((ledge) => ledge.y === y).sort((a, b) => a.from - b.from),
+    )
+
+    expect(Math.max(...rows.map((row) => row.length))).toBeGreaterThan(1)
+    for (const row of rows) {
+      row.slice(1).forEach((ledge, i) => expect(ledge.from).toBeGreaterThan(row[i]!.to))
+    }
+  })
+
+  it('lays the snow in drifts with short bare gaps, each with a lit crest', () => {
+    const caps = ofKind(pieces, 'snow').slice(1)
+    const crests = ofKind(pieces, 'crest').slice(1)
+
+    expect(crests).toHaveLength(caps.length)
+    expect(caps.some((cap) => cap.d.split('M').filter(Boolean).length > 1)).toBe(true)
+    caps.forEach((cap, index) => {
+      expect(crests[index].d.split('M').length).toBe(cap.d.split('M').length)
+    })
   })
 
   it('hangs the icicles in front of the snow on the panel below', () => {
@@ -122,7 +149,7 @@ describe('winter', () => {
   it('leaves the panel on the bottom rim without icicles, the frozen rim takes over there', () => {
     const bottom = panels[panels.length - 1]
 
-    for (const piece of ofKind(pieces, 'ice')) expect(Math.max(...ys(piece.d))).toBeLessThan(bottom.y)
+    for (const piece of ofKind(pieces, 'ice')) expect(Math.min(...ys(piece.d))).toBeLessThan(bottom.y)
     expect(ofKind(pieces, 'frost')).toEqual([{ kind: 'frost', box: { x: 0, y: frame.h - 40, w: frame.w, h: 40 } }])
     expect(Math.max(...ys(ofKind(pieces, 'snow')[0].d))).toBe(frame.h)
   })

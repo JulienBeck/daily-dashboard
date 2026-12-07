@@ -67,9 +67,25 @@ function useFrameLayout(svg: RefObject<SVGSVGElement | null>): Layout | null {
 function PieceView({ piece }: { piece: Piece }) {
   switch (piece.kind) {
     case 'snow':
-      return <path d={piece.d} fill="url(#decor-snow)" stroke="rgba(160,190,215,0.8)" strokeWidth={0.6} filter="url(#decor-shadow)" />
+      return <path d={piece.d} fill="url(#decor-snow)" stroke="rgba(170,198,222,0.55)" strokeWidth={0.4} filter="url(#decor-soft-shadow)" />
+    case 'crest':
+      return <path d={piece.d} fill="rgba(255,255,255,0.95)" />
+    case 'glitter':
+      return (
+        <use
+          href="#decor-sparkle"
+          x={piece.x - piece.size / 2}
+          y={piece.y - piece.size / 2}
+          width={piece.size}
+          height={piece.size}
+          color="#ffffff"
+          opacity={0.9}
+        />
+      )
     case 'ice':
-      return <path d={piece.d} fill="url(#decor-ice)" stroke="rgba(255,255,255,0.7)" strokeWidth={0.5} />
+      return <path d={piece.d} fill="url(#decor-ice)" />
+    case 'glaze':
+      return <path d={piece.d} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={0.5} strokeLinecap="round" />
     case 'stem':
       return <path d={piece.d} fill="none" stroke="#4e7a32" strokeWidth={1.4} strokeLinecap="round" />
     case 'frost':
@@ -101,16 +117,17 @@ function Defs() {
   return (
     <defs>
       <linearGradient id="decor-snow" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#ffffff" />
-        <stop offset="1" stopColor="#d6e5f2" />
+        <stop offset="0" stopColor="#f6faff" />
+        <stop offset="0.55" stopColor="#dce8f3" />
+        <stop offset="1" stopColor="#a9c1d8" />
       </linearGradient>
       <linearGradient id="decor-ice" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="rgba(240,248,255,0.95)" />
-        <stop offset="1" stopColor="rgba(150,200,235,0.55)" />
+        <stop offset="0" stopColor="rgba(232,244,255,0.6)" />
+        <stop offset="1" stopColor="rgba(160,205,240,0.16)" />
       </linearGradient>
       <linearGradient id="decor-frost" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stopColor="rgba(214,232,248,0)" />
-        <stop offset="1" stopColor="rgba(214,232,248,0.4)" />
+        <stop offset="1" stopColor="rgba(214,232,248,0.22)" />
       </linearGradient>
       <linearGradient id="decor-glint" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stopColor="rgba(255,226,150,0.15)" />
@@ -124,6 +141,9 @@ function Defs() {
       </radialGradient>
       <filter id="decor-shadow" x="-30%" y="-30%" width="160%" height="160%">
         <feDropShadow dx="0" dy="1" stdDeviation="0.8" floodColor="#000" floodOpacity="0.55" />
+      </filter>
+      <filter id="decor-soft-shadow" x="-5%" y="-60%" width="110%" height="220%">
+        <feDropShadow dx="0" dy="0.6" stdDeviation="0.6" floodColor="#000" floodOpacity="0.35" />
       </filter>
       <symbol id="decor-maple" viewBox="0 0 24 24">
         <path

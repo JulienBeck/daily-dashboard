@@ -141,4 +141,55 @@ describe('layout', () => {
   it('lists each interface once for the legend', () => {
     expect(placed.protocols).toEqual(['REST', 'GraphQL', 'Advanced Connector', 'MCP'])
   })
+
+  const points = (path: string) => {
+    const n = (path.match(/-?[\d.]+/g) ?? []).map(Number)
+    return Array.from({ length: n.length / 2 }, (_, i) => ({ x: n[2 * i]!, y: n[2 * i + 1]! }))
+  }
+  const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+
+  it('rings every coast with ripple lines that lie further out one after the other', () => {
+    for (const entry of placed.islands) {
+      const reach = entry.shoals.map((shoal) => Math.min(...points(shoal).map((p) => distance(p, entry))))
+      expect(reach).toHaveLength(4)
+      reach.slice(1).forEach((r, i) => expect(r).toBeGreaterThan(reach[i]!))
+      expect(reach[0]).toBeGreaterThan(Math.min(...points(entry.coast).map((p) => distance(p, entry))))
+    }
+  })
+
+  it('draws mountains and trees inland, never under the name of the island', () => {
+    for (const entry of placed.islands) {
+      expect(entry.features.length).toBeGreaterThan(3)
+      for (const feature of entry.features) {
+        const angle = Math.atan2(feature.y - entry.y, feature.x - entry.x)
+        expect(distance(feature, entry)).toBeLessThan(radiusAt(entry, angle))
+        const underName = Math.abs(feature.x - entry.x) < entry.label.length * 5 && Math.abs(feature.y - entry.y) < 6
+        expect(underName).toBe(false)
+      }
+    }
+    expect(new Set(placed.islands.flatMap((entry) => entry.features.map((feature) => feature.kind))).size).toBeGreaterThan(2)
+  })
+
+  it('keeps the unnamed rocks off every route', () => {
+    const lanes = placed.routes.flatMap((entry) => {
+      const [ax, ay, cx, cy, bx, by] = (entry.path.match(/-?[\d.]+/g) ?? []).map(Number) as number[]
+      return Array.from({ length: 41 }, (_, i) => {
+        const t = i / 40
+        return { x: (1 - t) ** 2 * ax! + 2 * (1 - t) * t * cx! + t * t * bx!, y: (1 - t) ** 2 * ay! + 2 * (1 - t) * t * cy! + t * t * by! }
+      })
+    })
+    expect(placed.islets.length).toBeGreaterThan(0)
+    for (const islet of placed.islets) expect(Math.min(...lanes.map((p) => distance(p, islet)))).toBeGreaterThan(15)
+  })
+
+  it('writes route labels left to right and sets them over open water', () => {
+    const labelled = layout({ ...chart, routes: chart.routes.map((entry) => ({ ...entry, label: 'Akten und Vorgänge' })) })
+    for (const entry of labelled.routes) {
+      const [startX] = start(entry.labelPath)
+      const [endX] = end(entry.labelPath)
+      expect(startX).toBeLessThanOrEqual(endX!)
+      const spot = entry.labelAt.beside ?? entry.labelAt
+      for (const island of labelled.islands) expect(distance(spot, island)).toBeGreaterThan(radiusAt(island, Math.atan2(spot.y - island.y, spot.x - island.x)))
+    }
+  })
 })

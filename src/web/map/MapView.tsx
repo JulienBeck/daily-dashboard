@@ -1,66 +1,173 @@
-import { useMemo } from 'react'
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MapPayload } from '../../shared/map.js'
 import { shipFor, type ShipKind } from '../../shared/map.js'
-import parchment from '../assets/questlog/parchment-fill.webp'
-import { hash, HEIGHT, layout, type Layout, type PlacedRoute, WIDTH } from './layout.js'
+import { FeatureMark, INK, LesserRose, PAPER, RED, Rhumbs, Serpent, Waves, WindRose } from './art.js'
+import { hash, HEIGHT, labelSize, layout, type Layout, type PlacedRoute, WIDTH } from './layout.js'
+import { Age, Frame, PaperDefs, Parchment } from './paper.js'
+import { INNER, openWater, type Rect } from './sea.js'
 import { Ship } from './ships.js'
 import type { MapStrings } from './strings.js'
 
-const INK = '#3a2608'
 const SERIF = 'Caudex, Georgia, serif'
-const SCRIPT = "'Herr Von Muellerhoff', Caudex, cursive"
+const HALO = { stroke: 'rgba(239,223,182,0.9)', strokeWidth: 4, paintOrder: 'stroke', strokeLinejoin: 'round' } as const
 
-function Waves({ placed }: { placed: Layout }) {
-  const marks: { x: number; y: number }[] = []
-  for (let y = 70; y < HEIGHT - 40; y += 64) {
-    for (let x = 60 + ((y / 64) % 2) * 40; x < WIDTH - 40; x += 92) {
+const roseAt = (width: number) => ({ x: width - INNER - 104, y: INNER + 104, size: 62 })
+const LEGEND_WIDTH = 480
+const LEGEND_INSET = INNER + 16
+const legendHeight = (rows: number) => 62 + rows * 48
+const SERPENT = 1.25
+/** The chart stretches to the shape of its window, within reason: from square to very wide. */
+const NARROWEST = HEIGHT
+const WIDEST = HEIGHT * 3
+
+/** The chart's width in its own units, so that it fills a box of the given size from edge to edge. */
+function fit(width: number, height: number): number {
+  if (width <= 0 || height <= 0) return WIDTH
+  return Math.round(Math.min(WIDEST, Math.max(NARROWEST, (HEIGHT * width) / height)) * 10) / 10
+}
+
+/**
+ * Measures the box before anything is drawn into it, so the chart is laid out once, for the right
+ * shape, and again only when the box changes.
+ */
+function useChartWidth(box: RefObject<HTMLDivElement | null>): number | null {
+  const [width, setWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const node = box.current
+    if (!node) return
+    const measure = () => setWidth(fit(node.clientWidth, node.clientHeight))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [box])
+  return width
+}
+
+interface Decor {
+  serpent: Rect | null
+  roses: Rect[]
+  waves: { x: number; y: number; big: boolean }[]
+}
+
+/** Where the drawings go that carry no meaning: into the emptiest sea, clear of the chart's content. */
+function decorFor(placed: Layout, reserved: Rect[]): Decor {
+  const [serpent, ...roses] = openWater(placed, reserved, [{ w: 180 * SERPENT, h: 50 * SERPENT }, { w: 64, h: 64 }, { w: 64, h: 64 }])
+  const keepOut = [...reserved, ...[serpent, ...roses].filter((rect): rect is Rect => rect !== null)]
+  const waves: Decor['waves'] = []
+  for (let y = 100; y < HEIGHT - 90; y += 58) {
+    for (let x = 100 + ((y / 58) % 2) * 44; x < placed.width - 90; x += 88) {
       const jitter = hash(`${x}:${y}`)
-      const at = { x: x + (jitter % 30) - 15, y: y + ((jitter >>> 8) % 20) - 10 }
-      if (placed.islands.some((island) => Math.hypot(island.x - at.x, island.y - at.y) < island.r * 1.9)) continue
-      marks.push(at)
+      const at = { x: x + (jitter % 34) - 17, y: y + ((jitter >>> 8) % 22) - 11 }
+      if (placed.islands.some((island) => Math.hypot(island.x - at.x, island.y - at.y) < island.r * 1.3 + 40)) continue
+      if (placed.islets.some((islet) => Math.hypot(islet.x - at.x, islet.y - at.y) < 24)) continue
+      if (keepOut.some((r) => at.x > r.x - 20 && at.x < r.x + r.w + 20 && at.y > r.y - 12 && at.y < r.y + r.h + 12)) continue
+      waves.push({ ...at, big: ((jitter >>> 16) & 3) === 0 })
     }
   }
+  return { serpent, roses: roses.filter((rect): rect is Rect => rect !== null), waves }
+}
+
+/** Everything that never moves: paper, rhumb lines, roses, the islands and the age laid over them. */
+function StaticChart({ placed, decor, winds }: { placed: Layout; decor: Decor; winds: MapStrings['winds'] }) {
+  const { width } = placed
+  const rose = roseAt(width)
+  const centres = [{ x: rose.x, y: rose.y }, ...decor.roses.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }))]
   return (
-    <g stroke="rgba(58,38,8,0.28)" strokeWidth="1.1" fill="none" strokeLinecap="round">
-      {marks.map(({ x, y }) => (
-        <path key={`${x}:${y}`} d={`M${x - 9} ${y}q4.5-4 9 0t9 0`} />
-      ))}
-    </g>
+    <svg viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full" aria-hidden="true">
+      <PaperDefs width={width} />
+      <Parchment width={width} />
+      <clipPath id="chart-inner">
+        <rect x={INNER} y={INNER} width={width - 2 * INNER} height={HEIGHT - 2 * INNER} />
+      </clipPath>
+      <g>
+        <g clipPath="url(#chart-inner)">
+          <Rhumbs centres={centres} />
+        </g>
+        <Frame width={width} />
+        <Waves marks={decor.waves} />
+        {decor.roses.map((r) => (
+          <LesserRose key={`${r.x}:${r.y}`} x={r.x + r.w / 2} y={r.y + r.h / 2} size={26} />
+        ))}
+        {decor.serpent ? (
+          <Serpent
+            x={decor.serpent.x + decor.serpent.w / 2}
+            y={decor.serpent.y + decor.serpent.h * 0.78}
+            scale={SERPENT}
+            flip={decor.serpent.x > width / 2}
+          />
+        ) : null}
+
+        <g fill="none" stroke={INK} strokeLinejoin="round">
+          {placed.islets.map((islet) => (
+            <path key={`${islet.x}:${islet.y}:shoal`} d={islet.shoal} strokeWidth="0.6" opacity="0.4" />
+          ))}
+          {placed.islands.flatMap((island) =>
+            island.shoals.map((shoal, index) => (
+              <path key={`${island.id}:shoal:${index}`} d={shoal} strokeWidth={0.9 - index * 0.12} opacity={0.5 - index * 0.11} />
+            )),
+          )}
+        </g>
+        {placed.islands.map((island) => (
+          <g key={island.id} data-island={island.id}>
+            <g filter="url(#chart-shore-shade)">
+              <path d={island.coast} fill="url(#chart-parchment)" />
+              <path d={island.coast} fill="rgba(150,100,40,0.2)" />
+            </g>
+            <path d={island.coast} fill="none" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+            {island.features.map((feature) => (
+              <FeatureMark key={`${feature.x}:${feature.y}`} feature={feature} />
+            ))}
+          </g>
+        ))}
+        {placed.islets.map((islet) => (
+          <path key={`${islet.x}:${islet.y}`} d={islet.coast} fill="rgba(150,100,40,0.28)" stroke={INK} strokeWidth="1.2" />
+        ))}
+
+        <WindRose x={rose.x} y={rose.y} size={rose.size} winds={winds} />
+      </g>
+      <Age width={width} />
+    </svg>
   )
 }
 
-function Compass() {
-  const points = [0, 90, 180, 270]
-  return (
-    <g transform={`translate(${WIDTH - 120} 120)`} aria-hidden="true">
-      <circle r="58" fill="none" stroke={INK} strokeWidth="1.2" />
-      <circle r="50" fill="none" stroke={INK} strokeWidth="0.6" strokeDasharray="2 4" />
-      {[45, 135, 225, 315].map((angle) => (
-        <path key={angle} d="M0-34 6 0 0 6-6 0z" fill="#c9a46a" stroke={INK} strokeWidth="0.8" transform={`rotate(${angle})`} />
-      ))}
-      {points.map((angle) => (
-        <path key={angle} d="M0-54 9 0 0 9-9 0z" fill={angle === 0 ? '#a8321e' : '#e9d8b0'} stroke={INK} strokeWidth="1" transform={`rotate(${angle})`} />
-      ))}
-      <circle r="4" fill={INK} />
-      <text y="-64" textAnchor="middle" fontFamily={SERIF} fontSize="18" fill={INK}>
-        N
+/**
+ * A label follows a route that runs roughly level, as names do on old charts. On a steep route that
+ * would stand the words on end, so there it sits level beside the line instead.
+ */
+function RouteLabel({ route, lane }: { route: PlacedRoute; lane: string }) {
+  const text = { fontFamily: SERIF, fontStyle: 'italic', fontSize: 15, fill: INK, ...HALO }
+  const at = route.labelAt
+  if (at.beside) {
+    return (
+      <text x={at.beside.x} y={at.beside.y + 5} textAnchor={at.beside.anchor} {...text}>
+        {route.label}
       </text>
-    </g>
+    )
+  }
+  return (
+    <>
+      <path id={lane} d={route.labelPath} fill="none" />
+      <text dy="-9" {...text}>
+        <textPath href={`#${lane}`} startOffset={`${Math.round((route.upsideDown ? 1 - at.t : at.t) * 100)}%`} textAnchor="middle">
+          {route.label}
+        </textPath>
+      </text>
+    </>
   )
 }
 
-function Route({ route, reducedMotion, title }: { route: PlacedRoute; reducedMotion: boolean; title: string }) {
+function Route({ route, index, reducedMotion, title }: { route: PlacedRoute; index: number; reducedMotion: boolean; title: string }) {
   const flip = route.upsideDown ? 'scale(1 -1)' : undefined
   const duration = `${Math.max(14, Math.round(route.length / 16))}s`
+  const lane = `chart-lane-${index}`
   return (
     <g data-route={`${route.from}>${route.to}`} data-via={route.via}>
       <title>{title}</title>
-      <path d={route.path} fill="none" stroke="rgba(58,38,8,0.65)" strokeWidth="1.6" strokeDasharray="7 6" />
-      {route.label ? (
-        <text x={route.mid.x} y={route.mid.y - 22} textAnchor="middle" fontFamily={SERIF} fontStyle="italic" fontSize="14" fill={INK}>
-          {route.label}
-        </text>
-      ) : null}
+      <path d={route.path} fill="none" stroke="rgba(239,223,182,0.55)" strokeWidth="5" strokeLinecap="round" />
+      <path d={route.path} fill="none" stroke={RED} strokeWidth="2" strokeDasharray="9 6" strokeLinecap="round" opacity="0.85" />
+      {route.label ? <RouteLabel route={route} lane={lane} /> : null}
       {reducedMotion ? (
         <g transform={`translate(${route.mid.x} ${route.mid.y}) rotate(${route.mid.angle})${flip ? ` ${flip}` : ''}`}>
           <Ship kind={route.ship} />
@@ -78,6 +185,38 @@ function Route({ route, reducedMotion, title }: { route: PlacedRoute; reducedMot
   )
 }
 
+/** The title on a banner with folded, forked ends, its text following the banner's curve. */
+function Banner({ title, x, y }: { title: string; x: number; y: number }) {
+  const text = useRef<SVGTextElement>(null)
+  const [width, setWidth] = useState(title.length * 15)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const length = text.current?.getComputedTextLength?.()
+      if (length) setWidth(length)
+    }
+    measure()
+    document.fonts?.ready.then(measure)
+  }, [title])
+  const w = width + 96
+  const h = 48
+  return (
+    <g transform={`translate(${x} ${y})`} data-banner="">
+      <path d={`M16 16H-42L-28 40-42 64H16Z`} fill="#d9c08a" stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={`M${w - 16} 16H${w + 42}L${w + 28} 40 ${w + 42} 64H${w - 16}Z`} fill="#d9c08a" stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={`M0 ${h}L16 64V${h + 4}Z M${w} ${h}L${w - 16} 64V${h + 4}Z`} fill="#8a6a3a" stroke={INK} strokeWidth="1" strokeLinejoin="round" />
+      <path d={`M0 0Q${w / 2} 12 ${w} 0V${h}Q${w / 2} ${h + 12} 0 ${h}Z`} fill="#f1e3bd" stroke={INK} strokeWidth="1.3" />
+      <path d={`M6 5Q${w / 2} 16.5 ${w - 6} 5M6 ${h - 5}Q${w / 2} ${h + 6.5} ${w - 6} ${h - 5}`} fill="none" stroke={INK} strokeWidth="0.5" />
+      <path id="chart-banner-line" d={`M10 33Q${w / 2} 45 ${w - 10} 33`} fill="none" />
+      <text ref={text} fontFamily={SERIF} fontWeight="bold" fontSize="27" letterSpacing="1.2" fill={INK}>
+        <textPath href="#chart-banner-line" startOffset="50%" textAnchor="middle">
+          {title}
+        </textPath>
+      </text>
+    </g>
+  )
+}
+
+/** The legend as a cartouche: double rule, corner notches, its heading set between two flourishes. */
 function Legend({ protocols, strings }: { protocols: string[]; strings: MapStrings }) {
   const kinds = new Map<ShipKind, string[]>()
   for (const protocol of protocols) {
@@ -85,23 +224,36 @@ function Legend({ protocols, strings }: { protocols: string[]; strings: MapStrin
     kinds.set(kind, [...(kinds.get(kind) ?? []), protocol])
   }
   const rows = [...kinds.entries()]
-  const height = 58 + rows.length * 54
+  const height = legendHeight(rows.length)
+  const w = LEGEND_WIDTH
+  const notch = 12
+  const outline = `M${notch} 0H${w - notch}A${notch} ${notch} 0 0 0 ${w} ${notch}V${height - notch}A${notch} ${notch} 0 0 0 ${w - notch} ${height}H${notch}A${notch} ${notch} 0 0 0 0 ${height - notch}V${notch}A${notch} ${notch} 0 0 0 ${notch} 0Z`
   return (
-    <g transform={`translate(40 ${HEIGHT - height - 30})`} aria-label={strings.legend}>
-      <rect width="520" height={height} rx="6" fill="rgba(244,231,197,0.85)" stroke={INK} strokeWidth="1.4" />
-      <rect x="6" y="6" width="508" height={height - 12} rx="4" fill="none" stroke={INK} strokeWidth="0.6" />
-      <text x="260" y="36" textAnchor="middle" fontFamily={SERIF} fontSize="20" fontWeight="bold" fill={INK}>
+    <g transform={`translate(${LEGEND_INSET} ${HEIGHT - LEGEND_INSET - height})`} aria-label={strings.legend}>
+      <path d={outline} fill="rgba(241,227,189,0.93)" stroke={INK} strokeWidth="1.6" transform="translate(3 4)" opacity="0.25" />
+      <path d={outline} fill="rgba(241,227,189,0.93)" stroke={INK} strokeWidth="1.6" />
+      <path d={outline} fill="none" stroke={INK} strokeWidth="0.6" transform={`translate(7 7) scale(${(w - 14) / w} ${(height - 14) / height})`} />
+      <text x={w / 2} y="36" textAnchor="middle" fontFamily={SERIF} fontSize="20" fontWeight="bold" letterSpacing="1.5" fill={INK}>
         {strings.legend}
       </text>
+      <path
+        d={`M${w / 2 - 105} 29c-30 0-40-8-70-2M${w / 2 + 105} 29c30 0 40-8 70-2M${w / 2 - 100} 33q-20 4-36 2M${w / 2 + 100} 33q20 4 36 2`}
+        fill="none"
+        stroke={INK}
+        strokeWidth="0.9"
+        strokeLinecap="round"
+      />
+      <circle cx={w / 2 - 177} cy="27" r="2" fill={RED} />
+      <circle cx={w / 2 + 177} cy="27" r="2" fill={RED} />
       {rows.map(([kind, names], index) => (
-        <g key={kind} transform={`translate(0 ${66 + index * 54})`} data-legend={kind}>
-          <g transform="translate(50 0)">
+        <g key={kind} transform={`translate(0 ${76 + index * 48})`} data-legend={kind}>
+          <g transform="translate(56 0)">
             <Ship kind={kind} />
           </g>
-          <text x="96" y="-4" fontFamily={SERIF} fontSize="16" fontWeight="bold" fill={INK}>
+          <text x="104" y="-4" fontFamily={SERIF} fontSize="16" fontWeight="bold" fill={INK}>
             {names.join(', ')}
           </text>
-          <text x="96" y="16" fontFamily={SERIF} fontStyle="italic" fontSize="14" fill={INK}>
+          <text x="104" y="16" fontFamily={SERIF} fontStyle="italic" fontSize="14" fill={INK}>
             {strings.ships[kind]}
           </text>
         </g>
@@ -116,115 +268,124 @@ interface Props {
   reducedMotion: boolean
 }
 
-export function MapView({ map, strings, reducedMotion }: Props) {
-  const placed = useMemo(() => layout(map), [map])
+interface Chart {
+  placed: Layout
+  decor: Decor
+}
+
+const charts = new WeakMap<MapPayload, Map<number, Chart>>()
+
+/** Lays out the chart for a width, once: opening it again at the same size costs nothing. */
+function chartFor(map: MapPayload, width: number): Chart {
+  const known = charts.get(map) ?? new Map<number, Chart>()
+  charts.set(map, known)
+  const cached = known.get(width)
+  if (cached) return cached
+  const placed = layout(map, width)
+  const legendRows = new Set(placed.protocols.map(shipFor)).size
+  const rose = roseAt(width)
+  const height = legendHeight(legendRows)
+  const reserved: Rect[] = [
+    { x: rose.x - 110, y: rose.y - 120, w: 220, h: 230 },
+    { x: INNER, y: INNER, w: map.title.length * 16 + 200, h: 90 },
+    ...(legendRows ? [{ x: LEGEND_INSET - 10, y: HEIGHT - LEGEND_INSET - height - 10, w: LEGEND_WIDTH + 20, h: height + 20 }] : []),
+  ]
+  const chart = { placed, decor: decorFor(placed, reserved) }
+  known.set(width, chart)
+  return chart
+}
+
+export function MapView(props: Props) {
+  const box = useRef<HTMLDivElement>(null)
+  const width = useChartWidth(box)
+  return (
+    <div ref={box} role="img" aria-label={props.map.title} className="relative size-full">
+      {width === null ? null : <ChartView {...props} width={width} />}
+    </div>
+  )
+}
+
+function ChartView({ map, strings, reducedMotion, width }: Props & { width: number }) {
+  const { placed, decor } = useMemo(() => chartFor(map, width), [map, width])
   const labelOf = (id: string) => placed.islands.find((island) => island.id === id)?.label ?? id
 
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={map.title} className="size-full">
-      <defs>
-        <radialGradient id="map-vignette" cx="50%" cy="50%" r="75%">
-          <stop offset="0.55" stopColor="rgba(120,80,30,0)" />
-          <stop offset="1" stopColor="rgba(90,55,15,0.55)" />
-        </radialGradient>
-        <radialGradient id="map-sand" cx="45%" cy="40%" r="70%">
-          <stop offset="0" stopColor="#efdcab" />
-          <stop offset="1" stopColor="#cfae6e" />
-        </radialGradient>
-        <radialGradient id="map-meadow" cx="45%" cy="40%" r="70%">
-          <stop offset="0" stopColor="#a9b26a" />
-          <stop offset="1" stopColor="#7d8a46" />
-        </radialGradient>
-      </defs>
+    <>
+      <StaticChart placed={placed} decor={decor} winds={strings.winds} />
+      <svg viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full" style={{ willChange: 'transform' }}>
+        {placed.routes.map((route, index) => (
+          <Route
+            key={route.key}
+            route={route}
+            index={index}
+            reducedMotion={reducedMotion}
+            title={strings.route(labelOf(route.from), labelOf(route.to), route.via)}
+          />
+        ))}
 
-      <image href={parchment} x="0" y="0" width={WIDTH} height={HEIGHT} preserveAspectRatio="xMidYMid slice" />
-      <rect width={WIDTH} height={HEIGHT} fill="url(#map-vignette)" />
-      <rect x="18" y="18" width={WIDTH - 36} height={HEIGHT - 36} fill="none" stroke={INK} strokeWidth="2.4" />
-      <rect x="28" y="28" width={WIDTH - 56} height={HEIGHT - 56} fill="none" stroke={INK} strokeWidth="0.8" />
-
-      <Waves placed={placed} />
-
-      {placed.islands.map((island) => (
-        <g key={island.id} data-island={island.id}>
-          <path d={island.coast} fill="none" stroke="rgba(58,38,8,0.10)" strokeWidth="34" strokeLinejoin="round" />
-          <path d={island.coast} fill="none" stroke="rgba(58,38,8,0.16)" strokeWidth="18" strokeLinejoin="round" />
-          <path d={island.coast} fill="url(#map-sand)" stroke={INK} strokeWidth="1.6" />
-          <path d={island.meadow} fill="url(#map-meadow)" stroke="rgba(58,38,8,0.5)" strokeWidth="0.8" />
-        </g>
-      ))}
-
-      {placed.routes.map((route) => (
-        <Route
-          key={route.key}
-          route={route}
-          reducedMotion={reducedMotion}
-          title={strings.route(labelOf(route.from), labelOf(route.to), route.via)}
-        />
-      ))}
-
-      {placed.harbours.map((harbour) => {
-        const degrees = (harbour.angle * 180) / Math.PI
-        const outward = { x: Math.cos(harbour.angle), y: Math.sin(harbour.angle) }
-        return (
-          <g key={`${harbour.island}:${harbour.protocol}`} data-harbour={`${harbour.island}:${harbour.protocol}`}>
-            <title>{strings.harbour(harbour.protocol, labelOf(harbour.island))}</title>
-            <g transform={`translate(${harbour.x} ${harbour.y}) rotate(${degrees})`}>
-              <rect x="-8" y="-3" width="18" height="6" fill="#8a5a2b" stroke={INK} strokeWidth="0.8" />
-              <path d="M10-6v12M4-6v12" stroke={INK} strokeWidth="1.4" />
+        {placed.harbours.map((harbour) => {
+          const degrees = (harbour.angle * 180) / Math.PI
+          const outward = { x: Math.cos(harbour.angle), y: Math.sin(harbour.angle) }
+          return (
+            <g key={`${harbour.island}:${harbour.protocol}`} data-harbour={`${harbour.island}:${harbour.protocol}`}>
+              <title>{strings.harbour(harbour.protocol, labelOf(harbour.island))}</title>
+              <g transform={`translate(${harbour.x} ${harbour.y}) rotate(${degrees})`}>
+                <path d="M-3-2.6H12V2.6H-3Z" fill="#8a5a2b" stroke={INK} strokeWidth="0.7" />
+                <path d="M1.5-2.6v5.2M5.5-2.6v5.2M9.5-2.6v5.2" stroke={INK} strokeWidth="0.45" />
+                <circle cx="12" cy="-3.8" r="1.2" fill={INK} />
+                <circle cx="12" cy="3.8" r="1.2" fill={INK} />
+              </g>
+              <circle cx={harbour.x} cy={harbour.y} r="4.4" fill={RED} stroke={INK} strokeWidth="0.8" />
+              <circle cx={harbour.x} cy={harbour.y} r="1.4" fill={PAPER} />
+              <text
+                x={harbour.x + outward.x * 24}
+                y={harbour.y + outward.y * 24 + 4}
+                textAnchor={outward.x > 0.3 ? 'start' : outward.x < -0.3 ? 'end' : 'middle'}
+                fontFamily={SERIF}
+                fontStyle="italic"
+                fontSize="13"
+                fill={INK}
+                {...HALO}
+                strokeWidth={3}
+              >
+                {harbour.protocol}
+              </text>
             </g>
-            <circle cx={harbour.x} cy={harbour.y} r="4" fill="#a8321e" stroke={INK} strokeWidth="0.8" />
-            <text
-              x={harbour.x + outward.x * 22}
-              y={harbour.y + outward.y * 22 + 4}
-              textAnchor={outward.x > 0.3 ? 'start' : outward.x < -0.3 ? 'end' : 'middle'}
-              fontFamily={SERIF}
-              fontStyle="italic"
-              fontSize="13"
-              fill={INK}
-              stroke="rgba(244,231,197,0.85)"
-              strokeWidth="3"
-              paintOrder="stroke"
-            >
-              {harbour.protocol}
-            </text>
-          </g>
-        )
-      })}
+          )
+        })}
 
-      {placed.islands.map((island) => (
-        <text
-          key={`${island.id}-label`}
-          x={island.x}
-          y={island.y + 6}
-          textAnchor="middle"
-          fontFamily={SERIF}
-          fontWeight="bold"
-          fontSize={Math.round(15 + island.r / 14)}
-          fill={INK}
-          stroke="rgba(239,220,171,0.9)"
-          strokeWidth="4"
-          paintOrder="stroke"
-        >
-          {island.label}
-        </text>
-      ))}
+        {placed.islands.map((island) => (
+          <text
+            key={`${island.id}-label`}
+            x={island.x}
+            y={island.y + 6}
+            textAnchor="middle"
+            fontFamily={SERIF}
+            fontWeight="bold"
+            fontSize={labelSize(island.r)}
+            letterSpacing="0.6"
+            fill={INK}
+            {...HALO}
+            strokeWidth={4.5}
+          >
+            {island.label}
+          </text>
+        ))}
 
-      <text x="70" y="104" fontFamily={SCRIPT} fontSize="64" fill={INK}>
-        {map.title}
-      </text>
-      <Compass />
-      {placed.protocols.length > 0 ? <Legend protocols={placed.protocols} strings={strings} /> : null}
+        <Banner title={map.title} x={INNER + 54} y={INNER + 14} />
+        {placed.protocols.length > 0 ? <Legend protocols={placed.protocols} strings={strings} /> : null}
 
-      {map.islands.length === 0 ? (
-        <text x={WIDTH / 2} y={HEIGHT / 2} textAnchor="middle" fontFamily={SERIF} fontStyle="italic" fontSize="24" fill={INK}>
-          {strings.empty}
-        </text>
-      ) : null}
-      {map.problems.map((problem, index) => (
-        <text key={problem} x={WIDTH - 50} y={HEIGHT - 50 - index * 20} textAnchor="end" fontFamily={SERIF} fontSize="13" fill="#a8321e">
-          {problem}
-        </text>
-      ))}
-    </svg>
+        {map.islands.length === 0 ? (
+          <text x={width / 2} y={HEIGHT / 2} textAnchor="middle" fontFamily={SERIF} fontStyle="italic" fontSize="24" fill={INK}>
+            {strings.empty}
+          </text>
+        ) : null}
+        {map.problems.map((problem, index) => (
+          <text key={problem} x={width - INNER - 20} y={HEIGHT - INNER - 20 - index * 20} textAnchor="end" fontFamily={SERIF} fontSize="13" fill={RED}>
+            {problem}
+          </text>
+        ))}
+      </svg>
+    </>
   )
 }

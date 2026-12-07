@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MapPayload } from '../../shared/map.js'
 import { MapView } from './MapView.js'
 import { mapStrings } from './strings.js'
@@ -60,6 +60,42 @@ describe('MapView', () => {
     const kinds = [...container.querySelectorAll('[data-legend]')].map((node) => node.getAttribute('data-legend'))
     expect(kinds).toEqual(['sloop', 'galleon', 'steamer'])
     expect(screen.getByText(/Galeone/)).toBeInTheDocument()
+  })
+
+  it('keeps the still parchment apart from the layer the ships sail on', () => {
+    const { container } = draw()
+    const [paper, sea] = [...container.querySelectorAll('svg')]
+
+    expect(paper).toHaveAttribute('aria-hidden', 'true')
+    expect(paper!.querySelectorAll('[data-island]')).toHaveLength(3)
+    expect(paper!.querySelector('[data-rose="wind"]')).not.toBeNull()
+    expect(paper!.getElementsByTagName('animateMotion')).toHaveLength(0)
+    expect(sea!.getElementsByTagName('animateMotion')).toHaveLength(2)
+    expect(sea!.querySelector('[data-banner]')).toHaveTextContent('Seekarte der Komponenten')
+  })
+
+  it('stretches the chart to the shape of its box, so it fills it from edge to edge', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(function ResizeObserver() {
+        return { observe: vi.fn(), disconnect: vi.fn() }
+      }),
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(950)
+    try {
+      const { container } = draw()
+      for (const layer of container.querySelectorAll('svg')) expect(layer).toHaveAttribute('viewBox', '0 0 2000 1000')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('draws the land with mountains and trees', () => {
+    const { container } = draw()
+    const kinds = new Set([...container.querySelectorAll('[data-feature]')].map((node) => node.getAttribute('data-feature')))
+    expect(kinds.size).toBeGreaterThan(2)
   })
 
   it('says what it left out', () => {

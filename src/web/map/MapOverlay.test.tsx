@@ -2,11 +2,15 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api.js'
-import MapOverlay from './MapOverlay.js'
+import { forgetMap, knownMap } from './data.js'
+import MapOverlay, { preload } from './MapOverlay.js'
 
 const empty = { title: 'Seekarte', islands: [], routes: [], problems: [] }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  forgetMap()
+})
 
 const overlay = () => {
   const onClose = vi.fn()
@@ -52,6 +56,33 @@ describe('MapOverlay', () => {
     await userEvent.click(close)
 
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('opens at once with a chart fetched ahead of time, asking only once for it', async () => {
+    let answer: (map: typeof empty) => void = () => undefined
+    const getMap = vi.spyOn(api, 'getMap').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    preload()
+    preload()
+    answer(empty)
+    await vi.waitFor(() => expect(knownMap()).not.toBeNull())
+    expect(getMap).toHaveBeenCalledOnce()
+
+    overlay()
+
+    expect(screen.getByRole('img', { name: 'Seekarte' })).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('keeps showing the chart it has when a fresh copy cannot be fetched', async () => {
+    vi.spyOn(api, 'getMap').mockResolvedValueOnce(empty).mockRejectedValueOnce(new Error('502 Bad Gateway'))
+    preload()
+    await vi.waitFor(() => expect(knownMap()).not.toBeNull())
+
+    overlay()
+    await vi.waitFor(() => expect(api.getMap).toHaveBeenCalledTimes(2))
+
+    expect(screen.getByRole('img', { name: 'Seekarte' })).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('takes escape for itself, so the questlog beneath stays open', async () => {

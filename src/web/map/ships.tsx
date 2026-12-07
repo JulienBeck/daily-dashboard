@@ -4,14 +4,48 @@ import type { ShipKind } from '../../shared/map.js'
 const INK = '#3a2608'
 const HULL = '#6b4421'
 const SAIL = '#f4e7c5'
+const RED = '#8e2a14'
+
+const line = { stroke: INK, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+const hull = { fill: HULL, stroke: INK, strokeWidth: 1, strokeLinejoin: 'round' } as const
+const canvas = { fill: SAIL, stroke: INK, strokeWidth: 0.8, strokeLinejoin: 'round' } as const
+
+/** A square sail bellied out towards the bow, with a shading line where the cloth curves away. */
+function SquareSail({ x, top, w, h }: { x: number; top: number; w: number; h: number }) {
+  const b = top + h
+  return (
+    <g>
+      <path d={`M${x - w} ${top}Q${x} ${top - 1.5} ${x + w} ${top}Q${x + w + 2.4} ${top + h / 2} ${x + w - 0.6} ${b}Q${x} ${b + 2.2} ${x - w + 0.6} ${b}Q${x - w + 1.6} ${top + h / 2} ${x - w} ${top}Z`} {...canvas} />
+      <path d={`M${x + w * 0.45} ${top + 1}q1.2 ${h / 2} 0 ${h - 1}`} {...line} strokeWidth={0.45} opacity={0.6} />
+      <path d={`M${x - w - 1.5} ${top}h${2 * w + 3}`} {...line} strokeWidth={1} />
+    </g>
+  )
+}
+
+/** Two curls of white water behind the stern. */
+function Wake({ from, reach }: { from: number; reach: number }) {
+  return (
+    <path
+      d={`M${from} 9q${-reach * 0.4} 1.5 ${-reach} 0M${from + 2} 12q${-reach * 0.5} 2 ${-reach * 1.25} 0`}
+      {...line}
+      strokeWidth={0.7}
+      opacity={0.55}
+    />
+  )
+}
 
 function Sloop() {
   return (
     <g>
-      <path d="M-16 4h30l-5 7h-21z" fill={HULL} stroke={INK} strokeWidth="1" />
-      <path d="M0 4V-20" stroke={INK} strokeWidth="1.4" />
-      <path d="M1-19 13 2H1z" fill={SAIL} stroke={INK} strokeWidth="0.9" />
-      <path d="M-1-15-12 2h11z" fill={SAIL} stroke={INK} strokeWidth="0.9" />
+      <Wake from={-17} reach={10} />
+      <path d="M-17 2C-11 3.5 6 3.5 16 0.5 14 7 9 10.5 2 10.5H-12C-15 9-17 6-17 2Z" {...hull} />
+      <path d="M-14 6c7 0.8 18 0.8 27-1.8" {...line} strokeWidth={0.5} opacity={0.7} />
+      <path d="M15 1l8-3.5" {...line} strokeWidth={1} />
+      <path d="M-1 3V-24" {...line} strokeWidth={1.3} />
+      <path d="M-2-22C-8-15-12-7-14 0H-2Z" {...canvas} />
+      <path d="M-5-13c-1.5 4-2.5 8-3 12" {...line} strokeWidth={0.45} opacity={0.6} />
+      <path d="M0-21C4-14 10-6 21-2L0-1Z" {...canvas} />
+      <path d="M-1-24l7 1.6-7 1.6" fill={RED} stroke={INK} strokeWidth={0.5} />
     </g>
   )
 }
@@ -19,18 +53,23 @@ function Sloop() {
 function Galleon() {
   return (
     <g>
-      <path d="M-26 0h46l-6 12h-32l-8-6z" fill={HULL} stroke={INK} strokeWidth="1" />
-      <path d="M-26 0v-7h9v7" fill={HULL} stroke={INK} strokeWidth="1" />
-      <path d="M-14 7h4m3 0h4m3 0h4m3 0h4" stroke={INK} strokeWidth="1.2" />
-      {[-12, 0, 11].map((x, i) => (
-        <g key={x}>
-          <path d={`M${x} 0V${-26 + i * 2}`} stroke={INK} strokeWidth="1.3" />
-          <path d={`M${x - 7} ${-22 + i * 2}h14l-1 8h-12z`} fill={SAIL} stroke={INK} strokeWidth="0.8" />
-          <path d={`M${x - 6} ${-12 + i * 2}h12l-1 8h-10z`} fill={SAIL} stroke={INK} strokeWidth="0.8" />
-        </g>
+      <Wake from={-26} reach={14} />
+      <path d="M-28-8H-19L-17 0H18C22-1 25-3 28-6L25 3C21 10 13 12 1 12H-18C-25 10-28 4-28-8Z" {...hull} />
+      <path d="M-28-8h9v4h-9z" fill="#8a5a2b" stroke={INK} strokeWidth={0.7} />
+      <path d="M-25 3.5c12 1.6 32 1.6 49-1.5" {...line} strokeWidth={0.5} opacity={0.7} />
+      {[-13, -6, 1, 8, 15].map((gun) => (
+        <rect key={gun} x={gun} y={6} width={2.6} height={2.2} fill={INK} />
       ))}
-      <path d="M0-26h8l-3 2 3 2H0z" fill="#a8321e" stroke={INK} strokeWidth="0.6" />
-      <path d="M20 2 30-4" stroke={INK} strokeWidth="1.2" />
+      <path d="M27-5l11-7" {...line} strokeWidth={1.1} />
+      <path d="M-12 0V-27M1 0V-36M14 0V-31" {...line} strokeWidth={1.3} />
+      <SquareSail x={-12} top={-24} w={6} h={9} />
+      <SquareSail x={-12} top={-13} w={7} h={10} />
+      <SquareSail x={1} top={-33} w={7} h={10} />
+      <SquareSail x={1} top={-20} w={8.5} h={14} />
+      <SquareSail x={14} top={-28} w={6.5} h={9} />
+      <SquareSail x={14} top={-17} w={7.5} h={12} />
+      <path d="M15-30C22-22 30-15 36-11L16-9Z" {...canvas} />
+      <path d="M1-36h9l-3 2.2 3 2.2H1Z" fill={RED} stroke={INK} strokeWidth={0.6} />
     </g>
   )
 }
@@ -38,15 +77,25 @@ function Galleon() {
 function Steamer() {
   return (
     <g>
-      <path d="M-24 2h44l-4 9h-36z" fill={HULL} stroke={INK} strokeWidth="1" />
-      <path d="M-14 2v-6h22v6" fill="#d9c6a0" stroke={INK} strokeWidth="1" />
-      <path d="M-4-4v-14h7v14" fill="#2f2a24" stroke={INK} strokeWidth="1" />
-      <path d="M-4-15h7" stroke="#a8321e" strokeWidth="2" />
-      <circle cx="-14" cy="-24" r="3.5" fill="rgba(90,80,70,0.35)" />
-      <circle cx="-7" cy="-22" r="3" fill="rgba(90,80,70,0.45)" />
-      <circle cx="-20" cy="-28" r="4" fill="rgba(90,80,70,0.25)" />
-      <circle cx="4" cy="6" r="7" fill="#c9a46a" stroke={INK} strokeWidth="1" />
-      <path d="M4-1v14M-3 6h14M-1 1l10 10M9 1-1 11" stroke={INK} strokeWidth="0.7" />
+      <Wake from={-24} reach={13} />
+      <path d="M-24 2H22C24 2 26 0 27-1L24 6C20 10 14 11 6 11H-20C-23 9-24 6-24 2Z" {...hull} />
+      <path d="M-22 6c13 1 30 1 46-1.5" {...line} strokeWidth={0.5} opacity={0.7} />
+      <path d="M-16-5h24v7h-24z" fill="#d9c6a0" stroke={INK} strokeWidth={0.9} />
+      {[-13, -9, -5].map((window) => (
+        <rect key={window} x={window} y={-3} width={2} height={2} fill={INK} />
+      ))}
+      <path d="M-5-5-4-21H2L3-5Z" fill="#2f2a24" stroke={INK} strokeWidth={0.9} />
+      <path d="M-4.2-17.5h6.4" stroke={RED} strokeWidth={2} />
+      <path
+        d="M-3-23c-3-2-1-6 2-5 0-4 6-4 6 0M-6-27c-4-1-4-6 0-6 0-4 6-4 6 0M-14-31c-4 0-5-5-1-6 1-4 7-3 6 1"
+        {...line}
+        strokeWidth={0.7}
+        opacity={0.55}
+      />
+      <path d="M-1 2A10 10 0 0 1 19 2Z" fill="#8a5a2b" stroke={INK} strokeWidth={0.9} />
+      <path d="M9 2V-7M9 2l-7-5M9 2l7-5M9 2l-9-2M9 2l9-2" {...line} strokeWidth={0.6} />
+      <path d="M18 2V-14" {...line} strokeWidth={1} />
+      <path d="M18-14l6 1.5-6 1.5" fill={RED} stroke={INK} strokeWidth={0.5} />
     </g>
   )
 }
@@ -54,10 +103,14 @@ function Steamer() {
 function Cog() {
   return (
     <g>
-      <path d="M-15 2h30c-2 7-6 9-15 9s-13-2-15-9z" fill={HULL} stroke={INK} strokeWidth="1" />
-      <path d="M0 2v-22" stroke={INK} strokeWidth="1.4" />
-      <path d="M-9-18h18l-2 15H-7z" fill={SAIL} stroke={INK} strokeWidth="0.9" />
-      <path d="M-8-11h16" stroke="#a8321e" strokeWidth="3" />
+      <Wake from={-16} reach={10} />
+      <path d="M-17-1C-12 1 12 1 17-1 16 7 10 11 0 11-10 11-16 7-17-1Z" {...hull} />
+      <path d="M-18-8h8v7h-8zM10-6h7v5h-7z" fill="#8a5a2b" stroke={INK} strokeWidth={0.8} />
+      <path d="M-14 4.5c9 1.5 20 1.5 29-0.5" {...line} strokeWidth={0.5} opacity={0.7} />
+      <path d="M0-1V-30" {...line} strokeWidth={1.4} />
+      <SquareSail x={0} top={-26} w={10} h={19} />
+      <path d="M-9.2-20H10.6M-8.8-13H10.8" stroke={RED} strokeWidth={2.4} />
+      <path d="M0-30l8 2-8 2" fill={RED} stroke={INK} strokeWidth={0.5} />
     </g>
   )
 }

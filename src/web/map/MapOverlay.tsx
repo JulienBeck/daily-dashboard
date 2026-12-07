@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MapPayload } from '../../shared/map.js'
-import { getMap } from '../api.js'
 import '../questlog-fonts.css'
 import '../questlog/questlog.css'
 import type { Lang } from '../questlog/strings.js'
+import { fetchMap, knownMap } from './data.js'
 import { MapView } from './MapView.js'
 import { mapStrings } from './strings.js'
 
 type State = { map: MapPayload } | { error: string } | null
+
+/** Fetches the chart ahead of time, so it is there the moment it is opened. */
+export function preload() {
+  if (!knownMap()) fetchMap().catch(() => undefined)
+}
 
 interface Props {
   lang: Lang
@@ -18,13 +23,17 @@ interface Props {
 export default function MapOverlay({ lang, onClose }: Props) {
   const strings = useMemo(() => mapStrings(lang), [lang])
   const reducedMotion = useMemo(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false, [])
-  const [state, setState] = useState<State>(null)
+  const [state, setState] = useState<State>(() => {
+    const map = knownMap()
+    return map ? { map } : null
+  })
 
   useEffect(() => {
     let live = true
-    getMap().then(
-      (map) => live && setState({ map }),
-      (error: unknown) => live && setState({ error: error instanceof Error ? error.message : String(error) }),
+    fetchMap().then(
+      (map) => live && setState((shown) => (shown && 'map' in shown && shown.map === map ? shown : { map })),
+      (error: unknown) =>
+        live && setState((shown) => (shown && 'map' in shown ? shown : { error: error instanceof Error ? error.message : String(error) })),
     )
     return () => {
       live = false

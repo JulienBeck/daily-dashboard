@@ -6,6 +6,8 @@ export interface MapStrings {
   failed: (reason: string) => string
   empty: string
   legend: string
+  /** Letters for north, east, south and west on the wind rose. */
+  winds: [string, string, string, string]
   ships: Record<ShipKind, string>
   harbour: (protocol: string, island: string) => string
   route: (from: string, to: string, via: string) => string
@@ -17,6 +19,7 @@ const de: MapStrings = {
   failed: (reason) => `Die Karte ließ sich nicht laden: ${reason}`,
   empty: 'Noch keine Inseln verzeichnet — map.islands in der Konfiguration füllen.',
   legend: 'Zeichenerklärung',
+  winds: ['N', 'O', 'S', 'W'],
   ships: {
     sloop: 'Schaluppe – leicht und schnell, eine Anfrage je Fahrt',
     galleon: 'Galeone – holt in einer Fahrt genau, was bestellt wurde',
@@ -33,6 +36,7 @@ const en: MapStrings = {
   failed: (reason) => `The chart could not be loaded: ${reason}`,
   empty: 'No islands charted yet — fill map.islands in the configuration.',
   legend: 'Legend',
+  winds: ['N', 'E', 'S', 'W'],
   ships: {
     sloop: 'Sloop – light and quick, one request per voyage',
     galleon: 'Galleon – brings exactly what was ordered in one voyage',

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { applyFilter, type Filter } from '../../shared/questlog/quest'
 import type { Priorities, Quest, Series } from '../../shared/questlog/types'
 import {
@@ -18,11 +18,11 @@ import { NewQuestForm } from './components/NewQuestForm'
 import { QuestActions, type QuestAction } from './components/QuestActions'
 import { QuestDetail } from './components/QuestDetail'
 import { QuestList } from './components/QuestList'
+import MapOverlay, { preload as preloadMap } from '../map/MapOverlay'
 import { MapIcon } from './icons'
 import { useStrings } from './strings'
 import { usePolled } from './usePolled'
 
-const MapOverlay = lazy(() => import('../map/MapOverlay'))
 
 const FILTERS: Filter[] = ['all', 'available', 'active', 'complete']
 
@@ -48,6 +48,15 @@ export function Questlog({ initialKey = null, onClose }: Props) {
   const [priorities, setPriorities] = useState<Readonly<Record<string, Priorities>>>({})
   const [visiting, setVisiting] = useState<Series | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
+
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(preloadMap, { timeout: 2000 })
+      return () => window.cancelIdleCallback(handle)
+    }
+    const handle = window.setTimeout(preloadMap, 1500)
+    return () => window.clearTimeout(handle)
+  }, [])
 
   const pages = useMemo(() => log.data?.pages ?? [], [log.data])
   const active = pageId ?? pages[0]?.id ?? null
@@ -268,6 +277,8 @@ export function Questlog({ initialKey = null, onClose }: Props) {
             type="button"
             className="jira-link"
             onClick={() => setMapOpen(true)}
+            onPointerEnter={preloadMap}
+            onFocus={preloadMap}
             title={t.openMap}
           >
             {t.showMap}
@@ -363,11 +374,7 @@ export function Questlog({ initialKey = null, onClose }: Props) {
         onDraft={log.data?.canDraft && active ? (input) => draftQuest(active, input, t.lang) : undefined}
       />
 
-      {mapOpen ? (
-        <Suspense fallback={null}>
-          <MapOverlay lang={t.lang} onClose={() => setMapOpen(false)} />
-        </Suspense>
-      ) : null}
+      {mapOpen ? <MapOverlay lang={t.lang} onClose={() => setMapOpen(false)} /> : null}
     </div>
   )
 }
