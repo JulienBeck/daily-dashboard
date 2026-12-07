@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
-import { worn } from '../../shared/avatar.js'
+import { type Slot, worn } from '../../shared/avatar.js'
 import { progressOf } from '../../shared/level.js'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
-import type { Viewer } from '../../shared/types.js'
+import type { SeasonKey, Viewer } from '../../shared/types.js'
 import { signOutUrl } from '../api.js'
+import { seasonOf, useBackdrop } from './avatar/backdrop.js'
 import { CharacterSheet } from './avatar/CharacterSheet.js'
 import { Inventory } from './avatar/Inventory.js'
+import { SeasonSwitch } from './avatar/SeasonSwitch.js'
 import { Stage, type StageState } from './avatar/Stage.js'
 import { useEquipment } from './avatar/useEquipment.js'
 import { ExperienceBar } from './ExperienceBar.js'
@@ -58,29 +60,46 @@ export function ProfileWindow({
   profile,
   error,
   viewer = null,
+  season = 'winter',
   onClose,
 }: {
   profile: ProfilePayload | null
   error: string | null
   viewer?: Viewer | null
+  season?: SeasonKey
   onClose: () => void
 }) {
   const equipment = useEquipment()
   const focus = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<StageState>('loading')
+  const [spotlight, setSpotlight] = useState<Slot | null>(null)
+  const [backdrop, setBackdrop] = useBackdrop()
 
   return (
-    <Window label="Profil" onClose={onClose} wide className="grid grid-cols-[minmax(0,400px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
+    // the right column is as wide as eight tiles of the bag; the figure gets the rest
+    <Window label="Profil" onClose={onClose} wide className="grid grid-cols-[minmax(0,1fr)_minmax(0,32rem)] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
       <div className="absolute inset-0 overflow-hidden">
         <Stage
           body={equipment.body}
           worn={worn(equipment.items ?? [])}
           title={`Spielfigur von ${profile?.name ?? 'dir'}`}
           focus={focus}
+          season={seasonOf(backdrop, season)}
+          spotlight={spotlight}
           onState={setStage}
         />
       </div>
-      <CharacterSheet equipment={equipment} focus={focus} stage={stage} />
+      {/* the figure stands here alone; its slots sit with the bag, so none of them covers it */}
+      <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(386px,calc(90vh-5.375rem))] min-w-0">
+        {stage === 'ready' ? null : (
+          <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
+            {stage === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
+          </p>
+        )}
+        <div className="absolute top-0 left-0">
+          <SeasonSwitch value={backdrop} current={season} onChange={setBackdrop} />
+        </div>
+      </div>
       <div className="relative grid min-h-0 grid-rows-[auto_1fr] gap-4">
         <div className={`${CARD} grid grid-cols-[auto_1fr] items-center gap-4`}>
           <div className="metal-button size-[64px] cursor-default overflow-hidden hover:filter-none active:transform-none">
@@ -110,7 +129,8 @@ export function ProfileWindow({
           </div>
         </div>
 
-        <div className={`${CARD} self-end`}>
+        <div className={`${CARD} grid gap-4 self-end`}>
+          <CharacterSheet equipment={equipment} onSelect={setSpotlight} />
           <Inventory equipment={equipment} coins={profile?.coins ?? null} />
         </div>
       </div>

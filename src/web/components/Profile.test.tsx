@@ -2,10 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import * as api from '../api.js'
+import { createStage } from './avatar/scene.js'
 import { initialsOf, ProfileButton, ProfileWindow } from './Profile.js'
 import { Purse } from './Purse.js'
 
 vi.mock('../api.js')
+vi.mock('./avatar/scene.js', () => ({ createStage: vi.fn(() => new Promise(() => undefined)) }))
 
 beforeEach(() => {
   vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items: [{ id: 'wool-hood', equipped: true }] })
@@ -195,13 +197,13 @@ describe('ProfileWindow', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('EisenhelmUngewöhnlichKopf · Klicken zum Anlegen')
   })
 
-  it('shows an empty bag as thirty empty slots when everything owned is worn', async () => {
+  it('shows an empty bag as three rows of empty slots when everything owned is worn', async () => {
     windowWith(profile())
     const bag = screen.getByRole('region', { name: 'Inventar' })
 
-    await waitFor(() => expect(bag.querySelectorAll('[data-empty-slot]')).toHaveLength(30))
+    await waitFor(() => expect(bag.querySelectorAll('[data-empty-slot]')).toHaveLength(24))
     expect(within(bag).queryAllByRole('button')).toHaveLength(0)
-    expect(bag).toHaveTextContent('0 / 30')
+    expect(bag).toHaveTextContent('0 / 24')
   })
 
   it('fills the bag from the front and leaves the rest as empty slots', async () => {
@@ -217,10 +219,10 @@ describe('ProfileWindow', () => {
 
     await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' })
     const cells = [...bag.querySelectorAll('ul > li')]
-    expect(cells).toHaveLength(30)
+    expect(cells).toHaveLength(24)
     expect(cells.slice(0, 2).every((cell) => !cell.hasAttribute('data-empty-slot'))).toBe(true)
     expect(cells.slice(2).every((cell) => cell.hasAttribute('data-empty-slot'))).toBe(true)
-    expect(bag).toHaveTextContent('2 / 30')
+    expect(bag).toHaveTextContent('2 / 24')
   })
 
   it('keeps the purse small in the inventory, gold and silver beside each other', () => {
@@ -295,13 +297,57 @@ describe('ProfileWindow layout', () => {
     expect(screen.getByRole('region', { name: 'Inventar' }).parentElement!.className).toContain('self-end')
   })
 
-  it('keeps the equipment column unclipped, so the choice next to a slot can overlap the figure', () => {
+  it('gives the figure the left column to itself and hands it to the stage as the place to stand', async () => {
+    windowWith(profile())
+
+    await waitFor(() => expect(createStage).toHaveBeenCalled())
+    const focus = vi.mocked(createStage).mock.calls.at(-1)![3] as HTMLElement
+    expect(focus).toHaveAttribute('data-stage-focus')
+    expect(focus.className).toContain('pointer-events-none')
+    expect(focus.parentElement).toBe(screen.getByRole('dialog'))
+    // no slot stands there; only the small, folded season switch sits in its top corner
+    expect(within(focus).queryByRole('region', { name: 'Ausrüstung' })).toBeNull()
+    expect(within(focus).getAllByRole('button')).toEqual([screen.getByRole('button', { name: /^Jahreszeit/ })])
+  })
+
+  it('puts the slots with the bag, where they never stand in front of the figure', () => {
     windowWith(profile())
     const sheet = screen.getByRole('region', { name: 'Ausrüstung' })
 
-    expect(sheet.className).not.toContain('scroller')
-    expect(sheet.className).not.toMatch(/overflow-/)
-    expect(sheet.className).toContain('min-h-0')
+    expect(sheet.parentElement).toBe(screen.getByRole('region', { name: 'Inventar' }).parentElement)
+    // the choice for a slot opens above the card, so nothing may clip it
+    expect(sheet.parentElement!.className).not.toMatch(/overflow-|scroller/)
+  })
+
+  it('says where the figure stands that it is still loading', () => {
+    windowWith(profile())
+
+    const focus = document.querySelector('[data-stage-focus]') as HTMLElement
+    expect(within(focus).getByText('Figur wird geladen …')).toBeInTheDocument()
+    expect(screen.getAllByText('Figur wird geladen …')).toHaveLength(1)
+  })
+
+  it('lets the player pick the season of the city behind the figure, and remembers it', async () => {
+    localStorage.clear()
+    render(<ProfileWindow profile={profile()} error={null} season="winter" onClose={vi.fn()} />)
+    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.anything(), 'winter'))
+
+    const toggle = screen.getByRole('button', { name: /^Jahreszeit/ })
+    expect(document.querySelector('[data-stage-focus]')).toContainElement(toggle)
+    fireEvent.click(toggle)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Jahreszeit der Stadt' })).getByRole('button', { name: 'Sommer' }))
+
+    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.anything(), 'summer'))
+    expect(localStorage.getItem('profile-season')).toBe('summer')
+    localStorage.clear()
+  })
+
+  it('says so when the 3D view is not available', async () => {
+    vi.mocked(createStage).mockRejectedValueOnce(new Error('no WebGL'))
+    windowWith(profile())
+
+    const focus = document.querySelector('[data-stage-focus]') as HTMLElement
+    expect(await within(focus).findByText('3D-Ansicht nicht verfügbar')).toBeInTheDocument()
   })
 })
 

@@ -1,30 +1,12 @@
-import { type RefObject, useEffect, useRef, useState } from 'react'
-import {
-  type ItemDef,
-  itemById,
-  ITEMS,
-  type OwnedItem,
-  QUALITY,
-  type Slot,
-  SLOTS,
-  slotLabel,
-  worn,
-} from '../../../shared/avatar.js'
+import { useEffect, useRef, useState } from 'react'
+import { type ItemDef, itemById, ITEMS, type OwnedItem, QUALITY, type Slot, SLOTS, slotLabel, worn } from '../../../shared/avatar.js'
 import { ItemIcon } from './ItemIcon.js'
-import type { StageState } from './Stage.js'
-import { type Side, Tip } from './Tip.js'
+import { Tip } from './Tip.js'
 import type { Equipment } from './useEquipment.js'
 
-type Column = (typeof SLOTS)[number]['column']
-
-const FLYOUT: Record<Column, string> = {
-  left: 'left-full top-0 ml-2',
-  right: 'right-full top-0 mr-2',
-  bottom: 'bottom-full left-1/2 mb-2 -translate-x-1/2',
-}
-
-const SLOT_TIP: Record<Column, Side> = { left: 'right', right: 'left', bottom: 'above' }
-const CHOICE_TIP: Record<Column, Side> = { left: 'below', right: 'below', bottom: 'above' }
+/** Slots and bag share one grid, one column per slot, so the slots stand right above the bag's columns. */
+export const COLUMNS = 8
+export const GRID = { gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }
 
 const ghost = (slot: Slot) => ITEMS.find((item) => item.slot === slot)
 
@@ -50,15 +32,21 @@ const SlotCaption = ({ slot, last = false }: { slot: Slot; last?: boolean }) => 
   </span>
 )
 
+/**
+ * What the bag holds for a slot, opening upwards above it, so it covers neither
+ * the bag below nor the figure. The caption sits under the items, where their
+ * tooltips cannot cover it. Slots in the right half open towards the left, so
+ * the choice stays inside the card.
+ */
 function Choices({
   slot,
-  column,
+  end,
   choices,
   busy,
   onChange,
 }: {
   slot: Slot
-  column: Column
+  end: boolean
   choices: { owned: OwnedItem; item: ItemDef }[]
   busy: boolean
   onChange: (id: string, equipped: boolean) => void
@@ -67,9 +55,9 @@ function Choices({
     <div
       role="region"
       aria-label={slotLabel(slot)}
-      className={`panel absolute z-20 grid w-max gap-1.5 px-2 py-1.5 ${FLYOUT[column]}`}
+      className={`panel absolute bottom-full z-20 mb-2 grid w-max gap-1.5 px-2 py-1.5 ${end ? 'right-0' : 'left-0'}`}
     >
-      <SlotCaption slot={slot} last={CHOICE_TIP[column] === 'above'} />
+      <SlotCaption slot={slot} last />
       {choices.length === 0 ? (
         <p className="m-0 text-[12px] text-muted">Nichts für diesen Platz im Gepäck.</p>
       ) : (
@@ -77,7 +65,7 @@ function Choices({
           {choices.map(({ owned, item }) => (
             <li key={item.id}>
               <Tip
-                side={CHOICE_TIP[column]}
+                side="above"
                 content={
                   <ItemLines
                     item={item}
@@ -110,20 +98,19 @@ function Choices({
 
 function SlotButton({
   slot,
-  column,
   item,
   selected,
   onSelect,
 }: {
   slot: Slot
-  column: Column
   item?: ItemDef
   selected: boolean
   onSelect: () => void
 }) {
   return (
     <Tip
-      side={SLOT_TIP[column]}
+      side="above"
+      wide
       hidden={selected}
       content={
         <>
@@ -139,7 +126,7 @@ function SlotButton({
           aria-pressed={selected}
           aria-label={`${slotLabel(slot)}: ${item?.name ?? 'leer'}`}
           aria-describedby={describedBy}
-          className="metal-button size-[54px] p-0.5 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
+          className="metal-button aspect-square w-full p-0.5 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
           style={item ? qualityRing(item) : undefined}
         >
           <ItemIcon item={item ?? ghost(slot)} faded={!item} />
@@ -149,33 +136,54 @@ function SlotButton({
   )
 }
 
+/** How far the pointer may travel on the figure and still count as a click rather than a turn. */
+const CLICK = 4
+
+/**
+ * The eight slots in one row beside the figure rather than around it, so nothing
+ * stands in front of it, not even up close: armour from head to foot, then both
+ * weapons.
+ */
 export function CharacterSheet({
   equipment,
-  focus,
-  stage,
+  onSelect,
 }: {
   equipment: Equipment
-  focus: RefObject<HTMLDivElement | null>
-  stage: StageState
+  /** Hears which slot is open, so the figure can be shown up close; null once it closes. */
+  onSelect?: (slot: Slot | null) => void
 }) {
   const { items, error, busy, change } = equipment
   const [selected, setSelected] = useState<Slot | null>(null)
-  const open = useRef<HTMLDivElement>(null)
+  const open = useRef<HTMLLIElement>(null)
+
+  useEffect(() => {
+    onSelect?.(selected)
+  }, [selected, onSelect])
 
   useEffect(() => {
     if (!selected) return
-    const outside = (event: PointerEvent) => {
-      if (!open.current?.contains(event.target as Node)) setSelected(null)
+    // dragging the figure turns it under the close-up; a plain click on it closes like one elsewhere
+    let pressed: { x: number; y: number } | null = null
+    const down = (event: PointerEvent) => {
+      if (open.current?.contains(event.target as Node)) return
+      if ((event.target as Element | null)?.closest?.('[data-stage]')) pressed = { x: event.clientX, y: event.clientY }
+      else setSelected(null)
+    }
+    const up = (event: PointerEvent) => {
+      if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < CLICK) setSelected(null)
+      pressed = null
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
       setSelected(null)
     }
-    document.addEventListener('pointerdown', outside)
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('pointerup', up)
     document.addEventListener('keydown', escape, true)
     return () => {
-      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('pointerdown', down)
+      document.removeEventListener('pointerup', up)
       document.removeEventListener('keydown', escape, true)
     }
   }, [selected])
@@ -186,48 +194,37 @@ export function CharacterSheet({
       .map((owned) => ({ owned, item: itemById(owned.id) }))
       .filter((entry): entry is { owned: OwnedItem; item: ItemDef } => entry.item?.slot === slot)
 
-  const column = (side: Column) =>
-    SLOTS.filter((entry) => entry.column === side).map(({ slot }) => (
-      <div key={slot} ref={selected === slot ? open : undefined} className="relative">
-        <SlotButton
-          slot={slot}
-          column={side}
-          item={wearing[slot]}
-          selected={selected === slot}
-          onSelect={() => setSelected((current) => (current === slot ? null : slot))}
-        />
-        {selected === slot && items ? (
-          <Choices
-            slot={slot}
-            column={side}
-            choices={choicesFor(slot)}
-            busy={busy}
-            onChange={(id, equipped) => void change(id, equipped)}
-          />
-        ) : null}
-      </div>
-    ))
-
   return (
-    <section aria-label="Ausrüstung" className="grid min-h-0 content-start gap-3">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-        <div className="z-10 grid gap-2.5">{column('left')}</div>
-        <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(320px,calc(90vh-9.5rem))] min-w-0">
-          {stage === 'ready' ? null : (
-            <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
-              {stage === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
-            </p>
-          )}
-          {error ? (
-            <p className="absolute inset-x-0 bottom-0 m-0 text-center text-[12px] text-serious">Ausrüstung: {error}</p>
-          ) : null}
-          {!items && !error ? (
-            <p className="absolute inset-x-0 bottom-0 m-0 text-center text-[12px] text-muted">Ausrüstung wird geladen …</p>
-          ) : null}
-        </div>
-        <div className="z-10 grid gap-2.5">{column('right')}</div>
+    <section aria-label="Ausrüstung" className="grid gap-2">
+      <div className="border-b border-white/10 pb-1">
+        <span className="text-[11px] tracking-[0.12em] text-muted uppercase">Ausrüstung</span>
       </div>
-      <div className="z-10 flex justify-center gap-2.5">{column('bottom')}</div>
+      <ul className="m-0 grid list-none gap-1 p-0" style={GRID}>
+        {SLOTS.map(({ slot }, index) => (
+          <li key={slot} ref={selected === slot ? open : undefined} className="relative">
+            <SlotButton
+              slot={slot}
+              item={wearing[slot]}
+              selected={selected === slot}
+              onSelect={() => setSelected((current) => (current === slot ? null : slot))}
+            />
+            {selected === slot && items ? (
+              <Choices
+                slot={slot}
+                end={index >= COLUMNS / 2}
+                choices={choicesFor(slot)}
+                busy={busy}
+                onChange={(id, equipped) => void change(id, equipped)}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {error ? (
+        <p className="m-0 text-[12px] text-serious">Ausrüstung: {error}</p>
+      ) : !items ? (
+        <p className="m-0 text-[12px] text-muted">Ausrüstung wird geladen …</p>
+      ) : null}
     </section>
   )
 }

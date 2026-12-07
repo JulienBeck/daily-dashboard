@@ -49,15 +49,16 @@ export interface EquipmentPayload {
   items: OwnedItem[]
 }
 
-export const SLOTS: readonly { slot: Slot; label: string; column: 'left' | 'right' | 'bottom' }[] = [
-  { slot: 'head', label: 'Kopf', column: 'left' },
-  { slot: 'shoulders', label: 'Schultern', column: 'left' },
-  { slot: 'chest', label: 'Brust', column: 'left' },
-  { slot: 'gloves', label: 'Hände', column: 'right' },
-  { slot: 'legs', label: 'Beine', column: 'right' },
-  { slot: 'boots', label: 'Füße', column: 'right' },
-  { slot: 'mainHand', label: 'Waffe rechts', column: 'bottom' },
-  { slot: 'offHand', label: 'Waffe links', column: 'bottom' },
+/** Every slot from head to foot, then both weapons. */
+export const SLOTS: readonly { slot: Slot; label: string }[] = [
+  { slot: 'head', label: 'Kopf' },
+  { slot: 'shoulders', label: 'Schultern' },
+  { slot: 'chest', label: 'Brust' },
+  { slot: 'gloves', label: 'Hände' },
+  { slot: 'legs', label: 'Beine' },
+  { slot: 'boots', label: 'Füße' },
+  { slot: 'mainHand', label: 'Waffe rechts' },
+  { slot: 'offHand', label: 'Waffe links' },
 ]
 
 export const QUALITY: Record<Quality, { label: string; colour: string }> = {

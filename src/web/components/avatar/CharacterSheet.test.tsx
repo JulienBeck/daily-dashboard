@@ -1,12 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useRef, useState } from 'react'
-import { worn } from '../../../shared/avatar.js'
+import { type Slot, worn } from '../../../shared/avatar.js'
 import * as api from '../../api.js'
 import { CharacterSheet } from './CharacterSheet.js'
 import { createStage } from './scene.js'
-import { Stage, type StageState } from './Stage.js'
+import { Stage } from './Stage.js'
 import { useEquipment } from './useEquipment.js'
+
+// jsdom has no PointerEvent; without one the pointer's position gets lost
+if (!('PointerEvent' in window)) {
+  class PointerEventStub extends MouseEvent {}
+  Object.assign(window, { PointerEvent: PointerEventStub })
+}
 
 vi.mock('../../api.js')
 vi.mock('./scene.js', () => ({ createStage: vi.fn(() => new Promise(() => undefined)) }))
@@ -22,28 +27,27 @@ beforeEach(() => {
   vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items })
 })
 
-function Sheet() {
+function Sheet({ onSelect }: { onSelect?: (slot: Slot | null) => void }) {
   const equipment = useEquipment()
-  const focus = useRef<HTMLDivElement>(null)
-  const [stage, setStage] = useState<StageState>('loading')
   return (
     <>
-      <Stage body={equipment.body} worn={worn(equipment.items ?? [])} title="Spielfigur von Anna Berg" focus={focus} onState={setStage} />
-      <CharacterSheet equipment={equipment} focus={focus} stage={stage} />
+      <Stage body={equipment.body} worn={worn(equipment.items ?? [])} title="Spielfigur von Anna Berg" />
+      <CharacterSheet equipment={equipment} onSelect={onSelect} />
     </>
   )
 }
 
-const sheet = async () => {
-  render(<Sheet />)
+const sheet = async (onSelect?: (slot: Slot | null) => void) => {
+  render(<Sheet onSelect={onSelect} />)
   await screen.findByRole('button', { name: 'Kopf: Wollkapuze' })
 }
 
+const figure = () => screen.getByRole('img', { name: 'Spielfigur von Anna Berg' }).querySelector('[data-stage]')!
+
 describe('CharacterSheet', () => {
-  it('shows the figure with every slot around it, filled or empty', async () => {
+  it('shows every slot, filled or empty', async () => {
     await sheet()
 
-    expect(screen.getByRole('img', { name: 'Spielfigur von Anna Berg' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Waffe rechts: Kurzschwert' })).toBeInTheDocument()
     for (const label of ['Schultern', 'Brust', 'Hände', 'Beine', 'Füße', 'Waffe links']) {
       expect(screen.getByRole('button', { name: `${label}: leer` })).toBeInTheDocument()
@@ -55,7 +59,7 @@ describe('CharacterSheet', () => {
     vi.mocked(api.getEquipment).mockResolvedValue({ body: 'female', items })
     await sheet()
 
-    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), '/avatar/female.glb', false, expect.anything()))
+    await waitFor(() => expect(createStage).toHaveBeenLastCalledWith(expect.anything(), '/avatar/female.glb', false, null, 'winter'))
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
@@ -97,6 +101,33 @@ describe('CharacterSheet', () => {
 
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('region', { name: 'Kopf' })).not.toBeInTheDocument()
+  })
+
+  it('tells the stage which slot is open, so the camera can move up to it', async () => {
+    const onSelect = vi.fn()
+    await sheet(onSelect)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hände: leer' }))
+    expect(onSelect).toHaveBeenLastCalledWith('gloves')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Füße: leer' }))
+    expect(onSelect).toHaveBeenLastCalledWith('boots')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Füße: leer' }))
+    expect(onSelect).toHaveBeenLastCalledWith(null)
+  })
+
+  it('keeps the choice open while the figure is turned, and closes it on a plain click on the figure', async () => {
+    await sheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Hände: leer' }))
+
+    fireEvent.pointerDown(figure(), { clientX: 100, clientY: 100 })
+    fireEvent.pointerUp(figure(), { clientX: 160, clientY: 100 })
+    expect(screen.getByRole('region', { name: 'Hände' })).toBeInTheDocument()
+
+    fireEvent.pointerDown(figure(), { clientX: 100, clientY: 100 })
+    fireEvent.pointerUp(figure(), { clientX: 101, clientY: 100 })
+    expect(screen.queryByRole('region', { name: 'Hände' })).not.toBeInTheDocument()
   })
 
   it('closes the choice on Escape without letting the window see the key', async () => {
@@ -149,14 +180,34 @@ describe('CharacterSheet', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
-  it('puts the caption under the weapons, where the tooltip above them cannot cover it', async () => {
+  it('lines the slots up from head to foot in the bag’s columns, with the weapons at the end', async () => {
     await sheet()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Waffe rechts: Kurzschwert' }))
-    expect(within(screen.getByRole('region', { name: 'Waffe rechts' })).getByText('Waffe rechts').className).toContain('order-last')
+    const cells = [...screen.getByRole('region', { name: 'Ausrüstung' }).querySelectorAll('ul > li')] as HTMLElement[]
+    expect(cells.map((cell) => cell.querySelector('button')!.getAttribute('aria-label')!.split(':')[0])).toEqual([
+      'Kopf',
+      'Schultern',
+      'Brust',
+      'Hände',
+      'Beine',
+      'Füße',
+      'Waffe rechts',
+      'Waffe links',
+    ])
+  })
+
+  it('opens the choice above the slot, with the caption under it where the tooltips above cannot cover it', async () => {
+    await sheet()
 
     fireEvent.click(screen.getByRole('button', { name: 'Kopf: Wollkapuze' }))
-    expect(within(screen.getByRole('region', { name: 'Kopf' })).getByText('Kopf').className).not.toContain('order-last')
+    const head = screen.getByRole('region', { name: 'Kopf' })
+    expect(head.className).toContain('bottom-full')
+    expect(head.className).toContain('left-0')
+    expect(within(head).getByText('Kopf').className).toContain('order-last')
+
+    // slots in the right half open towards the left, so the choice stays inside the card
+    fireEvent.click(screen.getByRole('button', { name: 'Waffe rechts: Kurzschwert' }))
+    expect(screen.getByRole('region', { name: 'Waffe rechts' }).className).toContain('right-0')
   })
 
   it('says in the tooltip when a slot is empty', async () => {
@@ -221,32 +272,5 @@ describe('CharacterSheet', () => {
 
     expect(screen.getByText('Ausrüstung wird geladen …')).toBeInTheDocument()
     expect(await screen.findByText('Ausrüstung: DATABASE_URL ist nicht gesetzt')).toBeInTheDocument()
-  })
-})
-
-describe('CharacterSheet in front of the full-window stage', () => {
-  it('hands the stage the empty middle column, so the figure stands there and the rest is backdrop', async () => {
-    await sheet()
-
-    await waitFor(() => expect(createStage).toHaveBeenCalled())
-    const focus = vi.mocked(createStage).mock.calls.at(-1)![3] as HTMLElement
-    expect(focus).toHaveAttribute('data-stage-focus')
-    expect(focus.className).toContain('pointer-events-none')
-  })
-
-  it('says in the middle column that the figure is still loading', async () => {
-    await sheet()
-
-    const focus = document.querySelector('[data-stage-focus]')!
-    expect(within(focus as HTMLElement).getByText('Figur wird geladen …')).toBeInTheDocument()
-    expect(screen.getAllByText('Figur wird geladen …')).toHaveLength(1)
-  })
-
-  it('says so when the 3D view is not available', async () => {
-    vi.mocked(createStage).mockRejectedValue(new Error('no WebGL'))
-    await sheet()
-
-    const focus = document.querySelector('[data-stage-focus]') as HTMLElement
-    expect(await within(focus).findByText('3D-Ansicht nicht verfügbar')).toBeInTheDocument()
   })
 })

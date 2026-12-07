@@ -2,11 +2,11 @@ import { itemById, type ItemDef, type Slot } from '../../../shared/avatar.js'
 
 export type Worn = Partial<Record<Slot, ItemDef>>
 
-const BARE = ['body', 'eyes', 'eyebrows', 'eyelashes']
+// every head piece is built to fit over the hair, so the hair always stays
+const BARE = ['body', 'eyes', 'eyebrows', 'eyelashes', 'hair']
 
 export function visibleParts(worn: Worn): Set<string> {
   const parts = new Set(BARE)
-  if (!worn.head) parts.add('hair')
   if (!worn.chest) parts.add('undershirt')
   if (!worn.legs) parts.add('shorts')
   for (const item of Object.values(worn)) {

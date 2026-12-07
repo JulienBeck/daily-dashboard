@@ -7,10 +7,8 @@ describe('catalogue', () => {
     for (const { slot } of SLOTS) expect(ITEMS.some((item) => item.slot === slot)).toBe(true)
   })
 
-  it('lays the slots out three left, three right and both weapons below', () => {
-    expect(SLOTS.filter((entry) => entry.column === 'left').map((entry) => entry.slot)).toEqual(['head', 'shoulders', 'chest'])
-    expect(SLOTS.filter((entry) => entry.column === 'right').map((entry) => entry.slot)).toEqual(['gloves', 'legs', 'boots'])
-    expect(SLOTS.filter((entry) => entry.column === 'bottom').map((entry) => entry.slot)).toEqual(['mainHand', 'offHand'])
+  it('orders the slots from head to foot, with both weapons last', () => {
+    expect(SLOTS.map((entry) => entry.slot)).toEqual(['head', 'shoulders', 'chest', 'gloves', 'legs', 'boots', 'mainHand', 'offHand'])
   })
 
   it('names slots and finds items by id', () => {

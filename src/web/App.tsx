@@ -31,6 +31,7 @@ import { MergeRequests } from './components/MergeRequests.js'
 import { People } from './components/People.js'
 import { InboxWindow, openCount } from './components/Inbox.js'
 import { ProfileWindow } from './components/Profile.js'
+import { warmStage } from './components/avatar/warm.js'
 import { RewardDialog } from './components/RewardDialog.js'
 import { SeasonDecor } from './components/SeasonDecor.js'
 import { SeasonHeader } from './components/SeasonHeader.js'
@@ -119,6 +120,9 @@ export function App() {
 
   const reloadSprint = sprint.reload
   const reloadProfile = profile.reload
+  // the profile's 3D stage is built in the background, so it opens at once
+  useEffect(() => warmStage(season.key), [season.key])
+
   const openProfile = useCallback(() => {
     setProfileOpen(true)
     void reloadProfile()
@@ -264,6 +268,7 @@ export function App() {
           profile={profile.value?.data ?? null}
           error={profile.error}
           viewer={me.value?.viewer ?? null}
+          season={season.key}
           onClose={closeProfile}
         />
       ) : null}

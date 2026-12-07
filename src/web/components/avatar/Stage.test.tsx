@@ -6,7 +6,7 @@ import { Stage } from './Stage.js'
 
 vi.mock('./scene.js', () => ({ createStage: vi.fn() }))
 
-const handle = () => ({ show: vi.fn(), dispose: vi.fn() })
+const handle = () => ({ show: vi.fn(), spotlight: vi.fn(), dispose: vi.fn() })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -23,7 +23,7 @@ describe('Stage', () => {
     await waitFor(() => expect(stage.show).toHaveBeenCalled())
     expect(vi.mocked(createStage).mock.calls[0]![1]).toBe('/avatar/female.glb')
     expect(vi.mocked(createStage).mock.calls[0]![2]).toBe(false)
-    expect(stage.show).toHaveBeenLastCalledWith(new Set(['body', 'eyes', 'eyebrows', 'eyelashes', 'undershirt', 'shorts', 'item_iron-helm']), new Set())
+    expect(stage.show).toHaveBeenLastCalledWith(new Set(['body', 'eyes', 'eyebrows', 'eyelashes', 'hair', 'undershirt', 'shorts', 'item_iron-helm']), new Set())
     expect(screen.queryByText('Figur wird geladen …')).not.toBeInTheDocument()
   })
 
@@ -82,6 +82,21 @@ describe('Stage', () => {
     expect(second.dispose).toHaveBeenCalled()
   })
 
+  it('builds the city in the look of the season and rebuilds it when the season turns', async () => {
+    const winter = handle()
+    const spring = handle()
+    vi.mocked(createStage).mockResolvedValueOnce(winter).mockResolvedValueOnce(spring)
+    const { rerender } = render(<Stage body="male" worn={{}} title="x" season="winter" />)
+    await waitFor(() => expect(winter.show).toHaveBeenCalled())
+
+    rerender(<Stage body="male" worn={{}} title="x" season="spring" />)
+
+    await waitFor(() => expect(spring.show).toHaveBeenCalled())
+    expect(vi.mocked(createStage).mock.calls[0]![4]).toBe('winter')
+    expect(vi.mocked(createStage).mock.calls[1]![4]).toBe('spring')
+    expect(winter.dispose).toHaveBeenCalled()
+  })
+
   it('throws away a model that arrives after the figure is gone', async () => {
     const stage = handle()
     let arrive: (value: typeof stage) => void = () => undefined
@@ -94,6 +109,17 @@ describe('Stage', () => {
 
     expect(stage.dispose).toHaveBeenCalled()
     expect(stage.show).not.toHaveBeenCalled()
+  })
+
+  it('moves the camera up to the part a slot points at, and back out', async () => {
+    const stage = handle()
+    vi.mocked(createStage).mockResolvedValue(stage)
+
+    const { rerender } = render(<Stage body="male" worn={{}} title="Spielfigur" spotlight="gloves" />)
+
+    await waitFor(() => expect(stage.spotlight).toHaveBeenLastCalledWith('gloves'))
+    rerender(<Stage body="male" worn={{}} title="Spielfigur" spotlight={null} />)
+    expect(stage.spotlight).toHaveBeenLastCalledWith(null)
   })
 
   it('says so when the browser cannot draw it', async () => {

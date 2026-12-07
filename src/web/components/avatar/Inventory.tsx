@@ -1,13 +1,13 @@
 import { type ItemDef, itemById, slotLabel } from '../../../shared/avatar.js'
 import type { Coins } from '../../../shared/questlog/types.js'
 import { Purse } from '../Purse.js'
-import { ItemLines, qualityRing } from './CharacterSheet.js'
+import { COLUMNS, GRID, ItemLines, qualityRing } from './CharacterSheet.js'
 import { ItemIcon } from './ItemIcon.js'
 import { Tip } from './Tip.js'
 import type { Equipment } from './useEquipment.js'
 
-export const COLUMNS = 10
-export const BAG = 30
+/** An empty bag still shows three rows, so it reads as a bag. */
+export const BAG = COLUMNS * 3
 
 export function stowed(equipment: Pick<Equipment, 'items'>): ItemDef[] {
   return (equipment.items ?? [])
@@ -36,7 +36,7 @@ export function Inventory({ equipment, coins }: { equipment: Equipment; coins: C
       {!equipment.items ? (
         <p className="m-0 text-[12px] text-muted">{equipment.error ? `Inventar: ${equipment.error}` : 'Inventar wird geladen …'}</p>
       ) : (
-        <ul className="m-0 grid list-none gap-1 p-0" style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}>
+        <ul className="m-0 grid list-none gap-1 p-0" style={GRID}>
           {bag.map((item) => (
             <li key={item.id} className="aspect-square">
               <Tip side="above" content={<ItemLines item={item} note={`${slotLabel(item.slot)} · Klicken zum Anlegen`} />}>

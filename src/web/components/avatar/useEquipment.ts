@@ -12,9 +12,17 @@ export interface Equipment {
 
 const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
 
+// The body last seen from the server, so the profile builds the right figure
+// straight away instead of a default one it would throw away.
+let remembered: Body | null = null
+
+export function rememberBody(body: Body) {
+  remembered = body
+}
+
 export function useEquipment(): Equipment {
   const [items, setItems] = useState<OwnedItem[] | null>(null)
-  const [body, setBody] = useState<Body>('male')
+  const [body, setBody] = useState<Body>(() => remembered ?? 'male')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -23,6 +31,7 @@ export function useEquipment(): Equipment {
     getEquipment()
       .then((payload) => {
         if (!live) return
+        rememberBody(payload.body)
         setItems(payload.items)
         setBody(payload.body)
       })
@@ -37,6 +46,7 @@ export function useEquipment(): Equipment {
     setError(null)
     try {
       const payload = await setEquipped(id, equipped)
+      rememberBody(payload.body)
       setItems(payload.items)
       setBody(payload.body)
     } catch (reason: unknown) {

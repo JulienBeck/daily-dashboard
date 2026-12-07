@@ -668,18 +668,43 @@ Findet Jira zur Anmeldung niemanden, schlagen Profil und Schreibaktionen mit
 | `setting` | frei für Einstellungen, derzeit leer |
 | `inventory` | Ausrüstung je Spieler: Gegenstand und ob er angelegt ist |
 
-**Spielfigur.** Links im Profil steht die Figur mit acht Plätzen: Kopf, Schultern, Brust, Hände,
-Beine, Füße, Waffe rechts und links. Ein Klick auf einen Platz zeigt, was dafür im Gepäck liegt —
-anlegen tauscht den Gegenstand im selben Platz, ablegen lässt ihn leer. Darüber wählt man den
-Körperbau (Mann oder Frau). Der Katalog liegt in `src/shared/avatar.ts`; jeder Spieler bekommt beim
-ersten Öffnen einmal die Grundausrüstung (gewöhnlich, angelegt) und eine zweite Garnitur
-(ungewöhnlich, im Gepäck). Kaufen mit Münzen kommt später.
+**Spielfigur.** Links im Profil steht die Figur frei, rechts über dem Inventar ihre acht Plätze in
+einer Reihe: Kopf, Schultern, Brust, Hände, Beine, Füße, Waffe rechts und links. So
+steht kein Platz vor der Figur, auch nicht in der Nahaufnahme. Ein Klick auf einen Platz zeigt
+darüber, was dafür im Gepäck liegt — anlegen tauscht den Gegenstand im selben Platz, ablegen lässt
+ihn leer. Den Körperbau (Mann oder Frau) zeigt das Profil, eine Wahl bietet es nicht an (nur
+`POST /api/body`). Der Katalog liegt in `src/shared/avatar.ts`; jeder Spieler bekommt beim ersten
+Öffnen einmal die Grundausrüstung (gewöhnlich, angelegt) und eine zweite Garnitur (ungewöhnlich,
+im Gepäck). Kaufen mit Münzen kommt später.
 
 Die Figur ist 3D (three.js, erst beim Öffnen des Profils geladen) und lässt sich mit der Maus
 drehen. Sie atmet leicht und steht still, wenn das System reduzierte Bewegung verlangt. Je
 Körperbau gibt es ein GLB mit Skelett, Idle-Animation und allen 16 Gegenständen als eigene Meshes
 (`item_<id>`); angezeigt wird, was angelegt ist. Die Farben kommen zur Laufzeit aus dem Katalog
 (Materialien `<id>.primary` und `<id>.secondary`). Dazu gibt es ein Icon je Gegenstand.
+
+Hinter der Figur steht eine Fantasy-Stadt in Echtzeit-3D, ganz im Browser erzeugt: Treppenweg
+zum Stadttor, Mauern, Türme, Burg, Dom, Fachwerkhäuser, Wald und Berge. Bewegung ist immer da:
+Wolken ziehen, Banner wehen, Feuerschalen und Laternen flackern, Kamine rauchen. Die Jahreszeit
+(`?season=winter|spring|summer|autumn` zum Ausprobieren) bestimmt Licht, Himmel, Wetter und die
+Allee entlang des Treppenwegs: blaue Stunde mit Schnee und Schneedecke im Winter (ohne Allee), ein
+frischer Morgen mit vielen Wolken, rosa Kirschblüte und Blütenflug im Frühling, ein tiefblauer,
+fast wolkenloser Mittag mit sattgrünen Bäumen, Sonnenstäubchen und Vögeln im Sommer, Abendrot mit
+orangem Laub, das fällt, im Herbst. Ein kleiner Schalter oben links im Profil zeigt die gewählte
+Jahreszeit der Stadt und klappt beim Klick die Auswahl auf: „Aktuell“ folgt der Jahreszeit des
+Dashboards, sonst bleibt die gewählte. Der Browser merkt sich die Wahl (`localStorage`,
+`profile-season`), und das Vorbauen im Leerlauf baut gleich die gewählte; Farben und Rahmen des
+Dashboards ändert sie nicht.
+
+Die Figur bekommt ihr eigenes Licht im Shader, damit es die Stadt nicht mit anstrahlt, und einen
+gemalten Look: Stoff-, Leder- und Metalloberflächen wirken gemalt. Heroische Proportionen, gemalte
+Haut und die übergroße Rüstung bringt das Modell aus Blender schon mit.
+
+Ein Klick auf einen Ausrüstungsplatz fährt die Kamera an den Körperteil, der ihn trägt: Kopf,
+Schultern, Brust, Hand, Beine, Füße oder die Hand mit der Waffe. Die Figur lässt sich dabei
+weiter drehen, die Kamera folgt. Ein Klick auf die Figur, Escape oder derselbe Platz noch einmal
+fährt zurück. Wer im System weniger Bewegung eingestellt hat, bekommt einen Schnitt statt der
+Fahrt.
 
 Modelle und Icons baut Blender im eigenen Repository
 [daily-dashboard-avatar](https://github.com/JulienBeck/daily-dashboard-avatar). Sie kommen als
@@ -688,7 +713,13 @@ Pfad an `AVATAR_UPSTREAM` weiter, so wie `/api/` an den Proxy.
 
 | Datei | Inhalt |
 |---|---|
-| `src/web/components/avatar/scene.ts` | three.js-Bühne: Licht, Kamera, Animation, Drehen, Meshopt-Decoder |
+| `src/web/components/avatar/scene.ts` | three.js-Bühne: Kamera, Animation, Drehen, Meshopt-Decoder; bleibt zwischen zwei Besuchen im Profil erhalten, damit Wiederöffnen nichts neu lädt, baut oder kompiliert |
+| `src/web/components/avatar/warm.ts` | baut Figur und Stadt im Leerlauf des Dashboards vor, damit das Profil sofort aufgeht |
+| `src/web/components/avatar/post.ts` | Bloom, der im Ausgabe-Pass addiert wird statt im multigesampelten HDR-Puffer |
+| `src/web/components/avatar/figure.ts` | Figur als Held: ein gemeinsames Skelett für alle Teile, gemalte Materialien, Licht der Figur |
+| `src/web/components/avatar/spotlight.ts` | Nahaufnahmen je Ausrüstungsplatz (welche Knochen, wie nah) und die gedämpfte Kamerafahrt dorthin |
+| `src/web/components/avatar/backdrop.ts`, `SeasonSwitch.tsx` | Jahreszeit der Stadt: aktuelle oder fest gewählte, im Browser gemerkt, und der Schalter dazu |
+| `src/web/components/avatar/world/` | die Stadt: `layout.ts` Maße und Gelände, `architecture.ts` Bauten, `landscape.ts` Boden, Wald, Allee, Berge, `sky.ts` Himmel und Wolken, `weather.ts` Schnee, Blüten, Laub, `props.ts` Licht, Feuer, Banner, Rauch, Vögel, `paint.ts` gemalte Oberflächen, `palette.ts` je Jahreszeit ein Look |
 | `src/web/components/avatar/wardrobe.ts` | welche Meshes sichtbar sind, welche Farbe ein Material bekommt |
 | `src/web/components/avatar/urls.ts` | `/avatar/<body>.glb` und `/avatar/icons/<id>.png` |
 

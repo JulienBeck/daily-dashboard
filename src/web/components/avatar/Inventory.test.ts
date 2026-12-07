@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { slotsFor, stowed } from './Inventory.js'
 
 describe('slotsFor', () => {
-  it('keeps the bag at thirty slots while it is not full', () => {
-    expect(slotsFor(0)).toBe(30)
-    expect(slotsFor(30)).toBe(30)
+  it('keeps the bag at three rows of eight while it is not full', () => {
+    expect(slotsFor(0)).toBe(24)
+    expect(slotsFor(24)).toBe(24)
   })
 
-  it('opens a whole new row of ten when it runs over', () => {
-    expect(slotsFor(31)).toBe(40)
-    expect(slotsFor(41)).toBe(50)
+  it('opens a whole new row of eight when it runs over', () => {
+    expect(slotsFor(25)).toBe(32)
+    expect(slotsFor(33)).toBe(40)
   })
 })
 

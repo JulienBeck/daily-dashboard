@@ -14,12 +14,16 @@ describe('visibleParts', () => {
     expect(visibleParts({ legs: itemById('wool-trousers') })).toContain('undershirt')
   })
 
-  it('adds every worn item and hides the hair under a head piece', () => {
+  it('adds every worn item and keeps the hair under a helm built to fit over it', () => {
     const parts = visibleParts(worn([{ id: 'iron-helm', equipped: true }, { id: 'short-sword', equipped: true }]))
 
     expect(parts).toEqual(
-      new Set(['body', 'eyes', 'eyebrows', 'eyelashes', 'undershirt', 'shorts', 'item_iron-helm', 'item_short-sword']),
+      new Set(['body', 'eyes', 'eyebrows', 'eyelashes', 'hair', 'undershirt', 'shorts', 'item_iron-helm', 'item_short-sword']),
     )
+  })
+
+  it('keeps the hair under a hood, whose opening shows the front of the head', () => {
+    expect(visibleParts({ head: itemById('wool-hood') })).toContain('hair')
   })
 
   it('keeps the hair when only other slots are filled', () => {
