@@ -1,7 +1,9 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci
+# esbuild's install script execs its binary while npm still extracts other
+# packages; under kaniko that races into ETXTBSY. Scripts run after extraction.
+RUN npm ci --ignore-scripts && npm rebuild esbuild
 COPY tsconfig*.json ./
 COPY src ./src
 RUN npx tsc -p tsconfig.server.json
