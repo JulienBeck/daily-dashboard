@@ -1,4 +1,5 @@
 import { useEffect, type MouseEvent } from 'react'
+import { rustle } from '../rustle'
 import { Questlog } from './Questlog'
 import './questlog.css'
 
@@ -8,6 +9,8 @@ interface Props {
 }
 
 export default function QuestlogOverlay({ issueKey, onClose }: Props) {
+  useEffect(() => rustle('page'), [])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('.ql dialog[open]')) onClose()

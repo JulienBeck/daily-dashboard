@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import type { MapPayload } from '../../shared/map.js'
 import '../questlog-fonts.css'
 import '../questlog/questlog.css'
-import type { Lang } from '../questlog/strings.js'
+import type { Lang } from '../i18n.js'
+import { rustle } from '../rustle.js'
 import { fetchMap, knownMap } from './data.js'
 import { MapView } from './MapView.js'
 import { mapStrings } from './strings.js'
@@ -27,6 +28,8 @@ export default function MapOverlay({ lang, onClose }: Props) {
     const map = knownMap()
     return map ? { map } : null
   })
+
+  useEffect(() => rustle('parchment'), [])
 
   useEffect(() => {
     let live = true

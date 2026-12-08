@@ -2,8 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api.js'
+import { rustle } from '../rustle.js'
 import { forgetMap, knownMap } from './data.js'
 import MapOverlay, { preload } from './MapOverlay.js'
+
+vi.mock('../rustle.js')
 
 const empty = { title: 'Seekarte', islands: [], routes: [], problems: [] }
 
@@ -19,6 +22,14 @@ const overlay = () => {
 }
 
 describe('MapOverlay', () => {
+  it('crackles like parchment as it unrolls', () => {
+    vi.spyOn(api, 'getMap').mockResolvedValue(empty)
+    vi.mocked(rustle).mockClear()
+    overlay()
+
+    expect(rustle).toHaveBeenCalledExactlyOnceWith('parchment')
+  })
+
   it('unrolls the configured chart as a modal over the board', async () => {
     vi.spyOn(api, 'getMap').mockResolvedValue(empty)
     overlay()

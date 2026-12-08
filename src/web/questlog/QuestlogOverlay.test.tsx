@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { rustle } from '../rustle'
 import * as api from './api'
 import { Questlog } from './Questlog'
 import QuestlogOverlay from './QuestlogOverlay'
 
 vi.mock('./api')
+vi.mock('../rustle')
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -23,6 +25,12 @@ describe('QuestlogOverlay', () => {
 
     expect(screen.getByRole('dialog', { name: 'Questlog' })).toHaveAttribute('aria-modal', 'true')
     expect(screen.getByRole('heading', { name: 'Questlog' })).toBeInTheDocument()
+  })
+
+  it('rustles like a newspaper as it opens', () => {
+    overlay()
+
+    expect(rustle).toHaveBeenCalledExactlyOnceWith('page')
   })
 
   it('closes with its own button', () => {
