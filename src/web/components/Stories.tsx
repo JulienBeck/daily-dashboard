@@ -16,7 +16,8 @@ const TEXT = {
     title: 'Stories im Sprint',
     moveFailed: 'Jira: Verschieben fehlgeschlagen',
     issues: (count: number) => `${count} ${count === 1 ? 'Vorgang' : 'Vorgänge'}`,
-    toggle: (band: string, expanded: boolean) => `${band} ${expanded ? 'einklappen' : 'ausklappen'}`,
+    expand: (band: string) => `${band} ausklappen`,
+    switchTo: (band: string) => `Zu ${band} wechseln`,
   },
   en: {
     lane: { todo: 'To Do', doing: 'In Progress', done: 'Done' } as Record<Lane, string>,
@@ -26,7 +27,8 @@ const TEXT = {
     title: 'Sprint stories',
     moveFailed: 'Jira: move failed',
     issues: (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`,
-    toggle: (band: string, expanded: boolean) => `${expanded ? 'Collapse' : 'Expand'} ${band}`,
+    expand: (band: string) => `Expand ${band}`,
+    switchTo: (band: string) => `Switch to ${band}`,
   },
 }
 
@@ -170,12 +172,13 @@ export function Stories({
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<string | null>()
+  const [picked, setPicked] = useState<string>()
 
   const shown = applyMoves(issues, moves)
   const points = shown.reduce((total, issue) => total + (issue.points ?? 0), 0)
   const bands = bandsOf(shown, weeks)
-  const open = picked === undefined ? openBand(bands, weeks, workdaysLeft) : picked
+  const open = bands.some((band) => band.label === picked) ? picked : openBand(bands, weeks, workdaysLeft)
+  const after = (label: string) => bands[(bands.findIndex((band) => band.label === label) + 1) % bands.length]
 
   const forget = (key: string) =>
     setMoves((previous) => {
@@ -209,7 +212,7 @@ export function Stories({
     setDragging(null)
     const issue = shown.find((row) => row.key === key)
     if (!onWeek || !issue || issue.week === week) return
-    setPicked(open)
+    setPicked(open ?? undefined)
     run(key, { week }, onWeek(key, week))
   }
 
@@ -255,6 +258,8 @@ export function Stories({
           const week = band.label === REST ? null : band.label
           const headZone = `week:${band.label}`
           const name = week ?? t.noWeek
+          const next = after(band.label)
+          const nextName = next.label === REST ? t.noWeek : next.label
           return (
             <div
               key={band.label}
@@ -284,8 +289,8 @@ export function Stories({
                 <button
                   type="button"
                   aria-expanded={expanded}
-                  title={t.toggle(name, expanded)}
-                  onClick={() => setPicked(expanded ? null : band.label)}
+                  title={!expanded ? t.expand(name) : next === band ? undefined : t.switchTo(nextName)}
+                  onClick={() => setPicked(expanded ? next.label : band.label)}
                   className={`rounded px-1.5 py-0.5 text-[10px] tracking-wider uppercase ${
                     expanded ? 'bg-accent/20 text-ink' : 'bg-card text-ink-2 hover:text-ink'
                   }`}

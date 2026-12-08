@@ -195,13 +195,47 @@ describe('Stories accordion', () => {
     expect(screen.getByText('Woche 1')).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('closes the open week when its own chip is clicked', () => {
+  const openChip = () =>
+    screen.getAllByRole('button').filter((chip) => chip.getAttribute('aria-expanded') === 'true').map((chip) => chip.textContent)
+
+  it('opens the other week instead of closing the open one', () => {
     render(<Stories issues={both} weeks={WEEKS} workdaysLeft={8} />)
+    expect(screen.getByText('Woche 1')).toHaveAttribute('title', 'Zu Woche 2 wechseln')
 
     fireEvent.click(screen.getByText('Woche 1'))
-
+    expect(openChip()).toEqual(['Woche 2'])
+    expect(screen.getByText('KI-2')).toBeInTheDocument()
     expect(screen.queryByText('KI-1')).not.toBeInTheDocument()
-    expect(screen.queryByText('KI-2')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Woche 2'))
+    expect(openChip()).toEqual(['Woche 1'])
+  })
+
+  it('walks through all three bands when an issue sits in no week', () => {
+    render(<Stories issues={[...both, issue({ key: 'KI-9', week: null })]} weeks={WEEKS} workdaysLeft={8} />)
+    expect(screen.getByText('ohne Woche')).toHaveAttribute('title', 'ohne Woche ausklappen')
+
+    fireEvent.click(screen.getByText('Woche 1'))
+    expect(openChip()).toEqual(['Woche 2'])
+    expect(screen.getByText('Woche 2')).toHaveAttribute('title', 'Zu ohne Woche wechseln')
+
+    fireEvent.click(screen.getByText('Woche 2'))
+    expect(openChip()).toEqual(['ohne Woche'])
+    expect(screen.getByText('KI-9')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('ohne Woche'))
+    expect(openChip()).toEqual(['Woche 1'])
+  })
+
+  it('keeps the only band open when there is nothing to switch to', () => {
+    render(<Stories issues={[issue({ key: 'KI-9', week: null })]} weeks={[]} />)
+    const chip = screen.getByText('ohne Woche')
+    expect(chip).not.toHaveAttribute('title')
+
+    fireEvent.click(chip)
+
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('KI-9')).toBeInTheDocument()
   })
 
   it('says how many issues a closed week hides', () => {
@@ -442,6 +476,24 @@ describe('Stories drag and drop', () => {
       expect(onWeek).toHaveBeenCalledWith('KI-1', null)
     })
 
+    it('opens a week again when the open band without a week runs empty', () => {
+      const onWeek = vi.fn().mockReturnValue(new Promise(() => undefined))
+      render(
+        <Stories
+          issues={[issue({ key: 'KI-1', week: 'Woche 1' }), issue({ key: 'KI-9', week: null })]}
+          weeks={WEEKS}
+          workdaysLeft={8}
+          onWeek={onWeek}
+        />,
+      )
+      fireEvent.click(screen.getByText('ohne Woche'))
+
+      dragToWeek('KI-9', 'Woche 2')
+
+      expect(screen.queryByText('ohne Woche')).not.toBeInTheDocument()
+      expect(screen.getByText('Woche 1')).toHaveAttribute('aria-expanded', 'true')
+    })
+
     it('ignores a drop on a week when the board is read-only', () => {
       render(<Stories issues={[issue({ key: 'KI-1', week: 'Woche 1' })]} weeks={WEEKS} />)
       const transfer = dataTransfer()
@@ -504,11 +556,14 @@ describe('Stories in English', () => {
     expect(screen.getByText('Sprint stories')).toBeInTheDocument()
     expect(screen.getByText('2 issues · 6 P')).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.firstChild?.textContent)).toEqual(['To Do', 'In Progress', 'Done'])
-    expect(screen.getByRole('button', { name: 'Woche 1' })).toHaveAttribute('title', 'Collapse Woche 1')
+    expect(screen.getByRole('button', { name: 'Woche 1' })).toHaveAttribute('title', 'Switch to Woche 2')
     expect(screen.getByRole('button', { name: 'no week' })).toHaveAttribute('title', 'Expand no week')
     expect(screen.getByText('1 issue')).toBeInTheDocument()
     expect(screen.getByText('0 issues')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'In Progress · Woche 1' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Woche 1' }))
+    expect(screen.getByRole('button', { name: 'Woche 2' })).toHaveAttribute('title', 'Switch to no week')
   })
 
   it('marks blocked and unassigned cards in English', () => {
