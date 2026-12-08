@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { type ItemDef, itemById, ITEMS, type OwnedItem, QUALITY, type Slot, SLOTS, slotLabel, worn } from '../../../shared/avatar.js'
+import { STATS } from '../../../shared/stats.js'
 import { ItemIcon } from './ItemIcon.js'
 import { Tip } from './Tip.js'
 import type { Equipment } from './useEquipment.js'
@@ -14,6 +15,12 @@ export const qualityRing = (item: ItemDef) => ({
   boxShadow: `inset 0 0 0 2px ${QUALITY[item.quality].colour}, 0 2px 4px rgba(0,0,0,0.8)`,
 })
 
+const bonusesOf = (item: ItemDef) =>
+  STATS.flatMap(({ stat, label }) => {
+    const amount = item.bonus?.[stat]
+    return amount ? [{ stat, label, amount }] : []
+  })
+
 export function ItemLines({ item, note }: { item: ItemDef; note?: string }) {
   return (
     <>
@@ -21,6 +28,11 @@ export function ItemLines({ item, note }: { item: ItemDef; note?: string }) {
         {item.name}
       </span>
       <span className="text-[11px] text-ink-2">{QUALITY[item.quality].label}</span>
+      {bonusesOf(item).map(({ stat, label, amount }) => (
+        <span key={stat} className="text-[11px]" style={{ color: QUALITY.uncommon.colour }}>
+          +{amount} {label}
+        </span>
+      ))}
       {note ? <span className="text-[10px] text-muted">{note}</span> : null}
     </>
   )
@@ -59,7 +71,7 @@ function Choices({
     >
       <SlotCaption slot={slot} last />
       {choices.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">Nichts für diesen Platz im Gepäck.</p>
+        <p className="m-0 text-[12px] text-muted">Nothing for this slot in your bags.</p>
       ) : (
         <ul className="m-0 flex list-none gap-1.5 p-0">
           {choices.map(({ owned, item }) => (
@@ -69,7 +81,7 @@ function Choices({
                 content={
                   <ItemLines
                     item={item}
-                    note={owned.equipped ? 'Angelegt · Klicken zum Ablegen' : 'Klicken zum Anlegen'}
+                    note={owned.equipped ? 'Equipped · Click to unequip' : 'Click to equip'}
                   />
                 }
               >
@@ -79,7 +91,7 @@ function Choices({
                     disabled={busy}
                     onClick={() => onChange(item.id, !owned.equipped)}
                     aria-pressed={owned.equipped}
-                    aria-label={`${item.name} ${owned.equipped ? 'ablegen' : 'anlegen'}`}
+                    aria-label={`${owned.equipped ? 'Unequip' : 'Equip'} ${item.name}`}
                     aria-describedby={describedBy}
                     className="metal-button size-11 p-0.5 disabled:opacity-50 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
                     style={qualityRing(item)}
@@ -115,7 +127,7 @@ function SlotButton({
       content={
         <>
           <SlotCaption slot={slot} />
-          {item ? <ItemLines item={item} /> : <span className="text-[12px] text-muted">leer</span>}
+          {item ? <ItemLines item={item} /> : <span className="text-[12px] text-muted">empty</span>}
         </>
       }
     >
@@ -124,7 +136,7 @@ function SlotButton({
           type="button"
           onClick={onSelect}
           aria-pressed={selected}
-          aria-label={`${slotLabel(slot)}: ${item?.name ?? 'leer'}`}
+          aria-label={`${slotLabel(slot)}: ${item?.name ?? 'empty'}`}
           aria-describedby={describedBy}
           className="metal-button aspect-square w-full p-0.5 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
           style={item ? qualityRing(item) : undefined}

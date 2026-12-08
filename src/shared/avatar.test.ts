@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ITEMS, itemById, sameSlot, SLOTS, slotLabel, STARTER, worn } from './avatar.js'
+import { STATS } from './stats.js'
 
 describe('catalogue', () => {
   it('has every slot covered, with unique ids', () => {
@@ -12,9 +13,19 @@ describe('catalogue', () => {
   })
 
   it('names slots and finds items by id', () => {
-    expect(slotLabel('offHand')).toBe('Waffe links')
-    expect(itemById('iron-helm')?.name).toBe('Eisenhelm')
+    expect(slotLabel('offHand')).toBe('Off Hand')
+    expect(itemById('iron-helm')?.name).toBe('Iron Helm')
     expect(itemById('nope')).toBeUndefined()
+  })
+})
+
+describe('bonus', () => {
+  it('gives every uncommon item one stat +1, every common item none, and uses every stat', () => {
+    for (const item of ITEMS) {
+      const bonus = Object.values(item.bonus ?? {})
+      expect(bonus, item.id).toEqual(item.quality === 'uncommon' ? [1] : [])
+    }
+    expect(new Set(ITEMS.flatMap((item) => Object.keys(item.bonus ?? {})))).toEqual(new Set(STATS.map((entry) => entry.stat)))
   })
 })
 

@@ -158,9 +158,9 @@ describe('ProfileWindow', () => {
     windowWith(profile())
 
     const bag = screen.getByRole('region', { name: 'Inventar' })
-    expect(await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' })).toBeInTheDocument()
-    expect(within(bag).getByRole('button', { name: 'Parierdolch anlegen' })).toBeInTheDocument()
-    expect(within(bag).queryByRole('button', { name: /Wollkapuze/ })).not.toBeInTheDocument()
+    expect(await within(bag).findByRole('button', { name: 'Equip Iron Helm' })).toBeInTheDocument()
+    expect(within(bag).getByRole('button', { name: 'Equip Parrying Dagger' })).toBeInTheDocument()
+    expect(within(bag).queryByRole('button', { name: /Wool Hood/ })).not.toBeInTheDocument()
   })
 
   it('puts an item on from the inventory, and the slot shows it', async () => {
@@ -181,20 +181,44 @@ describe('ProfileWindow', () => {
     windowWith(profile())
     const bag = screen.getByRole('region', { name: 'Inventar' })
 
-    fireEvent.click(await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' }))
+    fireEvent.click(await within(bag).findByRole('button', { name: 'Equip Iron Helm' }))
 
-    expect(await screen.findByRole('button', { name: 'Kopf: Eisenhelm' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Head: Iron Helm' })).toBeInTheDocument()
     expect(api.setEquipped).toHaveBeenCalledWith('iron-helm', true)
-    expect(within(bag).getByRole('button', { name: 'Wollkapuze anlegen' })).toBeInTheDocument()
+    expect(within(bag).getByRole('button', { name: 'Equip Wool Hood' })).toBeInTheDocument()
+  })
+
+  it('shows the base stats of the level, with what the worn items add in green', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'iron-helm', equipped: true },
+        { id: 'parrying-dagger', equipped: false },
+      ],
+    })
+    windowWith(profile())
+
+    const stats = screen.getByRole('region', { name: 'Attributes' })
+    const row = (stat: string) => stats.querySelector(`[data-stat="${stat}"]`) as HTMLElement
+    await waitFor(() => expect(row('intellect')).toHaveTextContent('Intellect19+1'))
+    expect(within(row('intellect')).getByText('+1')).toHaveStyle({ color: '#4fbf4f' })
+    expect(row('agility')).toHaveTextContent(/^Agility19$/)
+    expect(row('spirit')).toHaveAttribute('title', 'Increases health and mana regeneration out of combat.')
+  })
+
+  it('leaves the stats out until the profile is there', () => {
+    windowWith(null)
+
+    expect(screen.queryByRole('region', { name: 'Attributes' })).not.toBeInTheDocument()
   })
 
   it('names item, quality and slot in the inventory tooltip', async () => {
     vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items: [{ id: 'iron-helm', equipped: false }] })
     windowWith(profile())
 
-    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Eisenhelm anlegen' }))
+    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Equip Iron Helm' }))
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('EisenhelmUngewöhnlichKopf · Klicken zum Anlegen')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Iron HelmUncommon+1 IntellectHead · Click to equip')
   })
 
   it('shows an empty bag as three rows of empty slots when everything owned is worn', async () => {
@@ -217,7 +241,7 @@ describe('ProfileWindow', () => {
     windowWith(profile())
     const bag = screen.getByRole('region', { name: 'Inventar' })
 
-    await within(bag).findByRole('button', { name: 'Eisenhelm anlegen' })
+    await within(bag).findByRole('button', { name: 'Equip Iron Helm' })
     const cells = [...bag.querySelectorAll('ul > li')]
     expect(cells).toHaveLength(24)
     expect(cells.slice(0, 2).every((cell) => !cell.hasAttribute('data-empty-slot'))).toBe(true)
@@ -244,7 +268,7 @@ describe('ProfileWindow', () => {
   it('puts the player’s figure with its equipment next to the numbers', async () => {
     windowWith(profile())
 
-    expect(await screen.findByRole('button', { name: 'Kopf: Wollkapuze' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Head: Wool Hood' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Spielfigur von Anna Berg' })).toBeInTheDocument()
   })
 

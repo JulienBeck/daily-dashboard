@@ -39,13 +39,13 @@ export function Inventory({ equipment, coins }: { equipment: Equipment; coins: C
         <ul className="m-0 grid list-none gap-1 p-0" style={GRID}>
           {bag.map((item) => (
             <li key={item.id} className="aspect-square">
-              <Tip side="above" content={<ItemLines item={item} note={`${slotLabel(item.slot)} · Klicken zum Anlegen`} />}>
+              <Tip side="above" content={<ItemLines item={item} note={`${slotLabel(item.slot)} · Click to equip`} />}>
                 {(describedBy) => (
                   <button
                     type="button"
                     disabled={equipment.busy}
                     onClick={() => void equipment.change(item.id, true)}
-                    aria-label={`${item.name} anlegen`}
+                    aria-label={`Equip ${item.name}`}
                     aria-describedby={describedBy}
                     className="metal-button aspect-square w-full p-0.5 disabled:opacity-50"
                     style={qualityRing(item)}

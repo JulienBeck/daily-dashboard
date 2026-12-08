@@ -7,6 +7,7 @@ import type { SeasonKey, Viewer } from '../../shared/types.js'
 import { signOutUrl } from '../api.js'
 import { seasonOf, useBackdrop } from './avatar/backdrop.js'
 import { CharacterSheet } from './avatar/CharacterSheet.js'
+import { CharacterStats } from './avatar/CharacterStats.js'
 import { Inventory } from './avatar/Inventory.js'
 import { SeasonSwitch } from './avatar/SeasonSwitch.js'
 import { Stage, type StageState } from './avatar/Stage.js'
@@ -74,6 +75,7 @@ export function ProfileWindow({
   const [stage, setStage] = useState<StageState>('loading')
   const [spotlight, setSpotlight] = useState<Slot | null>(null)
   const [backdrop, setBackdrop] = useBackdrop()
+  const wearing = worn(equipment.items ?? [])
 
   return (
     // the right column is as wide as eight tiles of the bag; the figure gets the rest
@@ -81,7 +83,7 @@ export function ProfileWindow({
       <div className="absolute inset-0 overflow-hidden">
         <Stage
           body={equipment.body}
-          worn={worn(equipment.items ?? [])}
+          worn={wearing}
           title={`Spielfigur von ${profile?.name ?? 'dir'}`}
           focus={focus}
           season={seasonOf(backdrop, season)}
@@ -127,6 +129,11 @@ export function ProfileWindow({
               </p>
             ) : null}
           </div>
+          {profile ? (
+            <div className="col-span-2">
+              <CharacterStats level={progressOf(profile.experience).level} worn={Object.values(wearing)} />
+            </div>
+          ) : null}
         </div>
 
         <div className={`${CARD} grid gap-4 self-end`}>
