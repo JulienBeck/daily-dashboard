@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SEASONS } from '../../shared/season.js'
+import { inLang } from '../inLang.js'
 import { SeasonHeader } from './SeasonHeader.js'
 
 const [winter, spring] = SEASONS
@@ -16,9 +17,9 @@ interface Over {
   onOpenEpic?: (key: string) => void
 }
 
-const header = (over: Over = {}) =>
+const header = (over: Over = {}, lang: 'de' | 'en' = 'de') =>
   render(
-    <SeasonHeader
+    inLang(lang, <SeasonHeader
       season={winter}
       next={spring}
       nextStart={new Date(2027, 2, 1)}
@@ -38,10 +39,32 @@ const header = (over: Over = {}) =>
       inboxError={null}
       onOpenInbox={over.onOpenInbox ?? (() => undefined)}
       onOpenEpic={over.onOpenEpic}
-    />,
+    />),
   )
 
 const warning = () => screen.queryByRole('button', { name: 'Nächstes Theme planen, heute ausblenden' })
+
+describe('SeasonHeader in English', () => {
+  it('says date, workdays, preview and warning in English', () => {
+    header({ reminder: true, preview: true, daysLeft: 1 }, 'en')
+
+    expect(screen.getByText('Monday 8 February')).toBeInTheDocument()
+    expect(screen.getByText('1 workday left')).toBeInTheDocument()
+    expect(screen.getByText('from 1 March')).toBeInTheDocument()
+    expect(screen.getByText('Preview: Winter')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Plan the next theme, hide for today' })).toHaveAttribute(
+      'title',
+      'Plan the next theme: Spring – click to hide the warning for today',
+    )
+    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument()
+  })
+
+  it('counts several workdays in the plural', () => {
+    header({}, 'en')
+
+    expect(screen.getByText('14 workdays left')).toBeInTheDocument()
+  })
+})
 
 describe('SeasonHeader', () => {
   it('shows the remaining workdays without a warning outside the lead time', () => {

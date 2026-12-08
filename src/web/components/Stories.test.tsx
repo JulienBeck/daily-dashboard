@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { IssueRow } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { applyMoves, bandsOf, openBand, Stories } from './Stories.js'
 
 const issue = (over: Partial<IssueRow> = {}): IssueRow => ({
@@ -372,7 +373,7 @@ describe('Stories drag and drop', () => {
       dragToWeek('KI-1', 'Woche 2')
 
       expect(screen.queryByText('KI-1')).not.toBeInTheDocument()
-      expect(within(screen.getByText('Woche 2').parentElement!).getByText('1 Vorgänge')).toBeInTheDocument()
+      expect(within(screen.getByText('Woche 2').parentElement!).getByText('1 Vorgang')).toBeInTheDocument()
       settle()
     })
 
@@ -482,5 +483,48 @@ describe('Stories opening the questlog', () => {
 
     expect(card()).toHaveAttribute('href', 'https://jira.example.com/browse/KI-1')
     expect(fireEvent.click(card())).toBe(true)
+  })
+})
+
+describe('Stories in English', () => {
+  it('names lanes, counts and the week without a component in English, but keeps the configured week names', () => {
+    render(
+      inLang(
+        'en',
+        <Stories
+          issues={[
+            issue({ key: 'KI-1', week: null, flagged: true, assignee: null }),
+            issue({ key: 'KI-2', week: 'Woche 1', lane: 'doing' }),
+          ]}
+          weeks={WEEKS}
+        />,
+      ),
+    )
+
+    expect(screen.getByText('Sprint stories')).toBeInTheDocument()
+    expect(screen.getByText('2 issues · 6 P')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.firstChild?.textContent)).toEqual(['To Do', 'In Progress', 'Done'])
+    expect(screen.getByRole('button', { name: 'Woche 1' })).toHaveAttribute('title', 'Collapse Woche 1')
+    expect(screen.getByRole('button', { name: 'no week' })).toHaveAttribute('title', 'Expand no week')
+    expect(screen.getByText('1 issue')).toBeInTheDocument()
+    expect(screen.getByText('0 issues')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'In Progress · Woche 1' })).toBeInTheDocument()
+  })
+
+  it('marks blocked and unassigned cards in English', () => {
+    render(inLang('en', <Stories issues={[issue({ flagged: true, assignee: null })]} weeks={WEEKS} />))
+
+    expect(screen.getByTitle('blocked')).toBeInTheDocument()
+    expect(screen.getByTitle('unassigned')).toBeInTheDocument()
+  })
+
+  it('reports a failed move in English', async () => {
+    render(inLang('en', <Stories issues={[issue()]} weeks={WEEKS} onMove={() => Promise.reject(new Error('nope'))} />))
+    const card = screen.getByRole('link')
+    fireEvent.dragStart(card)
+    fireEvent.dragOver(screen.getByRole('list', { name: 'Done · Woche 1' }))
+    fireEvent.drop(screen.getByRole('list', { name: 'Done · Woche 1' }))
+
+    expect(await screen.findByText('Jira: move failed')).toHaveAttribute('title', 'nope')
   })
 })

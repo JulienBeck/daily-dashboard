@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SeasonSwitch } from './SeasonSwitch.js'
+import { inLang } from '../../inLang.js'
 
 const toggle = () => screen.getByRole('button', { name: /^Jahreszeit/ })
 const group = () => screen.getByRole('group', { name: 'Jahreszeit der Stadt' })
@@ -64,5 +65,23 @@ describe('SeasonSwitch', () => {
     expect(choices()).not.toBeInTheDocument()
     expect(windowKey).not.toHaveBeenCalled()
     window.removeEventListener('keydown', windowKey)
+  })
+})
+
+describe('SeasonSwitch in English', () => {
+  it('names the switch and the seasons in English', () => {
+    render(inLang('en', <SeasonSwitch value="current" current="autumn" onChange={() => undefined} />))
+    const button = screen.getByRole('button', { name: /^Season/ })
+    expect(button).toHaveTextContent('SeasonCurrent (Autumn)')
+
+    fireEvent.click(button)
+
+    expect(within(screen.getByRole('group', { name: 'Season of the city' })).getAllByRole('button').map((choice) => choice.textContent)).toEqual([
+      'Current (Autumn)',
+      'Winter',
+      'Spring',
+      'Summer',
+      'Autumn',
+    ])
   })
 })

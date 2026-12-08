@@ -6,6 +6,7 @@ import type {
   TeamMember,
   UpcomingAbsence,
 } from '../../shared/types.js'
+import { dateFormat, type Lang, LOCALE, useLang } from '../i18n.js'
 import { IconChevron, IconMerge, IconPeople, IconStale, IconTimer } from '../icons.js'
 
 interface Props {
@@ -17,29 +18,52 @@ interface Props {
   calendarError?: string | null
 }
 
-const time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
-const weekday = new Intl.DateTimeFormat('de-DE', { weekday: 'short' })
-const date = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
+const TIME = { hour: '2-digit', minute: '2-digit' } as const
+const WEEKDAY = { weekday: 'short' } as const
+const DATE = { day: '2-digit', month: '2-digit' } as const
+
+const TEXT = {
+  de: {
+    tomorrow: (label: string) => `${label} ab morgen`,
+    from: (label: string, when: string) => `${label} ab ${when}`,
+    allDay: 'ganztägig',
+    yesterday: (when: string) => `gestern ${when}`,
+    calendar: 'Kalender',
+    span: (from: string, to: string) => `${from} bis ${to}`,
+    commits: (count: number, title: string) => `${count} Commits, zuletzt „${title}"`,
+  },
+  en: {
+    tomorrow: (label: string) => `${label} from tomorrow`,
+    from: (label: string, when: string) => `${label} from ${when}`,
+    allDay: 'all day',
+    yesterday: (when: string) => `yesterday ${when}`,
+    calendar: 'Calendar',
+    span: (from: string, to: string) => `${from} to ${to}`,
+    commits: (count: number, title: string) => `${count} commits, latest "${title}"`,
+  },
+}
 
 export function awayOf(member: TeamMember, calendar: CalendarByMember): string | null {
   return calendar[member.name]?.away ?? member.away
 }
 
-export function nextAwayOf(next: UpcomingAbsence | null): string | null {
+export function nextAwayOf(next: UpcomingAbsence | null, lang: Lang = 'de'): string | null {
   if (!next) return null
+  const t = TEXT[lang]
   const day = new Date(`${next.from}T00:00:00`)
-  if (next.inDays === 1) return `${next.label} ab morgen`
-  if (next.inDays <= 6) return `${next.label} ab ${weekday.format(day)}`
-  return `${next.label} ab ${date.format(day)}`
+  if (next.inDays === 1) return t.tomorrow(next.label)
+  if (next.inDays <= 6) return t.from(next.label, dateFormat(LOCALE[lang], WEEKDAY).format(day))
+  return t.from(next.label, dateFormat(LOCALE[lang], DATE).format(day))
 }
 
 export function isOver(entry: CalendarEntry, now: Date): boolean {
   return new Date(entry.end).getTime() <= now.getTime()
 }
 
-export function leadOf(entry: CalendarEntry, yesterday: boolean): string {
-  const when = entry.allDay ? 'ganztägig' : time.format(new Date(entry.start))
-  return yesterday ? `gestern ${when}` : when
+export function leadOf(entry: CalendarEntry, yesterday: boolean, lang: Lang = 'de'): string {
+  const t = TEXT[lang]
+  const when = entry.allDay ? t.allDay : dateFormat(LOCALE[lang], TIME).format(new Date(entry.start))
+  return yesterday ? t.yesterday(when) : when
 }
 
 function Line({
@@ -78,6 +102,8 @@ export function People({
   commitsError,
   calendarError,
 }: Props) {
+  const lang = useLang()
+  const t = TEXT[lang]
   const present = team.filter((member) => awayOf(member, calendar) === null).length
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     try {
@@ -96,7 +122,7 @@ export function People({
 
   const broken = [
     commitsError ? `Commits: ${commitsError}` : null,
-    calendarError ? `Kalender: ${calendarError}` : null,
+    calendarError ? `${t.calendar}: ${calendarError}` : null,
   ].filter((message): message is string => message !== null)
 
   return (
@@ -124,7 +150,7 @@ export function People({
       <ul className="scroller grid min-h-0 content-start gap-3 text-[13px]" role="list">
         {team.map((member) => {
           const away = awayOf(member, calendar)
-          const soon = away ? null : nextAwayOf(member.nextAway)
+          const soon = away ? null : nextAwayOf(member.nextAway, lang)
           const pushes = commits[member.name] ?? []
           const problem = commitProblems[member.name]
           const day = calendar[member.name]
@@ -185,7 +211,7 @@ export function People({
                 {soon ? (
                   <span
                     className="ml-auto shrink-0 text-[11px] text-muted"
-                    title={`${member.nextAway!.from} bis ${member.nextAway!.to}`}
+                    title={t.span(member.nextAway!.from, member.nextAway!.to)}
                   >
                     {soon}
                   </span>
@@ -211,14 +237,14 @@ export function People({
                       text={commit.title}
                       trail={commit.count > 1 ? `×${commit.count}` : undefined}
                       dim={false}
-                      title={`${commit.project}${commit.ref ? ` · ${commit.ref}` : ''} · ${commit.count} Commits, zuletzt „${commit.title}"`}
+                      title={`${commit.project}${commit.ref ? ` · ${commit.ref}` : ''} · ${t.commits(commit.count, commit.title)}`}
                     />
                   ))}
                   {agenda.map(({ entry, yesterday }) => (
                     <Line
                       key={`e-${entry.start}-${entry.summary}`}
                       icon={<IconTimer className="text-[11px]" />}
-                      lead={leadOf(entry, yesterday)}
+                      lead={leadOf(entry, yesterday, lang)}
                       text={entry.summary}
                       dim={yesterday || isOver(entry, new Date())}
                       title={entry.summary}

@@ -1,8 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EpicRow } from '../../shared/types.js'
+import { useText } from '../i18n.js'
 import { IconEpic, IconPencil } from '../icons.js'
 
-const FALLBACK = 'Theme dieses Quartals'
+const TEXT = {
+  de: {
+    fallback: 'Theme dieses Quartals',
+    rename: 'Theme ändern – gilt für alle, leer setzt auf die Konfiguration zurück',
+    notSaved: (reason: string) => `Nicht gespeichert: ${reason}`,
+    noEpics: 'Keine Epics gefunden.',
+  },
+  en: {
+    fallback: "This quarter's theme",
+    rename: 'Change the theme – applies to everyone, empty resets it to the configuration',
+    notSaved: (reason: string) => `Not saved: ${reason}`,
+    noEpics: 'No epics found.',
+  },
+}
 
 const LANE_COLOUR: Record<EpicRow['lane'], string> = {
   done: 'var(--step-2)',
@@ -16,11 +30,12 @@ interface HeadlineProps {
 }
 
 export function Headline({ text, onSave }: HeadlineProps) {
+  const t = useText(TEXT)
   const [editing, setEditing] = useState(false)
   const [pending, setPending] = useState<{ name: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const shown = (pending ? pending.name : text) ?? FALLBACK
+  const shown = (pending ? pending.name : text) ?? t.fallback
 
   useEffect(() => {
     if (editing) input.current?.select()
@@ -50,8 +65,8 @@ export function Headline({ text, onSave }: HeadlineProps) {
       <input
         ref={input}
         defaultValue={text ?? ''}
-        placeholder={FALLBACK}
-        aria-label="Theme dieses Quartals"
+        placeholder={t.fallback}
+        aria-label={t.fallback}
         onBlur={(event) => commit(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit(event.currentTarget.value)
@@ -67,7 +82,7 @@ export function Headline({ text, onSave }: HeadlineProps) {
       <button
         type="button"
         onClick={() => setEditing(true)}
-        title="Theme ändern – gilt für alle, leer setzt auf die Konfiguration zurück"
+        title={t.rename}
         className="group flex items-center justify-center gap-2 text-[17px] font-semibold tracking-tight text-ink"
       >
         {shown}
@@ -75,7 +90,7 @@ export function Headline({ text, onSave }: HeadlineProps) {
       </button>
       {error ? (
         <span role="alert" className="text-[10px] font-normal text-serious">
-          Nicht gespeichert: {error}
+          {t.notSaved(error)}
         </span>
       ) : null}
     </h2>
@@ -92,6 +107,7 @@ interface Props {
 }
 
 export function Epics({ headline, onSaveHeadline, rows, jql, error, onOpen }: Props) {
+  const t = useText(TEXT)
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="relative flex items-center justify-center">
@@ -109,7 +125,7 @@ export function Epics({ headline, onSaveHeadline, rows, jql, error, onOpen }: Pr
       {error ? (
         <p className="text-[11px] text-serious">{error}</p>
       ) : rows.length === 0 ? (
-        <p className="text-[11px] text-muted">Keine Epics gefunden.</p>
+        <p className="text-[11px] text-muted">{t.noEpics}</p>
       ) : (
         <ul className="flex flex-wrap items-stretch gap-2" role="list">
           {rows.map((epic) => (

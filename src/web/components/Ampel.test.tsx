@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { PipelineRow } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { Ampel } from './Ampel.js'
 
 const row = (over: Partial<PipelineRow> = {}): PipelineRow => ({
@@ -187,5 +188,23 @@ describe('Ampel', () => {
     await userEvent.click(button)
 
     await waitFor(() => expect(button).toBeEnabled())
+  })
+
+  it('speaks English with English dates', () => {
+    render(
+      inLang(
+        'en',
+        <Ampel
+          rows={[row({ state: 'warning', finishedAt: '2026-11-03T14:05:00' }), row({ fullPath: 'x/y', state: 'idle', waiting: true })]}
+          stale={false}
+          onRefresh={noRefresh}
+        />,
+      ),
+    )
+
+    expect(screen.getByRole('region', { name: 'Pipeline status' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link')[0]).toHaveAttribute('title', 'fe/ki/ki-backend · amber · master · success · 03/11, 14:05 · A. Hartmann')
+    expect(screen.getByTitle('waiting for approval')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload pipelines' })).toHaveAttribute('title', 'Reload pipelines now')
   })
 })

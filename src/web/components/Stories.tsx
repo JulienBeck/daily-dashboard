@@ -1,14 +1,34 @@
 import { useState } from 'react'
 import type { IssueRow } from '../../shared/types.js'
+import { useText } from '../i18n.js'
 import { IconBoard, IconFlag } from '../icons.js'
 
 type Lane = IssueRow['lane']
 
-const LANES = [
-  { key: 'todo' as const, label: 'To Do' },
-  { key: 'doing' as const, label: 'In Arbeit' },
-  { key: 'done' as const, label: 'Erledigt' },
-]
+const LANES = [{ key: 'todo' as const }, { key: 'doing' as const }, { key: 'done' as const }]
+
+const TEXT = {
+  de: {
+    lane: { todo: 'To Do', doing: 'In Arbeit', done: 'Erledigt' } as Record<Lane, string>,
+    noWeek: 'ohne Woche',
+    blocked: 'blockiert',
+    unassigned: 'nicht zugewiesen',
+    title: 'Stories im Sprint',
+    moveFailed: 'Jira: Verschieben fehlgeschlagen',
+    issues: (count: number) => `${count} ${count === 1 ? 'Vorgang' : 'Vorgänge'}`,
+    toggle: (band: string, expanded: boolean) => `${band} ${expanded ? 'einklappen' : 'ausklappen'}`,
+  },
+  en: {
+    lane: { todo: 'To Do', doing: 'In Progress', done: 'Done' } as Record<Lane, string>,
+    noWeek: 'no week',
+    blocked: 'blocked',
+    unassigned: 'unassigned',
+    title: 'Sprint stories',
+    moveFailed: 'Jira: move failed',
+    issues: (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`,
+    toggle: (band: string, expanded: boolean) => `${expanded ? 'Collapse' : 'Expand'} ${band}`,
+  },
+}
 
 export const REST = 'ohne Woche'
 
@@ -72,6 +92,7 @@ function Card({
   onDragEnd: () => void
   onOpen?: (key: string) => void
 }) {
+  const t = useText(TEXT)
   const done = issue.lane === 'done'
   const accent = done ? 'var(--ink-muted)' : issue.flagged ? 'var(--critical)' : 'var(--accent)'
 
@@ -102,15 +123,15 @@ function Card({
         style={{ color: accent }}
       >
         {issue.key}
-        {issue.flagged ? <IconFlag className="text-xs" title="blockiert" /> : null}
+        {issue.flagged ? <IconFlag className="text-xs" title={t.blocked} /> : null}
       </div>
       <p className="my-1 text-[13px] leading-snug text-ink">{issue.summary}</p>
       <div className="flex items-center gap-2 text-[11px] text-muted">
         {issue.avatar ? (
           <img
             src={issue.avatar}
-            alt={issue.assignee ?? 'nicht zugewiesen'}
-            title={issue.assignee ?? 'nicht zugewiesen'}
+            alt={issue.assignee ?? t.unassigned}
+            title={issue.assignee ?? t.unassigned}
             className="size-5 shrink-0 rounded-full border border-white/10"
             width={20}
             height={20}
@@ -118,7 +139,7 @@ function Card({
         ) : (
           <span
             className="grid size-5 place-items-center rounded-full border border-white/10 bg-surface text-[9px] font-bold text-ink-2"
-            title={issue.assignee ?? 'nicht zugewiesen'}
+            title={issue.assignee ?? t.unassigned}
           >
             {issue.initials}
           </span>
@@ -144,6 +165,7 @@ export function Stories({
   onWeek?: (key: string, week: string | null) => Promise<unknown>
   onOpen?: (key: string) => void
 }) {
+  const t = useText(TEXT)
   const [moves, setMoves] = useState<Moves>({})
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -195,14 +217,14 @@ export function Stories({
     <section className="panel grid min-h-0 grid-rows-[auto_auto_1fr] border-t-2 border-t-accent">
       <div className="panel-head">
         <IconBoard className="text-sm" />
-        <span className="flex-1">Stories im Sprint</span>
+        <span className="flex-1">{t.title}</span>
         {error ? (
           <span className="normal-case text-serious" title={error}>
-            Jira: Verschieben fehlgeschlagen
+            {t.moveFailed}
           </span>
         ) : null}
         <span className="num normal-case">
-          {shown.length} Vorgänge · {points} P
+          {t.issues(shown.length)} · {points} P
         </span>
       </div>
 
@@ -212,7 +234,7 @@ export function Stories({
             key={lane.key}
             className="flex items-center gap-2 border-b border-rule pb-1.5 text-[11px] tracking-wider text-muted uppercase"
           >
-            {lane.label}
+            {t.lane[lane.key]}
             <span className="num ml-auto rounded-full bg-card px-1.5 text-[11px] text-ink-2">
               {shown.filter((issue) => issue.lane === lane.key).length}
             </span>
@@ -232,6 +254,7 @@ export function Stories({
           const expanded = band.label === open
           const week = band.label === REST ? null : band.label
           const headZone = `week:${band.label}`
+          const name = week ?? t.noWeek
           return (
             <div
               key={band.label}
@@ -261,19 +284,19 @@ export function Stories({
                 <button
                   type="button"
                   aria-expanded={expanded}
-                  title={`${band.label} ${expanded ? 'einklappen' : 'ausklappen'}`}
+                  title={t.toggle(name, expanded)}
                   onClick={() => setPicked(expanded ? null : band.label)}
                   className={`rounded px-1.5 py-0.5 text-[10px] tracking-wider uppercase ${
                     expanded ? 'bg-accent/20 text-ink' : 'bg-card text-ink-2 hover:text-ink'
                   }`}
                 >
-                  {band.label}
+                  {name}
                 </button>
                 <span className="num text-[10px] text-muted">
                   {band.issues.reduce((total, issue) => total + (issue.points ?? 0), 0)} P
                 </span>
                 {expanded ? null : (
-                  <span className="num text-[10px] text-muted">{band.issues.length} Vorgänge</span>
+                  <span className="num text-[10px] text-muted">{t.issues(band.issues.length)}</span>
                 )}
                 <span className="h-px flex-1 bg-rule" />
               </div>
@@ -285,7 +308,7 @@ export function Stories({
                       <ul
                         key={lane.key}
                         role="list"
-                        aria-label={`${lane.label} · ${band.label}`}
+                        aria-label={`${t.lane[lane.key]} · ${name}`}
                         onDragOver={(event) => {
                           if (!onMove || !dragging) return
                           event.preventDefault()

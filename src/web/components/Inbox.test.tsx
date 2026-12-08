@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
 import { InboxButton, InboxWindow, openCount } from './Inbox.js'
+import { inLang } from '../inLang.js'
 
 const task = (over: Partial<InboxMessage> = {}): InboxMessage => ({
   id: 1,
@@ -163,5 +164,32 @@ describe('InboxWindow with the finished quests', () => {
     open(payload([]))
 
     expect(within(screen.getByRole('region', { name: 'Zuletzt erledigt' })).getByText('Profil wird geladen …')).toBeInTheDocument()
+  })
+})
+
+describe('Inbox in English', () => {
+  it('names the inbox, its sections and how a reward was handed out', () => {
+    render(inLang('en', <InboxButton count={2} error={null} onOpen={vi.fn()} />))
+    expect(screen.getByRole('button', { name: 'Inbox, 2 new' })).toBeInTheDocument()
+
+    render(
+      inLang(
+        'en',
+        <InboxWindow inbox={payload([task(), reward()])} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} />,
+      ),
+    )
+
+    const pending = screen.getByRole('region', { name: 'To hand out' })
+    expect(pending).toHaveTextContent('PRO-1 · hands itself out on 20 Nov')
+    expect(pending).toHaveTextContent('Hand out')
+    expect(screen.getByRole('region', { name: 'Received' })).toHaveTextContent('PRO-2 · handed out by Ben Cohn')
+    expect(screen.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
+  })
+
+  it('says so when nothing is waiting', () => {
+    render(inLang('en', <InboxWindow inbox={payload([])} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} />))
+
+    expect(screen.getByText('No reward is waiting for you.')).toBeInTheDocument()
+    expect(screen.getByText('No reward received yet.')).toBeInTheDocument()
   })
 })

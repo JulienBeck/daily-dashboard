@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import * as api from '../api.js'
+import { inLang } from '../inLang.js'
 import { createStage } from './avatar/scene.js'
 import { initialsOf, ProfileButton, ProfileWindow } from './Profile.js'
 import { Purse } from './Purse.js'
@@ -158,8 +159,8 @@ describe('ProfileWindow', () => {
     windowWith(profile())
 
     const bag = screen.getByRole('region', { name: 'Inventar' })
-    expect(await within(bag).findByRole('button', { name: 'Equip Iron Helm' })).toBeInTheDocument()
-    expect(within(bag).getByRole('button', { name: 'Equip Parrying Dagger' })).toBeInTheDocument()
+    expect(await within(bag).findByRole('button', { name: 'Iron Helm anlegen' })).toBeInTheDocument()
+    expect(within(bag).getByRole('button', { name: 'Parrying Dagger anlegen' })).toBeInTheDocument()
     expect(within(bag).queryByRole('button', { name: /Wool Hood/ })).not.toBeInTheDocument()
   })
 
@@ -181,11 +182,11 @@ describe('ProfileWindow', () => {
     windowWith(profile())
     const bag = screen.getByRole('region', { name: 'Inventar' })
 
-    fireEvent.click(await within(bag).findByRole('button', { name: 'Equip Iron Helm' }))
+    fireEvent.click(await within(bag).findByRole('button', { name: 'Iron Helm anlegen' }))
 
     expect(await screen.findByRole('button', { name: 'Head: Iron Helm' })).toBeInTheDocument()
     expect(api.setEquipped).toHaveBeenCalledWith('iron-helm', true)
-    expect(within(bag).getByRole('button', { name: 'Equip Wool Hood' })).toBeInTheDocument()
+    expect(within(bag).getByRole('button', { name: 'Wool Hood anlegen' })).toBeInTheDocument()
   })
 
   it('shows the base stats of the level, with what the worn items add in green', async () => {
@@ -198,7 +199,7 @@ describe('ProfileWindow', () => {
     })
     windowWith(profile())
 
-    const stats = screen.getByRole('region', { name: 'Attributes' })
+    const stats = screen.getByRole('region', { name: 'Attribute' })
     const row = (stat: string) => stats.querySelector(`[data-stat="${stat}"]`) as HTMLElement
     await waitFor(() => expect(row('intellect')).toHaveTextContent('Intellect19+1'))
     expect(within(row('intellect')).getByText('+1')).toHaveStyle({ color: '#4fbf4f' })
@@ -209,16 +210,16 @@ describe('ProfileWindow', () => {
   it('leaves the stats out until the profile is there', () => {
     windowWith(null)
 
-    expect(screen.queryByRole('region', { name: 'Attributes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Attribute' })).not.toBeInTheDocument()
   })
 
   it('names item, quality and slot in the inventory tooltip', async () => {
     vi.mocked(api.getEquipment).mockResolvedValue({ body: 'male', items: [{ id: 'iron-helm', equipped: false }] })
     windowWith(profile())
 
-    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Equip Iron Helm' }))
+    fireEvent.mouseEnter(await screen.findByRole('button', { name: 'Iron Helm anlegen' }))
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Iron HelmUncommon+1 IntellectHead · Click to equip')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Iron HelmUncommon+1 IntellectHead · Klicken zum Anlegen')
   })
 
   it('shows an empty bag as three rows of empty slots when everything owned is worn', async () => {
@@ -241,7 +242,7 @@ describe('ProfileWindow', () => {
     windowWith(profile())
     const bag = screen.getByRole('region', { name: 'Inventar' })
 
-    await within(bag).findByRole('button', { name: 'Equip Iron Helm' })
+    await within(bag).findByRole('button', { name: 'Iron Helm anlegen' })
     const cells = [...bag.querySelectorAll('ul > li')]
     expect(cells).toHaveLength(24)
     expect(cells.slice(0, 2).every((cell) => !cell.hasAttribute('data-empty-slot'))).toBe(true)
@@ -400,5 +401,47 @@ describe('ProfileWindow login', () => {
     windowWith(profile())
 
     expect(screen.queryByText(/Angemeldet als/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ProfileWindow in English', () => {
+  it('writes level, quests, login, bag and stats in English', async () => {
+    vi.mocked(api.getEquipment).mockResolvedValue({
+      body: 'male',
+      items: [
+        { id: 'wool-hood', equipped: true },
+        { id: 'iron-helm', equipped: false },
+      ],
+    })
+    render(
+      inLang(
+        'en',
+        <ProfileWindow
+          profile={profile({ completed: 1041 })}
+          error={null}
+          viewer={{ email: 'g@x', name: 'gast', member: null }}
+          onClose={vi.fn()}
+        />,
+      ),
+    )
+
+    expect(screen.getByText(/^Level/)).toHaveTextContent('Level 10 · 1,041 quests completed')
+    expect(screen.getByText(/Signed in as/)).toHaveTextContent('Signed in as gast (not in the team) · Sign out')
+    expect(screen.getByRole('img', { name: "Anna Berg's character" })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Attributes' })).toBeInTheDocument()
+
+    const bag = screen.getByRole('region', { name: 'Inventory' })
+    fireEvent.mouseEnter(await within(bag).findByRole('button', { name: 'Equip Iron Helm' }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Iron HelmUncommon+1 IntellectHead · Click to equip')
+    expect(within(bag).getByTitle('Slots in use')).toBeInTheDocument()
+    expect(screen.getByLabelText('Purse')).toBeInTheDocument()
+  })
+
+  it('names the profile button and a profile that failed to load in English', () => {
+    render(inLang('en', <ProfileButton profile={profile()} error={null} onOpen={vi.fn()} />))
+    expect(screen.getByRole('button', { name: 'Profile of Anna Berg' })).toBeInTheDocument()
+
+    render(inLang('en', <ProfileWindow profile={null} error="Jira down" onClose={vi.fn()} />))
+    expect(screen.getByText('Profile: Jira down')).toBeInTheDocument()
   })
 })

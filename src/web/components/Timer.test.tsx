@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatClock, Timer } from './Timer.js'
+import { inLang } from '../inLang.js'
 
 const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const press = (name: string) => act(() => void fireEvent.click(screen.getByRole('button', { name })))
@@ -382,5 +383,18 @@ describe('Timer', () => {
     tick(1000 * 600)
 
     expect(bar().style.width).toBe('50%')
+  })
+})
+
+describe('Timer in English', () => {
+  it('asks, labels and counts down in English', () => {
+    render(inLang('en', <Timer ask />))
+
+    expect(screen.getByRole('dialog', { name: 'Start the daily timer?' })).toHaveTextContent('15:00 timebox')
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(screen.getByRole('region', { name: 'Daily timer' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '15:00 left')
+    expect(screen.getByRole('button', { name: 'Set timebox, 15:00' })).toHaveAttribute('title', 'Set timebox')
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveAttribute('title', 'Space starts and pauses')
   })
 })

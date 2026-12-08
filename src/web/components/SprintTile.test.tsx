@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { BurndownPayload, SprintInfo } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { share, SprintTile, timeLeftShare } from './SprintTile.js'
 
 const sprint: SprintInfo = {
@@ -99,7 +100,7 @@ describe('SprintTile', () => {
 
     expect(container.querySelectorAll('section')).toHaveLength(1)
     expect(screen.getByRole('img', { name: /^Burndown: noch 5 P/ })).toBeInTheDocument()
-    expect(screen.getByText('−3.0 P').closest('.panel-head')).not.toBeNull()
+    expect(screen.getByText('−3,0 P').closest('.panel-head')).not.toBeNull()
   })
 
   it('says why the burndown is missing instead of a tile of its own', () => {
@@ -120,5 +121,22 @@ describe('SprintTile', () => {
 
     expect(screen.getByText('Burndown: Jira antwortet nicht')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /^Burndown/ })).not.toBeInTheDocument()
+  })
+
+  it('speaks English', () => {
+    render(inLang('en', <SprintTile sprint={sprint} />))
+
+    expect(screen.getByLabelText('6 of 10 workdays left')).toHaveTextContent('6Days')
+    expect(screen.getByRole('img', { name: 'Story points by state' })).toBeInTheDocument()
+    expect([...document.querySelectorAll('dt')].map((node) => node.textContent)).toEqual(['done', 'in progress', 'open'])
+  })
+
+  it('says in English what is missing', () => {
+    const { rerender } = render(inLang('en', <SprintTile sprint={{ ...sprint, workdaysLeft: null, points: { done: 0, doing: 0, open: 0 } }} />))
+    expect(screen.getByLabelText('Time left unknown')).toBeInTheDocument()
+    expect(screen.getByText(/No story points found/)).toHaveTextContent('No story points found (field customfield_10002)')
+
+    rerender(inLang('en', <SprintTile sprint={{ ...sprint, pointsField: null, points: { done: 0, doing: 0, open: 0 } }} />))
+    expect(screen.getByText(/No story points found/)).toHaveTextContent('No story points found — no estimate field found')
   })
 })

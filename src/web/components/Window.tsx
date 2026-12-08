@@ -1,4 +1,10 @@
 import { type MouseEvent, type ReactNode, useEffect } from 'react'
+import { useText } from '../i18n.js'
+
+const TEXT = {
+  de: { close: (label: string) => `${label} schließen` },
+  en: { close: (label: string) => `Close ${label}` },
+}
 
 export function Window({
   label,
@@ -13,6 +19,7 @@ export function Window({
   wide?: boolean
   children: ReactNode
 }) {
+  const t = useText(TEXT)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -36,7 +43,7 @@ export function Window({
         <button
           type="button"
           onClick={onClose}
-          aria-label={`${label} schließen`}
+          aria-label={t.close(label)}
           className="red-button absolute -top-2.5 -right-2.5 z-10 size-8 font-[Arial,sans-serif] text-[18px] leading-none font-bold"
         >
           ×

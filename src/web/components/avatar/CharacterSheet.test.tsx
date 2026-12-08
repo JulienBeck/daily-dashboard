@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Slot, worn } from '../../../shared/avatar.js'
 import * as api from '../../api.js'
+import { inLang } from '../../inLang.js'
 import { CharacterSheet } from './CharacterSheet.js'
 import { createStage } from './scene.js'
 import { Stage } from './Stage.js'
@@ -50,7 +51,7 @@ describe('CharacterSheet', () => {
 
     expect(screen.getByRole('button', { name: 'Main Hand: Short Sword' })).toBeInTheDocument()
     for (const label of ['Shoulders', 'Chest', 'Hands', 'Legs', 'Feet', 'Off Hand']) {
-      expect(screen.getByRole('button', { name: `${label}: empty` })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: `${label}: leer` })).toBeInTheDocument()
     }
     expect(screen.getByRole('button', { name: 'Head: Wool Hood' }).querySelector('[data-item="wool-hood"]')).not.toBeNull()
   })
@@ -73,10 +74,10 @@ describe('CharacterSheet', () => {
     expect(head).toHaveAttribute('aria-pressed', 'true')
     expect(head.parentElement!.parentElement).toContainElement(choice)
     expect(within(choice).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Unequip Wool Hood',
-      'Equip Iron Helm',
+      'Wool Hood ablegen',
+      'Iron Helm anlegen',
     ])
-    expect(within(choice).getByRole('button', { name: 'Unequip Wool Hood' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(choice).getByRole('button', { name: 'Wool Hood ablegen' })).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.click(head)
     expect(screen.queryByRole('region', { name: 'Head' })).not.toBeInTheDocument()
@@ -86,7 +87,7 @@ describe('CharacterSheet', () => {
     await sheet()
 
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Feet: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feet: leer' }))
 
     expect(screen.queryByRole('region', { name: 'Head' })).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Feet' })).toBeInTheDocument()
@@ -96,7 +97,7 @@ describe('CharacterSheet', () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Equip Iron Helm' }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Iron Helm anlegen' }))
     expect(screen.getByRole('region', { name: 'Head' })).toBeInTheDocument()
 
     fireEvent.pointerDown(document.body)
@@ -107,13 +108,13 @@ describe('CharacterSheet', () => {
     const onSelect = vi.fn()
     await sheet(onSelect)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hands: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hands: leer' }))
     expect(onSelect).toHaveBeenLastCalledWith('gloves')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Feet: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feet: leer' }))
     expect(onSelect).toHaveBeenLastCalledWith('boots')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Feet: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feet: leer' }))
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 
@@ -128,20 +129,20 @@ describe('CharacterSheet', () => {
 
     press('Head: Wool Hood')
     const before = onSelect.mock.calls.length
-    press('Feet: empty')
-    press('Hands: empty')
+    press('Feet: leer')
+    press('Hands: leer')
 
     expect(onSelect.mock.calls.slice(before)).toEqual([['boots'], ['gloves']])
     expect(screen.getByRole('region', { name: 'Hands' })).toBeInTheDocument()
 
-    press('Hands: empty')
+    press('Hands: leer')
     expect(onSelect).toHaveBeenLastCalledWith(null)
     expect(screen.queryByRole('region', { name: 'Hands' })).not.toBeInTheDocument()
   })
 
   it('keeps the choice open while the figure is turned, and closes it on a plain click on the figure', async () => {
     await sheet()
-    fireEvent.click(screen.getByRole('button', { name: 'Hands: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hands: leer' }))
 
     fireEvent.pointerDown(figure(), { clientX: 100, clientY: 100 })
     fireEvent.pointerUp(figure(), { clientX: 160, clientY: 100 })
@@ -168,13 +169,13 @@ describe('CharacterSheet', () => {
   it('describes an item in a tooltip while it is hovered', async () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
-    const helm = screen.getByRole('button', { name: 'Equip Iron Helm' })
+    const helm = screen.getByRole('button', { name: 'Iron Helm anlegen' })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 
     fireEvent.mouseEnter(helm)
 
     const tip = screen.getByRole('tooltip')
-    expect(tip).toHaveTextContent('Iron HelmUncommon+1 IntellectClick to equip')
+    expect(tip).toHaveTextContent('Iron HelmUncommon+1 IntellectKlicken zum Anlegen')
     expect(helm).toHaveAttribute('aria-describedby', tip.id)
 
     fireEvent.mouseLeave(helm)
@@ -185,9 +186,9 @@ describe('CharacterSheet', () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
 
-    fireEvent.focus(screen.getByRole('button', { name: 'Unequip Wool Hood' }))
+    fireEvent.focus(screen.getByRole('button', { name: 'Wool Hood ablegen' }))
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Wool HoodCommonEquipped · Click to unequip')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Wool HoodCommonAngelegt · Klicken zum Ablegen')
   })
 
   it('names slot and item in a tooltip on the slot, and hides it while the choice is open', async () => {
@@ -235,9 +236,9 @@ describe('CharacterSheet', () => {
   it('says in the tooltip when a slot is empty', async () => {
     await sheet()
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Feet: empty' }))
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Feet: leer' }))
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Feetempty')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Feetleer')
   })
 
   it('swaps the item and redraws the figure', async () => {
@@ -252,7 +253,7 @@ describe('CharacterSheet', () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
 
-    fireEvent.click(within(screen.getByRole('region', { name: 'Head' })).getByRole('button', { name: 'Equip Iron Helm' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Head' })).getByRole('button', { name: 'Iron Helm anlegen' }))
 
     expect(await screen.findByRole('button', { name: 'Head: Iron Helm' })).toBeInTheDocument()
     expect(api.setEquipped).toHaveBeenCalledWith('iron-helm', true)
@@ -263,18 +264,18 @@ describe('CharacterSheet', () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Main Hand: Short Sword' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unequip Short Sword' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Short Sword ablegen' }))
 
-    expect(await screen.findByRole('button', { name: 'Main Hand: empty' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Main Hand: leer' })).toBeInTheDocument()
     expect(api.setEquipped).toHaveBeenCalledWith('short-sword', false)
   })
 
   it('says when there is nothing for a slot', async () => {
     await sheet()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Feet: empty' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Feet: leer' }))
 
-    expect(screen.getByText('Nothing for this slot in your bags.')).toBeInTheDocument()
+    expect(screen.getByText('Nichts für diesen Platz im Gepäck.')).toBeInTheDocument()
   })
 
   it('shows why a swap failed', async () => {
@@ -282,7 +283,7 @@ describe('CharacterSheet', () => {
     await sheet()
     fireEvent.click(screen.getByRole('button', { name: 'Head: Wool Hood' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Equip Iron Helm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Iron Helm anlegen' }))
 
     expect(await screen.findByText('Ausrüstung: iron-helm gehört nicht zur Ausrüstung')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Head: Wool Hood' })).toBeInTheDocument()
@@ -294,5 +295,33 @@ describe('CharacterSheet', () => {
 
     expect(screen.getByText('Ausrüstung wird geladen …')).toBeInTheDocument()
     expect(await screen.findByText('Ausrüstung: DATABASE_URL ist nicht gesetzt')).toBeInTheDocument()
+  })
+})
+
+describe('CharacterSheet in English', () => {
+  it('frames the English item names in English too', async () => {
+    render(inLang('en', <Sheet />))
+    const head = await screen.findByRole('button', { name: 'Head: Wool Hood' })
+
+    expect(screen.getByRole('region', { name: 'Equipment' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Feet: empty' })).toBeInTheDocument()
+
+    fireEvent.click(head)
+    const choice = screen.getByRole('region', { name: 'Head' })
+    expect(within(choice).getByRole('button', { name: 'Unequip Wool Hood' })).toBeInTheDocument()
+    fireEvent.mouseEnter(within(choice).getByRole('button', { name: 'Equip Iron Helm' }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Iron HelmUncommon+1 IntellectClick to equip')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Feet: empty' }))
+    expect(screen.getByText('Nothing for this slot in your bags.')).toBeInTheDocument()
+  })
+
+  it('names a failed swap in English, the server reason as it came', async () => {
+    vi.mocked(api.setEquipped).mockRejectedValue(new Error('iron-helm gehört nicht zur Ausrüstung'))
+    render(inLang('en', <Sheet />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Head: Wool Hood' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Equip Iron Helm' }))
+
+    expect(await screen.findByText('Equipment: iron-helm gehört nicht zur Ausrüstung')).toBeInTheDocument()
   })
 })

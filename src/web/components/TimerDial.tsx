@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { useText } from '../i18n.js'
+
+const TEXT = {
+  de: {
+    set: 'Timebox einstellen',
+    minutes: 'Minuten',
+    unit: (count: number): string => (count === 1 ? 'Minute' : 'Minuten'),
+    cancel: 'Abbrechen',
+    apply: 'Übernehmen',
+  },
+  en: {
+    set: 'Set timebox',
+    minutes: 'Minutes',
+    unit: (count: number): string => (count === 1 ? 'minute' : 'minutes'),
+    cancel: 'Cancel',
+    apply: 'Apply',
+  },
+}
 
 export const MIN_MINUTES = 1
 export const MAX_MINUTES = 60
@@ -34,6 +52,7 @@ interface Props {
 }
 
 export function TimerDial({ initial, onApply, onCancel }: Props) {
+  const t = useText(TEXT)
   const [minutes, setMinutes] = useState(clamp(initial))
   const dragging = useRef(false)
   const slider = useRef<HTMLDivElement>(null)
@@ -83,18 +102,18 @@ export function TimerDial({ initial, onApply, onCancel }: Props) {
   return (
     <div
       role="dialog"
-      aria-label="Timebox einstellen"
+      aria-label={t.set}
       className="panel absolute top-full right-0 z-30 mt-2 flex flex-col items-center gap-3 shadow-2xl"
     >
       <div
         ref={slider}
         role="slider"
         tabIndex={0}
-        aria-label="Minuten"
+        aria-label={t.minutes}
         aria-valuemin={MIN_MINUTES}
         aria-valuemax={MAX_MINUTES}
         aria-valuenow={minutes}
-        aria-valuetext={`${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'}`}
+        aria-valuetext={`${minutes} ${t.unit(minutes)}`}
         onKeyDown={onKeyDown}
         className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
@@ -164,7 +183,7 @@ export function TimerDial({ initial, onApply, onCancel }: Props) {
             {minutes}
           </text>
           <text x={CENTER} y={CENTER + 20} textAnchor="middle" fontSize={11} fill="var(--ink-muted)">
-            {minutes === 1 ? 'Minute' : 'Minuten'}
+            {t.unit(minutes)}
           </text>
         </svg>
       </div>
@@ -175,14 +194,14 @@ export function TimerDial({ initial, onApply, onCancel }: Props) {
           onClick={onCancel}
           className="rounded-md border border-white/10 bg-card px-3 py-1 text-xs text-ink-2 hover:border-muted hover:text-ink"
         >
-          Abbrechen
+          {t.cancel}
         </button>
         <button
           type="button"
           onClick={() => onApply(minutes)}
           className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-semibold text-plane hover:brightness-110"
         >
-          Übernehmen
+          {t.apply}
         </button>
       </div>
     </div>

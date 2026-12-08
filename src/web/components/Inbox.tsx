@@ -2,11 +2,43 @@ import { useEffect, useRef } from 'react'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
+import { dateFormat, useLocale, useText } from '../i18n.js'
 import { CompletedQuests } from './CompletedQuests.js'
 import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
-const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' })
+const DAY = { day: 'numeric', month: 'short' } as const
+
+const TEXT = {
+  de: {
+    inbox: 'Posteingang',
+    inboxNew: (count: number) => `Posteingang, ${count} neu`,
+    failed: (error: string) => `Posteingang: ${error}`,
+    loading: 'Posteingang wird geladen …',
+    distributesItself: (day: string) => ` · verteilt sich am ${day} von selbst`,
+    distributedBy: (name: string) => ` · verteilt von ${name}`,
+    distributedAutomatically: ' · automatisch verteilt',
+    distribute: 'Verteilen',
+    toDistribute: 'Zu verteilen',
+    nothingWaiting: 'Keine Belohnung wartet auf dich.',
+    received: 'Erhalten',
+    nothingReceived: 'Noch keine Belohnung erhalten.',
+  },
+  en: {
+    inbox: 'Inbox',
+    inboxNew: (count: number) => `Inbox, ${count} new`,
+    failed: (error: string) => `Inbox: ${error}`,
+    loading: 'Loading inbox …',
+    distributesItself: (day: string) => ` · hands itself out on ${day}`,
+    distributedBy: (name: string) => ` · handed out by ${name}`,
+    distributedAutomatically: ' · handed out automatically',
+    distribute: 'Hand out',
+    toDistribute: 'To hand out',
+    nothingWaiting: 'No reward is waiting for you.',
+    received: 'Received',
+    nothingReceived: 'No reward received yet.',
+  },
+}
 
 export const openCount = (messages: readonly InboxMessage[]) =>
   messages.filter((message) => (message.kind === 'distribute' && !message.done) || !message.read).length
@@ -30,12 +62,13 @@ export function InboxButton({
   error: string | null
   onOpen: () => void
 }) {
+  const t = useText(TEXT)
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={count > 0 ? `Posteingang, ${count} neu` : 'Posteingang'}
-      title={error ? `Posteingang: ${error}` : 'Posteingang'}
+      aria-label={count > 0 ? t.inboxNew(count) : t.inbox}
+      title={error ? t.failed(error) : t.inbox}
       className="metal-button relative size-12 shrink-0"
     >
       <Envelope />
@@ -52,6 +85,8 @@ export function InboxButton({
 }
 
 function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
   return (
     <li>
       <button
@@ -65,19 +100,19 @@ function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void })
           <span className="block text-[10px] text-muted">
             {message.quest.key}
             {message.kind === 'distribute'
-              ? ` · verteilt sich am ${day.format(new Date(message.quest.dueAt))} von selbst`
+              ? t.distributesItself(dateFormat(locale, DAY).format(new Date(message.quest.dueAt)))
               : message.by
-                ? ` · verteilt von ${message.by}`
-                : ' · automatisch verteilt'}
+                ? t.distributedBy(message.by)
+                : t.distributedAutomatically}
           </span>
         </span>
         {message.kind === 'reward' ? (
           <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-            <span className="num">+{formatNumber(message.experience)} XP</span>
+            <span className="num">+{formatNumber(message.experience, locale)} XP</span>
             <Purse coins={message.coins} />
           </span>
         ) : (
-          <span className="text-[11px] font-semibold text-accent">Verteilen</span>
+          <span className="text-[11px] font-semibold text-accent">{t.distribute}</span>
         )}
       </button>
     </li>
@@ -99,6 +134,7 @@ export function InboxWindow({
   onSeen: (ids: number[]) => void
   completed?: ProfileQuest[] | null
 }) {
+  const t = useText(TEXT)
   const seen = useRef(false)
   const tasks = inbox?.messages.filter((message) => message.kind === 'distribute' && !message.done) ?? []
   const rewards = inbox?.messages.filter((message) => message.kind === 'reward') ?? []
@@ -111,18 +147,18 @@ export function InboxWindow({
   }, [inbox, onSeen])
 
   return (
-    <Window label="Posteingang" onClose={onClose} className="grid grid-rows-[auto_1fr] gap-4">
-      <h2 className="m-0 text-[22px] font-semibold">Posteingang</h2>
+    <Window label={t.inbox} onClose={onClose} className="grid grid-rows-[auto_1fr] gap-4">
+      <h2 className="m-0 text-[22px] font-semibold">{t.inbox}</h2>
       {error ? (
-        <p className="m-0 text-[12px] text-serious">Posteingang: {error}</p>
+        <p className="m-0 text-[12px] text-serious">{t.failed(error)}</p>
       ) : !inbox ? (
-        <p className="m-0 text-[12px] text-muted">Posteingang wird geladen …</p>
+        <p className="m-0 text-[12px] text-muted">{t.loading}</p>
       ) : (
         <div className="scroller grid min-h-0 content-start gap-4 pr-1">
-          <section aria-label="Zu verteilen">
-            <div className="panel-head">Zu verteilen</div>
+          <section aria-label={t.toDistribute}>
+            <div className="panel-head">{t.toDistribute}</div>
             {tasks.length === 0 ? (
-              <p className="m-0 text-[12px] text-muted">Keine Belohnung wartet auf dich.</p>
+              <p className="m-0 text-[12px] text-muted">{t.nothingWaiting}</p>
             ) : (
               <ul className="m-0 grid list-none gap-1.5 p-0">
                 {tasks.map((message) => (
@@ -131,10 +167,10 @@ export function InboxWindow({
               </ul>
             )}
           </section>
-          <section aria-label="Erhalten">
-            <div className="panel-head">Erhalten</div>
+          <section aria-label={t.received}>
+            <div className="panel-head">{t.received}</div>
             {rewards.length === 0 ? (
-              <p className="m-0 text-[12px] text-muted">Noch keine Belohnung erhalten.</p>
+              <p className="m-0 text-[12px] text-muted">{t.nothingReceived}</p>
             ) : (
               <ul className="m-0 grid list-none gap-1.5 p-0">
                 {rewards.map((message) => (

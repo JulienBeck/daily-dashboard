@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { type ItemDef, itemById, ITEMS, type OwnedItem, QUALITY, type Slot, SLOTS, slotLabel, worn } from '../../../shared/avatar.js'
 import { STATS } from '../../../shared/stats.js'
+import { useText } from '../../i18n.js'
 import { ItemIcon } from './ItemIcon.js'
 import { Tip } from './Tip.js'
 import type { Equipment } from './useEquipment.js'
@@ -8,6 +9,31 @@ import type { Equipment } from './useEquipment.js'
 /** Slots and bag share one grid, one column per slot, so the slots stand right above the bag's columns. */
 export const COLUMNS = 8
 export const GRID = { gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }
+
+export const ITEM_TEXT = {
+  de: {
+    equipment: 'Ausrüstung',
+    nothing: 'Nichts für diesen Platz im Gepäck.',
+    equipped: 'Angelegt · Klicken zum Ablegen',
+    clickToEquip: 'Klicken zum Anlegen',
+    equip: (item: string) => `${item} anlegen`,
+    unequip: (item: string) => `${item} ablegen`,
+    empty: 'leer',
+    failed: (error: string) => `Ausrüstung: ${error}`,
+    loading: 'Ausrüstung wird geladen …',
+  },
+  en: {
+    equipment: 'Equipment',
+    nothing: 'Nothing for this slot in your bags.',
+    equipped: 'Equipped · Click to unequip',
+    clickToEquip: 'Click to equip',
+    equip: (item: string) => `Equip ${item}`,
+    unequip: (item: string) => `Unequip ${item}`,
+    empty: 'empty',
+    failed: (error: string) => `Equipment: ${error}`,
+    loading: 'Loading equipment …',
+  },
+}
 
 const ghost = (slot: Slot) => ITEMS.find((item) => item.slot === slot)
 
@@ -63,6 +89,7 @@ function Choices({
   busy: boolean
   onChange: (id: string, equipped: boolean) => void
 }) {
+  const t = useText(ITEM_TEXT)
   return (
     <div
       role="region"
@@ -71,7 +98,7 @@ function Choices({
     >
       <SlotCaption slot={slot} last />
       {choices.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">Nothing for this slot in your bags.</p>
+        <p className="m-0 text-[12px] text-muted">{t.nothing}</p>
       ) : (
         <ul className="m-0 flex list-none gap-1.5 p-0">
           {choices.map(({ owned, item }) => (
@@ -81,7 +108,7 @@ function Choices({
                 content={
                   <ItemLines
                     item={item}
-                    note={owned.equipped ? 'Equipped · Click to unequip' : 'Click to equip'}
+                    note={owned.equipped ? t.equipped : t.clickToEquip}
                   />
                 }
               >
@@ -91,7 +118,7 @@ function Choices({
                     disabled={busy}
                     onClick={() => onChange(item.id, !owned.equipped)}
                     aria-pressed={owned.equipped}
-                    aria-label={`${owned.equipped ? 'Unequip' : 'Equip'} ${item.name}`}
+                    aria-label={owned.equipped ? t.unequip(item.name) : t.equip(item.name)}
                     aria-describedby={describedBy}
                     className="metal-button size-11 p-0.5 disabled:opacity-50 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
                     style={qualityRing(item)}
@@ -119,6 +146,7 @@ function SlotButton({
   selected: boolean
   onSelect: () => void
 }) {
+  const t = useText(ITEM_TEXT)
   return (
     <Tip
       side="above"
@@ -127,7 +155,7 @@ function SlotButton({
       content={
         <>
           <SlotCaption slot={slot} />
-          {item ? <ItemLines item={item} /> : <span className="text-[12px] text-muted">empty</span>}
+          {item ? <ItemLines item={item} /> : <span className="text-[12px] text-muted">{t.empty}</span>}
         </>
       }
     >
@@ -136,7 +164,7 @@ function SlotButton({
           type="button"
           onClick={onSelect}
           aria-pressed={selected}
-          aria-label={`${slotLabel(slot)}: ${item?.name ?? 'empty'}`}
+          aria-label={`${slotLabel(slot)}: ${item?.name ?? t.empty}`}
           aria-describedby={describedBy}
           className="metal-button aspect-square w-full p-0.5 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-accent"
           style={item ? qualityRing(item) : undefined}
@@ -164,6 +192,7 @@ export function CharacterSheet({
   /** Hears which slot is open, so the figure can be shown up close; null once it closes. */
   onSelect?: (slot: Slot | null) => void
 }) {
+  const t = useText(ITEM_TEXT)
   const { items, error, busy, change } = equipment
   const [selected, setSelected] = useState<Slot | null>(null)
 
@@ -209,9 +238,9 @@ export function CharacterSheet({
       .filter((entry): entry is { owned: OwnedItem; item: ItemDef } => entry.item?.slot === slot)
 
   return (
-    <section aria-label="Ausrüstung" className="grid gap-2">
+    <section aria-label={t.equipment} className="grid gap-2">
       <div className="border-b border-white/10 pb-1">
-        <span className="text-[11px] tracking-[0.12em] text-muted uppercase">Ausrüstung</span>
+        <span className="text-[11px] tracking-[0.12em] text-muted uppercase">{t.equipment}</span>
       </div>
       <ul className="m-0 grid list-none gap-1 p-0" style={GRID}>
         {SLOTS.map(({ slot }, index) => (
@@ -235,9 +264,9 @@ export function CharacterSheet({
         ))}
       </ul>
       {error ? (
-        <p className="m-0 text-[12px] text-serious">Ausrüstung: {error}</p>
+        <p className="m-0 text-[12px] text-serious">{t.failed(error)}</p>
       ) : !items ? (
-        <p className="m-0 text-[12px] text-muted">Ausrüstung wird geladen …</p>
+        <p className="m-0 text-[12px] text-muted">{t.loading}</p>
       ) : null}
     </section>
   )

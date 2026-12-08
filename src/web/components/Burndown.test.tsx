@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { BurndownPayload } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import {
   BurndownChart,
   BurndownGap,
@@ -112,17 +113,17 @@ describe('gapToIdeal', () => {
 describe('BurndownGap', () => {
   it('names the gap to the ideal line', () => {
     render(<BurndownGap payload={payload} />)
-    expect(screen.getByText('−3.0 P')).toHaveClass('text-good')
+    expect(screen.getByText('−3,0 P')).toHaveClass('text-good')
   })
 
   it('marks a sprint that is behind in the warning colour', () => {
     render(<BurndownGap payload={{ ...payload, points: [{ at: payload.start, remaining: 16 }] }} />)
-    expect(screen.getByText('+8.0 P')).toHaveClass('text-serious')
+    expect(screen.getByText('+8,0 P')).toHaveClass('text-serious')
   })
 
   it('drops the unit when the board counts issues rather than points', () => {
     render(<BurndownGap payload={{ ...payload, unit: 'issues' }} />)
-    expect(screen.getByText('−3.0')).toBeInTheDocument()
+    expect(screen.getByText('−3,0')).toBeInTheDocument()
   })
 })
 
@@ -130,7 +131,7 @@ describe('BurndownChart', () => {
   it('spells the remaining work out in the chart label, not only in colour', () => {
     render(<BurndownChart payload={payload} />)
     expect(screen.getByRole('img')).toHaveAccessibleName(
-      'Burndown: noch 5 P von 16 P, 3.0 P vor der Ideallinie',
+      'Burndown: noch 5 P von 16 P, 3,0 P vor der Ideallinie',
     )
   })
 
@@ -152,5 +153,23 @@ describe('BurndownChart', () => {
     render(<BurndownChart payload={{ ...payload, points: [] }} />)
     expect(screen.getByText(/Keine Sprint-Historie/)).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('speaks English with English dates', () => {
+    const { container } = render(inLang('en', <BurndownChart payload={{ ...payload, scope: 18 }} />))
+    expect(screen.getByRole('img')).toHaveAccessibleName('Burndown: 5 P of 16 P left, 3.0 P ahead of the ideal line')
+    expect(screen.getByText(/Left 5/)).toBeInTheDocument()
+    expect(screen.getByTitle('Sprint scope has changed')).toBeInTheDocument()
+    expect([...container.querySelectorAll('text')].map((node) => node.textContent)).toEqual(['16', '0', '12/10', '22/10'])
+  })
+
+  it('reports a missing history in English', () => {
+    render(inLang('en', <BurndownChart payload={{ ...payload, points: [] }} />))
+    expect(screen.getByText('Jira sent no sprint history')).toBeInTheDocument()
+  })
+
+  it('names the ideal line of the gap in English', () => {
+    render(inLang('en', <BurndownGap payload={{ ...payload, points: [{ at: payload.start, remaining: 16 }] }} />))
+    expect(screen.getByText('+8.0 P')).toHaveAttribute('title', 'Ideal line at 8.0 P')
   })
 })

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import { CompletedQuests } from './CompletedQuests.js'
+import { inLang } from '../inLang.js'
 
 const quest = (over: Partial<ProfileQuest> = {}): ProfileQuest => ({
   key: 'PRO-3990',
@@ -49,5 +50,22 @@ describe('CompletedQuests', () => {
     render(<CompletedQuests quests={null} />)
 
     expect(screen.getByText('Profil wird geladen …')).toBeInTheDocument()
+  })
+})
+
+describe('CompletedQuests in English', () => {
+  it('names the list and writes day and number the English way', () => {
+    render(inLang('en', <CompletedQuests quests={[quest()]} />))
+
+    expect(screen.getByRole('region', { name: 'Recently completed' })).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: /Suche liefert/ })
+    expect(link).toHaveTextContent('PRO-3990 · 17 Nov 2026')
+    expect(link).toHaveTextContent('1,650 XP')
+  })
+
+  it('says so when nothing is done yet', () => {
+    render(inLang('en', <CompletedQuests quests={[]} />))
+
+    expect(screen.getByText('No quest completed yet.')).toBeInTheDocument()
   })
 })

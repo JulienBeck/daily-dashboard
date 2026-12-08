@@ -1,9 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { SEASONS } from '../../../shared/season.js'
 import type { SeasonKey } from '../../../shared/types.js'
+import { useLang, useText } from '../../i18n.js'
+import { SEASON_NAMES } from '../../seasonNames.js'
 import type { Backdrop } from './backdrop.js'
 
-const labelOf = (key: SeasonKey) => SEASONS.find((season) => season.key === key)!.label
+const TEXT = {
+  de: { season: 'Jahreszeit', group: 'Jahreszeit der Stadt', current: (season: string) => `Aktuell (${season})` },
+  en: { season: 'Season', group: 'Season of the city', current: (season: string) => `Current (${season})` },
+}
 
 /**
  * A small switch for the season of the city behind the figure: it shows only the
@@ -19,10 +24,12 @@ export function SeasonSwitch({
   current: SeasonKey
   onChange: (value: Backdrop) => void
 }) {
+  const t = useText(TEXT)
+  const names = SEASON_NAMES[useLang()]
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const id = useId()
-  const nameOf = (choice: Backdrop) => (choice === 'current' ? `Aktuell (${labelOf(current)})` : labelOf(choice))
+  const nameOf = (choice: Backdrop) => (choice === 'current' ? t.current(names[current]) : names[choice])
   const choices: Backdrop[] = ['current', ...SEASONS.map((season) => season.key)]
 
   useEffect(() => {
@@ -52,14 +59,14 @@ export function SeasonSwitch({
         onClick={() => setOpen((shown) => !shown)}
         className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-[11px] text-ink-2 backdrop-blur-[2px] hover:text-ink"
       >
-        <span className="text-muted">Jahreszeit</span>
+        <span className="text-muted">{t.season}</span>
         <span className="text-ink">{nameOf(value)}</span>
         <span aria-hidden="true" className={`text-[9px] text-muted transition-transform ${open ? 'rotate-180' : ''}`}>
           ▼
         </span>
       </button>
       {open ? (
-        <div id={id} role="group" aria-label="Jahreszeit der Stadt" className="panel absolute top-full left-0 z-20 mt-1 grid min-w-full gap-0.5 p-1">
+        <div id={id} role="group" aria-label={t.group} className="panel absolute top-full left-0 z-20 mt-1 grid min-w-full gap-0.5 p-1">
           {choices.map((choice) => (
             <button
               key={choice}

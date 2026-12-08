@@ -5,15 +5,41 @@ import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import type { SeasonKey, Viewer } from '../../shared/types.js'
 import { signOutUrl } from '../api.js'
+import { useLocale, useText } from '../i18n.js'
 import { seasonOf, useBackdrop } from './avatar/backdrop.js'
 import { CharacterSheet } from './avatar/CharacterSheet.js'
 import { CharacterStats } from './avatar/CharacterStats.js'
 import { Inventory } from './avatar/Inventory.js'
 import { SeasonSwitch } from './avatar/SeasonSwitch.js'
-import { Stage, type StageState } from './avatar/Stage.js'
+import { Stage, STAGE_TEXT, type StageState } from './avatar/Stage.js'
 import { useEquipment } from './avatar/useEquipment.js'
 import { ExperienceBar } from './ExperienceBar.js'
 import { Window } from './Window.js'
+
+const TEXT = {
+  de: {
+    profile: 'Profil',
+    profileOf: (name: string) => `Profil von ${name}`,
+    failed: (error: string) => `Profil: ${error}`,
+    loading: 'Profil wird geladen …',
+    figureOf: (name: string | undefined) => `Spielfigur von ${name ?? 'dir'}`,
+    summary: (level: number, done: string, count: number) => `Stufe ${level} · ${done} ${count === 1 ? 'Quest' : 'Quests'} erledigt`,
+    signedInAs: 'Angemeldet als',
+    notInTeam: ' (nicht im Team)',
+    signOut: 'Abmelden',
+  },
+  en: {
+    profile: 'Profile',
+    profileOf: (name: string) => `Profile of ${name}`,
+    failed: (error: string) => `Profile: ${error}`,
+    loading: 'Loading profile …',
+    figureOf: (name: string | undefined) => (name ? `${name}'s character` : 'Your character'),
+    summary: (level: number, done: string, count: number) => `Level ${level} · ${done} ${count === 1 ? 'quest' : 'quests'} completed`,
+    signedInAs: 'Signed in as',
+    notInTeam: ' (not in the team)',
+    signOut: 'Sign out',
+  },
+}
 
 const CARD = 'rounded-md border border-white/10 bg-black/60 px-4 py-3 backdrop-blur-[2px]'
 
@@ -44,12 +70,13 @@ export function ProfileButton({
   error: string | null
   onOpen: () => void
 }) {
+  const t = useText(TEXT)
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={profile ? `Profil von ${profile.name}` : 'Profil'}
-      title={error ? `Profil: ${error}` : (profile?.name ?? 'Profil')}
+      aria-label={profile ? t.profileOf(profile.name) : t.profile}
+      title={error ? t.failed(error) : (profile?.name ?? t.profile)}
       className="metal-button size-12 shrink-0 overflow-hidden"
     >
       <Avatar profile={profile} size="size-[38px]" />
@@ -70,6 +97,9 @@ export function ProfileWindow({
   season?: SeasonKey
   onClose: () => void
 }) {
+  const t = useText(TEXT)
+  const stageText = useText(STAGE_TEXT)
+  const locale = useLocale()
   const equipment = useEquipment()
   const focus = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<StageState>('loading')
@@ -79,12 +109,12 @@ export function ProfileWindow({
 
   return (
     // the right column is as wide as eight tiles of the bag; the figure gets the rest
-    <Window label="Profil" onClose={onClose} wide className="grid grid-cols-[minmax(0,1fr)_minmax(0,32rem)] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
+    <Window label={t.profile} onClose={onClose} wide className="grid grid-cols-[minmax(0,1fr)_minmax(0,32rem)] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
       <div className="absolute inset-0 overflow-hidden">
         <Stage
           body={equipment.body}
           worn={wearing}
-          title={`Spielfigur von ${profile?.name ?? 'dir'}`}
+          title={t.figureOf(profile?.name)}
           focus={focus}
           season={seasonOf(backdrop, season)}
           spotlight={spotlight}
@@ -95,7 +125,7 @@ export function ProfileWindow({
       <div ref={focus} data-stage-focus className="pointer-events-none relative h-[max(386px,calc(90vh-5.375rem))] min-w-0">
         {stage === 'ready' ? null : (
           <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
-            {stage === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
+            {stage === 'loading' ? stageText.loading : stageText.failed}
           </p>
         )}
         <div className="absolute top-0 left-0">
@@ -108,23 +138,22 @@ export function ProfileWindow({
             <Avatar profile={profile} size="size-[54px]" />
           </div>
           <div className="min-w-0">
-            <h2 className="m-0 truncate text-[24px] font-semibold">{profile?.name ?? 'Profil'}</h2>
+            <h2 className="m-0 truncate text-[24px] font-semibold">{profile?.name ?? t.profile}</h2>
             {error ? (
-              <p className="m-0 mt-1 text-[12px] text-serious">Profil: {error}</p>
+              <p className="m-0 mt-1 text-[12px] text-serious">{t.failed(error)}</p>
             ) : profile ? (
               <p className="m-0 mt-1 text-[12px] text-ink-2">
-                Stufe {progressOf(profile.experience).level} · {formatNumber(profile.completed)}{' '}
-                {profile.completed === 1 ? 'Quest' : 'Quests'} erledigt
+                {t.summary(progressOf(profile.experience).level, formatNumber(profile.completed, locale), profile.completed)}
               </p>
             ) : (
-              <p className="m-0 mt-1 text-[12px] text-muted">Profil wird geladen …</p>
+              <p className="m-0 mt-1 text-[12px] text-muted">{t.loading}</p>
             )}
             {viewer ? (
               <p className="m-0 mt-1 text-[11px] text-muted">
-                Angemeldet als <span className="text-ink-2">{viewer.name}</span>
-                {viewer.member ? null : ' (nicht im Team)'} ·{' '}
+                {t.signedInAs} <span className="text-ink-2">{viewer.name}</span>
+                {viewer.member ? null : t.notInTeam} ·{' '}
                 <a href={signOutUrl} className="text-ink-2 underline">
-                  Abmelden
+                  {t.signOut}
                 </a>
               </p>
             ) : null}

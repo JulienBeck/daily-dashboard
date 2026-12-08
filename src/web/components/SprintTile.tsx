@@ -1,12 +1,36 @@
 import type { BurndownPayload, SprintInfo } from '../../shared/types.js'
+import { useText } from '../i18n.js'
 import { IconSprint } from '../icons.js'
 import { BurndownChart, BurndownGap } from './Burndown.js'
 
 const SEGMENTS = [
-  { key: 'done' as const, label: 'erledigt', color: 'var(--step-1)' },
-  { key: 'doing' as const, label: 'in Arbeit', color: 'var(--step-2)' },
-  { key: 'open' as const, label: 'offen', color: 'var(--step-3)' },
+  { key: 'done' as const, color: 'var(--step-1)' },
+  { key: 'doing' as const, color: 'var(--step-2)' },
+  { key: 'open' as const, color: 'var(--step-3)' },
 ]
+
+const TEXT = {
+  de: {
+    segment: { done: 'erledigt', doing: 'in Arbeit', open: 'offen' },
+    unknown: 'Restlaufzeit unbekannt',
+    daysLeft: (left: number | null, total: number | null) => `${left} von ${total} Arbeitstagen übrig`,
+    days: 'Tage',
+    byState: 'Story Points nach Zustand',
+    noPoints: 'Keine Story Points gefunden',
+    field: (field: string) => ` (Feld ${field})`,
+    noField: ' — kein Schätzfeld ermittelt',
+  },
+  en: {
+    segment: { done: 'done', doing: 'in progress', open: 'open' },
+    unknown: 'Time left unknown',
+    daysLeft: (left: number | null, total: number | null) => `${left} of ${total} workdays left`,
+    days: 'Days',
+    byState: 'Story points by state',
+    noPoints: 'No story points found',
+    field: (field: string) => ` (field ${field})`,
+    noField: ' — no estimate field found',
+  },
+}
 
 export function share(points: SprintInfo['points']) {
   const total = points.done + points.doing + points.open
@@ -34,6 +58,7 @@ export function SprintTile({
   burndown?: BurndownPayload | null
   burndownError?: string | null
 }) {
+  const t = useText(TEXT)
   const widths = share(sprint.points)
   const left = timeLeftShare(sprint)
   const total = sprint.points.done + sprint.points.doing + sprint.points.open
@@ -58,9 +83,7 @@ export function SprintTile({
           }}
           role="img"
           aria-label={
-            left == null
-              ? 'Restlaufzeit unbekannt'
-              : `${sprint.workdaysLeft} von ${sprint.workdaysTotal} Arbeitstagen übrig`
+            left == null ? t.unknown : t.daysLeft(sprint.workdaysLeft, sprint.workdaysTotal)
           }
         >
           <span className="absolute inset-[7px] rounded-full bg-surface" />
@@ -68,12 +91,12 @@ export function SprintTile({
             <span className="num block text-[20px] font-bold tracking-tight">
               {sprint.workdaysLeft ?? '—'}
             </span>
-            <span className="block text-[8px] tracking-wide text-muted uppercase">Tage</span>
+            <span className="block text-[8px] tracking-wide text-muted uppercase">{t.days}</span>
           </span>
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex h-2 gap-0.5" role="img" aria-label="Story Points nach Zustand">
+          <div className="mb-1.5 flex h-2 gap-0.5" role="img" aria-label={t.byState}>
             {SEGMENTS.map((segment, index) => (
               <div
                 key={segment.key}
@@ -91,7 +114,7 @@ export function SprintTile({
             {SEGMENTS.map((segment) => (
               <div key={segment.key} className="flex items-center gap-2 text-ink-2">
                 <i className="size-2 shrink-0 rounded-[2px]" style={{ background: segment.color }} />
-                <dt>{segment.label}</dt>
+                <dt>{t.segment[segment.key]}</dt>
                 <dd className="num ml-auto text-ink">{sprint.points[segment.key]} P</dd>
               </div>
             ))}
@@ -101,8 +124,8 @@ export function SprintTile({
 
       {total === 0 ? (
         <p className="mt-2 border-t border-rule pt-1.5 text-[11px] text-serious">
-          Keine Story Points gefunden
-          {sprint.pointsField ? ` (Feld ${sprint.pointsField})` : ' — kein Schätzfeld ermittelt'}
+          {t.noPoints}
+          {sprint.pointsField ? t.field(sprint.pointsField) : t.noField}
         </p>
       ) : null}
 

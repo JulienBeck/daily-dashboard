@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ExperienceBar, percent } from './ExperienceBar.js'
+import { inLang } from '../inLang.js'
 
 const none = { experience: 0, coins: { gold: 0, silver: 0, copper: 0 }, quests: 0 }
 
@@ -62,5 +63,25 @@ describe('ExperienceBar', () => {
 
   it('can be reached with the keyboard, so the tooltip is not mouse-only', () => {
     expect(bar(0).meter).toHaveAttribute('tabindex', '0')
+  })
+})
+
+describe('ExperienceBar in English', () => {
+  it('reads level, progress and pending rewards in English', () => {
+    render(
+      inLang(
+        'en',
+        <ExperienceBar profile={{ experience: 1625, pending: { experience: 1200, coins: { gold: 0, silver: 3, copper: 0 }, quests: 1 } }} />,
+      ),
+    )
+
+    const meter = screen.getByRole('meter')
+    expect(meter).toHaveAccessibleName('Experience, level 2')
+    expect(meter).toHaveAttribute('aria-valuetext', '625 of 1,250 XP')
+    fireEvent.focus(meter)
+    const tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('Level 2 · 625 XP to level 3')
+    expect(tip).toHaveTextContent('Pending: 1,200 XP · 3 from 1 quest')
+    expect(screen.getByRole('img', { name: 'Silver' })).toBeInTheDocument()
   })
 })

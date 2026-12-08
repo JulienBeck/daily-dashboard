@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { itemById } from '../../../shared/avatar.js'
 import { createStage } from './scene.js'
 import { Stage } from './Stage.js'
+import { inLang } from '../../inLang.js'
 
 vi.mock('./scene.js', () => ({ createStage: vi.fn() }))
 
@@ -128,5 +129,16 @@ describe('Stage', () => {
     render(<Stage body="male" worn={{}} title="x" />)
 
     expect(await screen.findByText('3D-Ansicht nicht verfügbar')).toBeInTheDocument()
+  })
+})
+
+describe('Stage in English', () => {
+  it('says it is loading, and when the browser cannot draw it', async () => {
+    vi.mocked(createStage).mockRejectedValue(new Error('no WebGL'))
+
+    render(inLang('en', <Stage body="male" worn={{}} title="x" />))
+
+    expect(screen.getByText('Loading figure …')).toBeInTheDocument()
+    expect(await screen.findByText('3D view not available')).toBeInTheDocument()
   })
 })

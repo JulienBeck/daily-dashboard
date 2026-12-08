@@ -6,6 +6,7 @@ import type {
   CommitRow,
   TeamMember,
 } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { awayOf, isOver, leadOf, nextAwayOf, People } from './People.js'
 
 const member = (over: Partial<TeamMember> = {}): TeamMember => ({
@@ -350,5 +351,26 @@ describe('People', () => {
     render0([member()], {}, {}, { commitProblems: { 'J. Beck': 'GitLab kennt „j.beck" nicht' } })
     expect(screen.getByRole('button', { name: /J\. Beck/ })).toBeDisabled()
     expect(screen.getByText('GitLab kennt „j.beck" nicht')).toBeVisible()
+  })
+})
+
+describe('People in English', () => {
+  it('words the upcoming absence and the agenda in English', () => {
+    expect(nextAwayOf(soon(1), 'en')).toBe('Urlaub from tomorrow')
+    expect(nextAwayOf(soon(5), 'en')).toBe('Urlaub from Tue')
+    expect(nextAwayOf(soon(9), 'en')).toBe('Urlaub from 03/11')
+    expect(leadOf(entry({ allDay: true }), true, 'en')).toBe('yesterday all day')
+  })
+
+  it('labels the calendar problem and the commit hint in English', () => {
+    render(
+      inLang(
+        'en',
+        <People team={[member()]} commits={{ 'J. Beck': [commit({ count: 2 })] }} calendar={{}} calendarError="down" />,
+      ),
+    )
+
+    expect(screen.getByText('Calendar: down')).toBeInTheDocument()
+    expect(screen.getByTitle('daily-dashboard · master · 2 commits, latest "Ampel laut machen"')).toBeInTheDocument()
   })
 })

@@ -1,9 +1,15 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import type { Body, Slot } from '../../../shared/avatar.js'
 import type { SeasonKey } from '../../../shared/types.js'
+import { useText } from '../../i18n.js'
 import type { Stage as Handle } from './scene.js'
 import { modelUrl } from './urls.js'
 import { type Hand, holding, visibleParts, type Worn } from './wardrobe.js'
+
+export const STAGE_TEXT = {
+  de: { loading: 'Figur wird geladen …', failed: '3D-Ansicht nicht verfügbar' },
+  en: { loading: 'Loading figure …', failed: '3D view not available' },
+}
 
 export type StageState = 'loading' | 'ready' | 'failed'
 
@@ -27,6 +33,7 @@ export function Stage({
   spotlight?: Slot | null
   onState?: (state: StageState) => void
 }) {
+  const t = useText(STAGE_TEXT)
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<Handle | null>(null)
   const [state, setState] = useState<StageState>('loading')
@@ -73,7 +80,7 @@ export function Stage({
       <div ref={host} data-stage className="size-full cursor-grab touch-none active:cursor-grabbing" />
       {state === 'ready' || onState ? null : (
         <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
-          {state === 'loading' ? 'Figur wird geladen …' : '3D-Ansicht nicht verfügbar'}
+          {state === 'loading' ? t.loading : t.failed}
         </p>
       )}
     </div>

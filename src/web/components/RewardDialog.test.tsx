@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RewardDraft } from '../../shared/rewards.js'
 import * as api from '../api.js'
 import { preview, RewardDialog, SEARCH_DELAY_MS, weightsOf } from './RewardDialog.js'
+import { inLang } from '../inLang.js'
 
 vi.mock('../api.js')
 
@@ -214,5 +215,34 @@ describe('RewardDialog', () => {
 
     await waitFor(() => expect(screen.getByText('Keine Belohnung zu PRO-1 hinterlegt')).toBeInTheDocument())
     expect(screen.getByRole('heading', { name: 'PRO-1' })).toBeInTheDocument()
+  })
+})
+
+describe('RewardDialog in English', () => {
+  const english = async (value: RewardDraft) => {
+    vi.mocked(api.getReward).mockResolvedValue(value)
+    render(inLang('en', <RewardDialog questKey="PRO-1" onClose={vi.fn()} onDistributed={vi.fn()} />))
+    await screen.findByRole('heading', { name: value.title })
+  }
+
+  it('offers the giver the split in English', async () => {
+    await english(draft())
+
+    expect(screen.getByText('Hands itself out as suggested on 20 November 2026')).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Share of Ben Cohn' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Dirk Elm' })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search participants' })).toHaveAttribute('placeholder', 'Add participants …')
+    expect(screen.getByRole('button', { name: 'Split evenly' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hand out' })).toBeInTheDocument()
+  })
+
+  it('tells everyone else who may hand it out, and when it was done', async () => {
+    await english(draft({ mayDistribute: false }))
+    expect(screen.getByText('Hands itself out as suggested on 20 November 2026 · only Anna Berg can hand it out')).toBeInTheDocument()
+  })
+
+  it('says who handed it out', async () => {
+    await english(draft({ distributedAt: '2026-11-15T10:00:00.000Z', distributedBy: 'u0' }))
+    expect(screen.getByText('Handed out by Anna Berg on 15 November 2026')).toBeInTheDocument()
   })
 })

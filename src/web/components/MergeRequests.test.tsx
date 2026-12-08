@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MergeRequestRow } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { MergeRequests } from './MergeRequests.js'
 
 const row = (over: Partial<MergeRequestRow> = {}): MergeRequestRow => ({
@@ -56,6 +57,19 @@ describe('MergeRequests', () => {
 
   it('leaves a fresh request unmarked', () => {
     render(<MergeRequests rows={[row({ ageDays: 1 })]} collapsed={false} onToggle={() => {}} />)
-    expect(screen.getByTitle('1 Tage offen')).not.toHaveClass('text-serious')
+    expect(screen.getByTitle('1 Tag offen')).not.toHaveClass('text-serious')
+  })
+
+  it('speaks English', () => {
+    const { rerender } = render(inLang('en', <MergeRequests rows={[row({ ageDays: 1, approvals: 2 })]} collapsed={false} onToggle={() => {}} />))
+    expect(screen.getByTitle('open for 1 day')).toHaveTextContent('1 d')
+    expect(screen.getByTitle('2 approvals')).toBeInTheDocument()
+    expect(screen.getByTitle('Collapse merge requests')).toBeInTheDocument()
+
+    rerender(inLang('en', <MergeRequests rows={[]} collapsed={false} onToggle={() => {}} />))
+    expect(screen.getByText('Nothing open.')).toBeInTheDocument()
+
+    rerender(inLang('en', <MergeRequests rows={[row()]} collapsed onToggle={() => {}} />))
+    expect(screen.getByTitle('Expand merge requests (1)')).toBeInTheDocument()
   })
 })

@@ -1,14 +1,37 @@
 import { progressOf } from '../../shared/level.js'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
+import { useLocale, useText } from '../i18n.js'
 import { Tip } from './avatar/Tip.js'
 import { Purse } from './Purse.js'
 
 const SEGMENTS = 20
 
+const TEXT = {
+  de: {
+    level: (level: number, left: string) => `Stufe ${level} · noch ${left} XP bis Stufe ${level + 1}`,
+    pending: (experience: string) => `Ausstehend: ${experience} XP ·`,
+    from: 'aus',
+    quests: (count: number): string => (count === 1 ? 'Quest' : 'Quests'),
+    label: (level: number) => `Erfahrung, Stufe ${level}`,
+    value: (into: string, needed: string) => `${into} von ${needed} XP`,
+  },
+  en: {
+    level: (level: number, left: string) => `Level ${level} · ${left} XP to level ${level + 1}`,
+    pending: (experience: string) => `Pending: ${experience} XP ·`,
+    from: 'from',
+    quests: (count: number): string => (count === 1 ? 'quest' : 'quests'),
+    label: (level: number) => `Experience, level ${level}`,
+    value: (into: string, needed: string) => `${into} of ${needed} XP`,
+  },
+}
+
 export const percent = (part: number, whole: number) => Math.max(0, Math.min(100, (part / whole) * 100))
 
 export function ExperienceBar({ profile }: { profile: Pick<ProfilePayload, 'experience' | 'pending'> }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
+  const number = (value: number) => formatNumber(value, locale)
   const { level, into, needed } = progressOf(profile.experience)
   const pending = profile.pending
   const gained = percent(into, needed)
@@ -21,15 +44,15 @@ export function ExperienceBar({ profile }: { profile: Pick<ProfilePayload, 'expe
       content={
         <>
           <span className="num text-[13px] text-ink">
-            {formatNumber(into)} / {formatNumber(needed)} ({Math.floor(gained)} %)
+            {number(into)} / {number(needed)} ({Math.floor(gained)} %)
           </span>
           <span className="text-[11px] text-ink-2">
-            Stufe {level} · noch {formatNumber(needed - into)} XP bis Stufe {level + 1}
+            {t.level(level, number(needed - into))}
           </span>
           {pending.quests > 0 ? (
             <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#9fb4ff]">
-              Ausstehend: {formatNumber(pending.experience)} XP · <Purse coins={pending.coins} small /> aus{' '}
-              {formatNumber(pending.quests)} {pending.quests === 1 ? 'Quest' : 'Quests'}
+              {t.pending(number(pending.experience))} <Purse coins={pending.coins} small /> {t.from}{' '}
+              {number(pending.quests)} {t.quests(pending.quests)}
             </span>
           ) : null}
         </>
@@ -39,11 +62,11 @@ export function ExperienceBar({ profile }: { profile: Pick<ProfilePayload, 'expe
         <div
           role="meter"
           tabIndex={0}
-          aria-label={`Erfahrung, Stufe ${level}`}
+          aria-label={t.label(level)}
           aria-valuemin={0}
           aria-valuemax={needed}
           aria-valuenow={into}
-          aria-valuetext={`${formatNumber(into)} von ${formatNumber(needed)} XP`}
+          aria-valuetext={t.value(number(into), number(needed))}
           aria-describedby={describedBy}
           className="relative h-4 w-full overflow-hidden rounded-[3px] border border-black/80 bg-black/70 shadow-[inset_0_2px_4px_rgba(0,0,0,0.9)]"
         >
@@ -67,7 +90,7 @@ export function ExperienceBar({ profile }: { profile: Pick<ProfilePayload, 'expe
             }}
           />
           <span className="num absolute inset-0 grid place-items-center text-[10px] leading-none text-[#f5ecd6] [text-shadow:0_1px_1px_#000,0_0_2px_#000]">
-            XP {formatNumber(into)} / {formatNumber(needed)}
+            XP {number(into)} / {number(needed)}
           </span>
         </div>
       )}

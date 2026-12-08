@@ -2,10 +2,54 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatNumber, splitCoins } from '../../shared/questlog/quest.js'
 import { normalise, type Person, type RewardDraft, split, toCopper, type Weighted } from '../../shared/rewards.js'
 import { distributeReward, getReward, searchUsers } from '../api.js'
+import { dateFormat, useLocale, useText } from '../i18n.js'
 import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
-const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
+const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const
+
+const TEXT = {
+  de: {
+    reward: 'Belohnung',
+    loading: 'Belohnung wird geladen …',
+    autoDistributed: (when: string) => `Am ${when} automatisch nach Vorschlag verteilt`,
+    legacy: 'Vor dem Stichtag erledigt, ganz an den Bearbeiter',
+    distributedBy: (when: string, giver: string | undefined) => `Am ${when} von ${giver ?? 'dem Questgeber'} verteilt`,
+    due: (when: string) => `Verteilt sich am ${when} von selbst nach Vorschlag`,
+    onlyGiver: (giver: string | undefined) => `nur ${giver ?? 'der Questgeber'} kann verteilen`,
+    nobody: 'Niemand eingetragen – füge Beteiligte hinzu.',
+    participants: 'Beteiligte',
+    share: (name: string) => `Anteil ${name}`,
+    remove: (name: string) => `${name} entfernen`,
+    addPlaceholder: 'Beteiligte hinzufügen …',
+    search: 'Beteiligte suchen',
+    found: 'Gefundene Personen',
+    even: 'Gleich verteilen',
+    distributing: 'Verteile …',
+    distribute: 'Verteilen',
+  },
+  en: {
+    reward: 'Reward',
+    loading: 'Loading reward …',
+    autoDistributed: (when: string) => `Handed out automatically as suggested on ${when}`,
+    legacy: 'Completed before the cut-off date, all to the assignee',
+    distributedBy: (when: string, giver: string | undefined) => `Handed out by ${giver ?? 'the quest giver'} on ${when}`,
+    due: (when: string) => `Hands itself out as suggested on ${when}`,
+    onlyGiver: (giver: string | undefined) => `only ${giver ?? 'the quest giver'} can hand it out`,
+    nobody: 'Nobody entered yet – add participants.',
+    participants: 'Participants',
+    share: (name: string) => `Share of ${name}`,
+    remove: (name: string) => `Remove ${name}`,
+    addPlaceholder: 'Add participants …',
+    search: 'Search participants',
+    found: 'People found',
+    even: 'Split evenly',
+    distributing: 'Handing out …',
+    distribute: 'Hand out',
+  },
+}
+
+type Text = (typeof TEXT)['de']
 
 export const SEARCH_DELAY_MS = 250
 
@@ -26,15 +70,16 @@ export function preview(draft: RewardDraft, rows: readonly Weighted[]) {
   }))
 }
 
-function status(draft: RewardDraft): string {
+function status(draft: RewardDraft, t: Text, locale: string): string {
+  const day = dateFormat(locale, DAY)
   if (draft.distributedAt) {
     const when = day.format(new Date(draft.distributedAt))
-    if (draft.distributedBy === 'auto') return `Am ${when} automatisch nach Vorschlag verteilt`
-    if (draft.distributedBy === 'legacy') return 'Vor dem Stichtag erledigt, ganz an den Bearbeiter'
-    return `Am ${when} von ${draft.giver?.name ?? 'dem Questgeber'} verteilt`
+    if (draft.distributedBy === 'auto') return t.autoDistributed(when)
+    if (draft.distributedBy === 'legacy') return t.legacy
+    return t.distributedBy(when, draft.giver?.name)
   }
-  const due = `Verteilt sich am ${day.format(new Date(draft.dueAt))} von selbst nach Vorschlag`
-  return draft.mayDistribute ? due : `${due} · nur ${draft.giver?.name ?? 'der Questgeber'} kann verteilen`
+  const due = t.due(day.format(new Date(draft.dueAt)))
+  return draft.mayDistribute ? due : `${due} · ${t.onlyGiver(draft.giver?.name)}`
 }
 
 export function RewardDialog({
@@ -46,6 +91,8 @@ export function RewardDialog({
   onClose: () => void
   onDistributed: () => void
 }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
   const [draft, setDraft] = useState<RewardDraft | null>(null)
   const [rows, setRows] = useState<Weighted[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -129,7 +176,7 @@ export function RewardDialog({
   }
 
   return (
-    <Window label="Belohnung" onClose={onClose} className="grid grid-rows-[auto_auto_1fr_auto] gap-4">
+    <Window label={t.reward} onClose={onClose} className="grid grid-rows-[auto_auto_1fr_auto] gap-4">
       <div>
         <h2 className="m-0 text-[22px] font-semibold">{draft?.title ?? questKey}</h2>
         {draft ? (
@@ -137,22 +184,22 @@ export function RewardDialog({
             <a href={draft.webUrl} target="_blank" rel="noreferrer" className="text-ink-2">
               {draft.key}
             </a>
-            <span className="num">· {formatNumber(draft.experience)} XP ·</span>
+            <span className="num">· {formatNumber(draft.experience, locale)} XP ·</span>
             <Purse coins={draft.coins} />
           </p>
         ) : null}
       </div>
 
-      {draft ? <p className="m-0 text-[12px] text-muted">{status(draft)}</p> : <div />}
+      {draft ? <p className="m-0 text-[12px] text-muted">{status(draft, t, locale)}</p> : <div />}
 
       {!draft ? (
-        <p className="m-0 text-[12px] text-muted">{error ? '' : 'Belohnung wird geladen …'}</p>
+        <p className="m-0 text-[12px] text-muted">{error ? '' : t.loading}</p>
       ) : (
         <div className="scroller grid min-h-0 content-start gap-1.5 pr-1">
           {shown.length === 0 ? (
-            <p className="m-0 text-[12px] text-muted">Niemand eingetragen – füge Beteiligte hinzu.</p>
+            <p className="m-0 text-[12px] text-muted">{t.nobody}</p>
           ) : (
-            <ul className="m-0 grid list-none gap-1.5 p-0" aria-label="Beteiligte">
+            <ul className="m-0 grid list-none gap-1.5 p-0" aria-label={t.participants}>
               {shown.map((row) => (
                 <li
                   key={row.id}
@@ -166,7 +213,7 @@ export function RewardDialog({
                       max={100}
                       value={row.share}
                       onChange={(event) => setShare(row.id, Number(event.target.value))}
-                      aria-label={`Anteil ${row.name}`}
+                      aria-label={t.share(row.name)}
                       className="accent-[var(--accent)]"
                     />
                   ) : (
@@ -174,14 +221,14 @@ export function RewardDialog({
                   )}
                   <span className="num text-right text-ink-2">{Math.round(row.part * 100)} %</span>
                   <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-                    <span className="num">{formatNumber(row.experience)} XP</span>
+                    <span className="num">{formatNumber(row.experience, locale)} XP</span>
                     <Purse coins={row.coins} />
                   </span>
                   {editable ? (
                     <button
                       type="button"
                       onClick={() => remove(row.id)}
-                      aria-label={`${row.name} entfernen`}
+                      aria-label={t.remove(row.name)}
                       className="cursor-pointer px-1 text-[16px] leading-none text-muted hover:text-critical"
                     >
                       ×
@@ -200,12 +247,12 @@ export function RewardDialog({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Beteiligte hinzufügen …"
-                aria-label="Beteiligte suchen"
+                placeholder={t.addPlaceholder}
+                aria-label={t.search}
                 className="w-full rounded-md border border-rule bg-black/30 px-3 py-1.5 text-[12px] text-ink placeholder:text-muted"
               />
               {found.length > 0 ? (
-                <ul className="m-0 mt-1 grid list-none gap-0.5 p-0" aria-label="Gefundene Personen">
+                <ul className="m-0 mt-1 grid list-none gap-0.5 p-0" aria-label={t.found}>
                   {found.map((person) => (
                     <li key={person.id}>
                       <button
@@ -234,7 +281,7 @@ export function RewardDialog({
               disabled={rows.length === 0}
               className="metal-button h-9 px-3 text-[12px] text-ink-2 disabled:opacity-50"
             >
-              Gleich verteilen
+              {t.even}
             </button>
             <button
               type="button"
@@ -242,7 +289,7 @@ export function RewardDialog({
               disabled={saving || rows.length === 0}
               className="metal-button h-9 px-4 text-[13px] font-semibold disabled:opacity-50"
             >
-              {saving ? 'Verteile …' : 'Verteilen'}
+              {saving ? t.distributing : t.distribute}
             </button>
           </>
         ) : null}

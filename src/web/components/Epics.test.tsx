@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { EpicRow } from '../../shared/types.js'
+import { inLang } from '../inLang.js'
 import { Epics, Headline } from './Epics.js'
 
 const epic = (over: Partial<EpicRow> = {}): EpicRow => ({
@@ -193,5 +194,27 @@ describe('Epics opening the questlog', () => {
 
     expect(card('KI-100')).toHaveAttribute('href', 'https://jira.example.com/browse/KI-100')
     expect(fireEvent.click(card('KI-100'))).toBe(true)
+  })
+})
+
+describe('Epics in English', () => {
+  it('names the fallback, the edit hint and an empty list in English', () => {
+    render(inLang('en', <Epics headline={null} onSaveHeadline={() => Promise.resolve()} rows={[]} jql={null} error={null} />))
+
+    const button = screen.getByRole('button', { name: "This quarter's theme" })
+    expect(button).toHaveAttribute('title', 'Change the theme – applies to everyone, empty resets it to the configuration')
+    expect(screen.getByText('No epics found.')).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(screen.getByRole('textbox', { name: "This quarter's theme" })).toHaveAttribute('placeholder', "This quarter's theme")
+  })
+
+  it('says in English when saving failed', async () => {
+    render(inLang('en', <Headline text="Alt" onSave={() => Promise.reject(new Error('offline'))} />))
+    fireEvent.click(screen.getByRole('button'))
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'Neu' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved: offline')
   })
 })

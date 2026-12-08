@@ -1,8 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useText } from '../i18n.js'
 import { IconTimer } from '../icons.js'
 import { TimerDial } from './TimerDial.js'
 
 const DEFAULT_TOTAL = 15 * 60
+
+const TEXT = {
+  de: {
+    pause: 'Pause',
+    start: 'Start',
+    reset: 'Zurücksetzen',
+    resume: 'Weiter',
+    timer: 'Daily-Timer',
+    left: (clock: string) => `${clock} verbleibend`,
+    setLabel: (clock: string) => `Timebox einstellen, ${clock}`,
+    set: 'Timebox einstellen',
+    pauseToSet: 'Pausieren, um die Timebox zu ändern',
+    expired: 'Timebox abgelaufen',
+    ask: 'Daily-Timer starten?',
+    timebox: (clock: string) => `${clock} Timebox`,
+    yes: 'Starten',
+    no: 'Nicht jetzt',
+    space: 'Leertaste startet und pausiert',
+  },
+  en: {
+    pause: 'Pause',
+    start: 'Start',
+    reset: 'Reset',
+    resume: 'Resume',
+    timer: 'Daily timer',
+    left: (clock: string) => `${clock} left`,
+    setLabel: (clock: string) => `Set timebox, ${clock}`,
+    set: 'Set timebox',
+    pauseToSet: 'Pause to change the timebox',
+    expired: 'Timebox over',
+    ask: 'Start the daily timer?',
+    timebox: (clock: string) => `${clock} timebox`,
+    yes: 'Start',
+    no: 'Not now',
+    space: 'Space starts and pauses',
+  },
+}
 
 export function formatClock(seconds: number): string {
   const safe = Math.max(0, seconds)
@@ -11,6 +49,7 @@ export function formatClock(seconds: number): string {
 }
 
 export function Timer({ ask = false }: { ask?: boolean }) {
+  const t = useText(TEXT)
   const [asking, setAsking] = useState(ask)
   const [total, setTotal] = useState(DEFAULT_TOTAL)
   const [left, setLeft] = useState(DEFAULT_TOTAL)
@@ -85,10 +124,10 @@ export function Timer({ ask = false }: { ask?: boolean }) {
   }, [asking, setting, toggle])
 
   const progress = ((total - left) / total) * 100
-  const label = running ? 'Pause' : left === total ? 'Start' : left === 0 ? 'Zurücksetzen' : 'Weiter'
+  const label = running ? t.pause : left === total ? t.start : left === 0 ? t.reset : t.resume
 
   return (
-    <section className="panel flex shrink-0 items-center gap-3 py-2" aria-label="Daily-Timer">
+    <section className="panel flex shrink-0 items-center gap-3 py-2" aria-label={t.timer}>
       <IconTimer className="text-base shrink-0 text-muted" />
 
       <div
@@ -97,7 +136,7 @@ export function Timer({ ask = false }: { ask?: boolean }) {
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={total - left}
-        aria-valuetext={`${formatClock(left)} verbleibend`}
+        aria-valuetext={t.left(formatClock(left))}
       >
         <div
           className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
@@ -110,8 +149,8 @@ export function Timer({ ask = false }: { ask?: boolean }) {
           type="button"
           onClick={() => setSetting((value) => !value)}
           disabled={running}
-          aria-label={`Timebox einstellen, ${formatClock(left)}`}
-          title={running ? 'Pausieren, um die Timebox zu ändern' : 'Timebox einstellen'}
+          aria-label={t.setLabel(formatClock(left))}
+          title={running ? t.pauseToSet : t.set}
           className={`num rounded px-1 text-sm font-bold enabled:cursor-pointer enabled:hover:bg-white/10${alarm ? ' text-critical' : ''}`}
         >
           {formatClock(left)}
@@ -126,7 +165,7 @@ export function Timer({ ask = false }: { ask?: boolean }) {
         <div
           className="alarm-frame"
           role="alert"
-          aria-label="Timebox abgelaufen"
+          aria-label={t.expired}
           onAnimationEnd={() => setAlarm(false)}
         />
       ) : null}
@@ -141,9 +180,9 @@ export function Timer({ ask = false }: { ask?: boolean }) {
           >
             <IconTimer className="text-[28px] text-accent" />
             <div id="timer-ask-title" className="text-base font-semibold">
-              Daily-Timer starten?
+              {t.ask}
             </div>
-            <div className="text-xs text-muted">{formatClock(total)} Timebox</div>
+            <div className="text-xs text-muted">{t.timebox(formatClock(total))}</div>
             <div className="flex gap-2.5">
               <button
                 type="button"
@@ -151,14 +190,14 @@ export function Timer({ ask = false }: { ask?: boolean }) {
                 onClick={() => answer(true)}
                 className="rounded-md border border-accent bg-accent px-4 py-1.5 text-sm font-semibold text-plane hover:brightness-110"
               >
-                Starten
+                {t.yes}
               </button>
               <button
                 type="button"
                 onClick={() => answer(false)}
                 className="rounded-md border border-white/10 bg-card px-4 py-1.5 text-sm text-ink-2 hover:border-muted hover:text-ink"
               >
-                Nicht jetzt
+                {t.no}
               </button>
             </div>
           </div>
@@ -168,7 +207,7 @@ export function Timer({ ask = false }: { ask?: boolean }) {
       <button
         type="button"
         onClick={() => (left === 0 ? reset() : toggle())}
-        title="Leertaste startet und pausiert"
+        title={t.space}
         className="shrink-0 rounded-md border border-white/10 bg-card px-3 py-1 text-xs text-ink-2 hover:border-accent hover:text-ink"
       >
         {label}

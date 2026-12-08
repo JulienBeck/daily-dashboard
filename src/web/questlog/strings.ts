@@ -1,8 +1,10 @@
 import { createContext, useContext } from 'react'
 import type { Filter } from '../../shared/questlog/quest'
 import type { QuestKind, QuestState } from '../../shared/questlog/types'
+import { isLang, type Lang, pickLang } from '../i18n.js'
 
-export type Lang = 'de' | 'en'
+export { isLang, pickLang }
+export type { Lang }
 
 export interface Strings {
   lang: Lang
@@ -281,22 +283,6 @@ export const en: Strings = {
 }
 
 const BY_LANG: Record<Lang, Strings> = { de, en }
-
-export function isLang(value: unknown): value is Lang {
-  return value === 'de' || value === 'en'
-}
-
-/**
- * The address wins, otherwise the browser decides. Anything that is not German
- * lands on English: the book is shared across teams and a visitor should not
- * have to know a URL trick to read it. Pinning one instance to a language is a
- * bookmark with ?lang=, not a setting - the choice belongs to the reader.
- */
-export function pickLang(search: string, browser: string | undefined): Lang {
-  const asked = new URLSearchParams(search).get('lang')
-  if (isLang(asked)) return asked
-  return (browser ?? '').toLowerCase().startsWith('de') ? 'de' : 'en'
-}
 
 export function stringsFor(lang: Lang): Strings {
   return BY_LANG[lang]

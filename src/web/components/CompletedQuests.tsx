@@ -1,5 +1,6 @@
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { Difficulty, ProfileQuest } from '../../shared/questlog/types.js'
+import { dateFormat, useLocale, useText } from '../i18n.js'
 import { Purse } from './Purse.js'
 
 const DIFFICULTY: Record<Difficulty, string> = {
@@ -10,16 +11,23 @@ const DIFFICULTY: Record<Difficulty, string> = {
   deadly: '#9e1b1b',
 }
 
-const day = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+const DAY = { day: 'numeric', month: 'short', year: 'numeric' } as const
+
+const TEXT = {
+  de: { recent: 'Zuletzt erledigt', loading: 'Profil wird geladen …', none: 'Noch keine Quest abgeschlossen.' },
+  en: { recent: 'Recently completed', loading: 'Loading profile …', none: 'No quest completed yet.' },
+}
 
 export function CompletedQuests({ quests }: { quests: ProfileQuest[] | null }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
   return (
-    <section aria-label="Zuletzt erledigt">
-      <div className="panel-head">Zuletzt erledigt</div>
+    <section aria-label={t.recent}>
+      <div className="panel-head">{t.recent}</div>
       {!quests ? (
-        <p className="m-0 text-[12px] text-muted">Profil wird geladen …</p>
+        <p className="m-0 text-[12px] text-muted">{t.loading}</p>
       ) : quests.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">Noch keine Quest abgeschlossen.</p>
+        <p className="m-0 text-[12px] text-muted">{t.none}</p>
       ) : (
         <ul className="m-0 grid list-none gap-1.5 p-0">
           {quests.map((quest) => (
@@ -35,13 +43,13 @@ export function CompletedQuests({ quests }: { quests: ProfileQuest[] | null }) {
                   <span className="block truncate text-[13px] text-ink">{quest.title}</span>
                   <span className="block text-[10px] text-muted">
                     {quest.key}
-                    {quest.resolved ? ` · ${day.format(new Date(quest.resolved))}` : ''}
+                    {quest.resolved ? ` · ${dateFormat(locale, DAY).format(new Date(quest.resolved))}` : ''}
                   </span>
                 </span>
                 <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
                   <span className="num">
                     {quest.share < 1 ? <span className="mr-1.5 text-muted">{Math.round(quest.share * 100)} %</span> : null}
-                    {formatNumber(quest.experience)} XP
+                    {formatNumber(quest.experience, locale)} XP
                   </span>
                   <Purse coins={quest.coins} />
                 </span>

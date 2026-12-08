@@ -2,16 +2,14 @@ import type { SeasonKey } from './types.js'
 
 export interface Season {
   key: SeasonKey
-  label: string
   startMonth: number
-  span: string
 }
 
 export const SEASONS: readonly Season[] = [
-  { key: 'winter', label: 'Winter', startMonth: 12, span: 'Dez – Feb' },
-  { key: 'spring', label: 'Frühling', startMonth: 3, span: 'Mrz – Mai' },
-  { key: 'summer', label: 'Sommer', startMonth: 6, span: 'Jun – Aug' },
-  { key: 'autumn', label: 'Herbst', startMonth: 9, span: 'Sep – Nov' },
+  { key: 'winter', startMonth: 12 },
+  { key: 'spring', startMonth: 3 },
+  { key: 'summer', startMonth: 6 },
+  { key: 'autumn', startMonth: 9 },
 ]
 
 export const seasonByKey = (key: string): Season | undefined =>

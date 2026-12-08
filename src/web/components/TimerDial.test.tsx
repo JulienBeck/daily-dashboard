@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { minutesAt, nextMinutes, TimerDial } from './TimerDial.js'
+import { inLang } from '../inLang.js'
 
 if (!('PointerEvent' in window)) {
   class PointerEventStub extends MouseEvent {
@@ -208,5 +209,16 @@ describe('TimerDial', () => {
     dial(1)
 
     expect(slider()).toHaveAttribute('aria-valuetext', '1 Minute')
+  })
+})
+
+describe('TimerDial in English', () => {
+  it('names the dial, the unit and both buttons in English', () => {
+    render(inLang('en', <TimerDial initial={1} onApply={vi.fn()} onCancel={vi.fn()} />))
+
+    expect(screen.getByRole('dialog', { name: 'Set timebox' })).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Minutes' })).toHaveAttribute('aria-valuetext', '1 minute')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument()
   })
 })

@@ -1,4 +1,6 @@
 import type { BurndownPayload, BurndownPoint } from '../../shared/types.js'
+import { dateFormat, useLocale, useText } from '../i18n.js'
+
 const BOX = { width: 400, height: 84 }
 const PAD = { left: 26, right: 10, top: 10, bottom: 16 }
 
@@ -9,7 +11,30 @@ const PLOT = {
   bottom: BOX.height - PAD.bottom,
 }
 
-const day = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
+const DAY = { day: '2-digit', month: '2-digit' } as const
+
+const TEXT = {
+  de: {
+    idealAt: (value: string) => `Ideallinie bei ${value}`,
+    noHistory: 'Keine Sprint-Historie von Jira bekommen',
+    summary: (left: string, total: string) => `Burndown: noch ${left} von ${total}`,
+    behind: (value: string) => `, ${value} hinter der Ideallinie`,
+    ahead: (value: string) => `, ${value} vor der Ideallinie`,
+    rest: 'Rest',
+    ideal: 'Ideal',
+    scopeChanged: 'Sprint-Umfang hat sich geändert',
+  },
+  en: {
+    idealAt: (value: string) => `Ideal line at ${value}`,
+    noHistory: 'Jira sent no sprint history',
+    summary: (left: string, total: string) => `Burndown: ${left} of ${total} left`,
+    behind: (value: string) => `, ${value} behind the ideal line`,
+    ahead: (value: string) => `, ${value} ahead of the ideal line`,
+    rest: 'Left',
+    ideal: 'Ideal',
+    scopeChanged: 'Sprint scope has changed',
+  },
+}
 
 export function maxScope(payload: BurndownPayload): number {
   const highest = payload.points.reduce((top, point) => Math.max(top, point.remaining), 0)
@@ -50,6 +75,9 @@ export function withNow(payload: BurndownPayload): BurndownPoint[] {
   return [...payload.points, { at: payload.now, remaining: last.remaining }]
 }
 
+const tenths = (value: number, locale: string) =>
+  value.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 export const unitOf = (payload: BurndownPayload) => (payload.unit === 'issues' ? '' : ' P')
 
 export function gapToIdeal(payload: BurndownPayload): { behind: number; ideal: number } | null {
@@ -59,22 +87,27 @@ export function gapToIdeal(payload: BurndownPayload): { behind: number; ideal: n
 }
 
 export function BurndownGap({ payload }: { payload: BurndownPayload }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
   const gap = gapToIdeal(payload)
   if (!gap) return null
   const unit = unitOf(payload)
   return (
     <span
       className={`num normal-case ${gap.behind > 0 ? 'text-serious' : 'text-good'}`}
-      title={`Ideallinie bei ${gap.ideal.toFixed(1)}${unit}`}
+      title={t.idealAt(`${tenths(gap.ideal, locale)}${unit}`)}
     >
       {gap.behind > 0 ? '+' : '−'}
-      {Math.abs(gap.behind).toFixed(1)}
+      {tenths(Math.abs(gap.behind), locale)}
       {unit}
     </span>
   )
 }
 
 export function BurndownChart({ payload }: { payload: BurndownPayload }) {
+  const t = useText(TEXT)
+  const locale = useLocale()
+  const day = dateFormat(locale, DAY)
   const start = Date.parse(payload.start)
   const end = Date.parse(payload.end)
   const span = end > start ? end - start : 1
@@ -93,7 +126,7 @@ export function BurndownChart({ payload }: { payload: BurndownPayload }) {
   const behind = gapToIdeal(payload)?.behind ?? null
 
   if (!last) {
-    return <p className="text-[11px] text-serious">Keine Sprint-Historie von Jira bekommen</p>
+    return <p className="text-[11px] text-serious">{t.noHistory}</p>
   }
 
   return (
@@ -102,12 +135,12 @@ export function BurndownChart({ payload }: { payload: BurndownPayload }) {
         viewBox={`0 0 ${BOX.width} ${BOX.height}`}
         className="h-auto w-full"
         role="img"
-        aria-label={`Burndown: noch ${last.remaining}${unit} von ${payload.startScope}${unit}${
+        aria-label={`${t.summary(`${last.remaining}${unit}`, `${payload.startScope}${unit}`)}${
           behind == null
             ? ''
             : behind > 0
-              ? `, ${behind.toFixed(1)}${unit} hinter der Ideallinie`
-              : `, ${Math.abs(behind).toFixed(1)}${unit} vor der Ideallinie`
+              ? t.behind(`${tenths(behind, locale)}${unit}`)
+              : t.ahead(`${tenths(Math.abs(behind), locale)}${unit}`)
         }`}
       >
         <line
@@ -155,7 +188,7 @@ export function BurndownChart({ payload }: { payload: BurndownPayload }) {
       <div className="flex items-center gap-3 text-[10px] text-muted">
         <span className="flex items-center gap-1.5">
           <i className="h-0.5 w-4 shrink-0 rounded-full bg-accent" />
-          Rest {last.remaining}
+          {t.rest} {last.remaining}
           {unit}
         </span>
         <span className="flex items-center gap-1.5">
@@ -166,10 +199,10 @@ export function BurndownChart({ payload }: { payload: BurndownPayload }) {
                 'repeating-linear-gradient(to right, var(--step-2) 0 5px, transparent 5px 9px)',
             }}
           />
-          Ideal
+          {t.ideal}
         </span>
         {payload.scope !== payload.startScope ? (
-          <span className="num ml-auto" title="Sprint-Umfang hat sich geändert">
+          <span className="num ml-auto" title={t.scopeChanged}>
             Scope {payload.startScope} → {payload.scope}
             {unit}
           </span>
