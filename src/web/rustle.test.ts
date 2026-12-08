@@ -9,40 +9,88 @@ function seeded(seed: number) {
   }
 }
 
-const rms = (samples: Float32Array, from: number, to: number) =>
-  Math.sqrt(samples.slice(from, to).reduce((sum, value) => sum + value * value, 0) / (to - from))
+const RATE = 48000
+
+const rms = (samples: Float32Array, from: number, to: number) => {
+  const part = samples.slice(Math.round(from * samples.length), Math.round(to * samples.length))
+  return Math.sqrt(part.reduce((sum, value) => sum + value * value, 0) / part.length)
+}
+
+function kurtosis(samples: Float32Array) {
+  const square = samples.reduce((sum, value) => sum + value ** 2, 0) / samples.length
+  const fourth = samples.reduce((sum, value) => sum + value ** 4, 0) / samples.length
+  return fourth / square ** 2
+}
+
+const crossings = (samples: Float32Array) => samples.filter((value, i) => i > 0 && Math.sign(value) !== Math.sign(samples[i - 1])).length
+
+function lows(samples: Float32Array) {
+  const width = Math.round(0.005 * RATE)
+  let sum = 0
+  return Float32Array.from(samples, (value, i) => {
+    sum += value - (i >= width ? samples[i - width] : 0)
+    return sum / width
+  })
+}
 
 describe('rustleSamples', () => {
-  it('lasts as long as the sheet is turned', () => {
-    expect(rustleSamples('page', 48000, seeded(1))).toHaveLength(28800)
-    expect(rustleSamples('parchment', 48000, seeded(1))).toHaveLength(21600)
+  it('lasts as long as a page is opened or a chart unrolled', () => {
+    expect(rustleSamples('page', RATE, seeded(1))).toHaveLength(45600)
+    expect(rustleSamples('parchment', RATE, seeded(1))).toHaveLength(38400)
   })
 
-  it('peaks at the set level and fades in and out without a click', () => {
-    const samples = rustleSamples('page', 48000, seeded(2))
-    const loudest = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+  it('peaks at the set level and starts and ends in silence', () => {
+    for (const kind of ['page', 'parchment'] as const) {
+      const samples = rustleSamples(kind, RATE, seeded(2))
+      const loudest = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
 
-    expect(loudest).toBeCloseTo(PEAK, 5)
-    expect(Math.abs(samples[0])).toBeLessThan(0.01)
-    expect(Math.abs(samples[samples.length - 1])).toBeLessThan(0.01)
+      expect(loudest).toBeCloseTo(PEAK, 5)
+      expect(rms(samples, 0, 0.02)).toBeLessThan(0.01)
+      expect(rms(samples, 0.98, 1)).toBeLessThan(0.01)
+    }
   })
 
-  it('swells twice, as a sheet is lifted and laid down', () => {
-    const samples = rustleSamples('page', 48000, seeded(3))
-    const part = (x: number) => Math.round(x * samples.length)
-    const lift = rms(samples, part(0.18), part(0.26))
-    const gap = rms(samples, part(0.36), part(0.4))
-    const lay = rms(samples, part(0.5), part(0.6))
-
-    expect(lift).toBeGreaterThan(gap * 1.3)
-    expect(lay).toBeGreaterThan(lift)
+  it('crackles in single snaps instead of hissing evenly', () => {
+    for (const seed of [3, 4, 5]) {
+      expect(kurtosis(rustleSamples('page', RATE, seeded(seed)))).toBeGreaterThan(14)
+      expect(kurtosis(rustleSamples('parchment', RATE, seeded(seed)))).toBeGreaterThan(14)
+    }
   })
 
-  it('crackles more on parchment than on paper', () => {
-    const spikes = (samples: Float32Array) => samples.filter((value) => Math.abs(value) > PEAK * 0.5).length
-    const rate = 48000
+  it('stays audible as a whole instead of one loud snap and a faint rest', () => {
+    for (const seed of [3, 4, 5, 6]) {
+      expect(rms(rustleSamples('page', RATE, seeded(seed)), 0, 1)).toBeGreaterThan(0.065)
+      expect(rms(rustleSamples('parchment', RATE, seeded(seed)), 0, 1)).toBeGreaterThan(0.065)
+    }
+  })
 
-    expect(spikes(rustleSamples('parchment', rate, seeded(4)))).toBeGreaterThan(spikes(rustleSamples('page', rate, seeded(4))))
+  it('rustles in bursts, as fingers grip and let go of the newspaper', () => {
+    for (const seed of [3, 4, 5, 6]) {
+      const samples = rustleSamples('page', RATE, seeded(seed))
+      const window = Math.round(0.01 * RATE)
+      const energies: number[] = []
+      for (let i = Math.round(0.3 * samples.length); i + window < 0.6 * samples.length; i += window) {
+        energies.push(samples.slice(i, i + window).reduce((sum, value) => sum + value * value, 0))
+      }
+      const mean = energies.reduce((sum, value) => sum + value, 0) / energies.length
+      const spread = Math.sqrt(energies.reduce((sum, value) => sum + (value - mean) ** 2, 0) / energies.length)
+
+      expect(spread / mean).toBeGreaterThan(0.8)
+    }
+  })
+
+  it('sounds brighter on newspaper than on parchment', () => {
+    for (const seed of [6, 7, 8]) {
+      expect(crossings(rustleSamples('page', RATE, seeded(seed)))).toBeGreaterThan(crossings(rustleSamples('parchment', RATE, seeded(seed))) * 1.2)
+    }
+  })
+
+  it('lands the opened newspaper with a soft thump', () => {
+    for (const seed of [9, 10, 11]) {
+      const low = lows(rustleSamples('page', RATE, seeded(seed)))
+
+      expect(rms(low, 0.68, 0.72)).toBeGreaterThan(rms(low, 0.3, 0.5) * 3)
+    }
   })
 })
 
@@ -56,38 +104,39 @@ describe('rustle', () => {
   function stubAudio() {
     const start = vi.fn()
     const resume = vi.fn(() => Promise.resolve())
-    const created: string[] = []
-    const node = () => ({ connect: (next: unknown) => next }) satisfies Partial<Record<keyof AudioNode, unknown>>
+    const copied: Float32Array[] = []
+    const routed: unknown[] = []
+    const node = () =>
+      ({
+        connect: (next: unknown) => {
+          routed.push(next)
+          return next
+        },
+      }) satisfies Partial<Record<keyof AudioNode, unknown>>
+    const destination = {}
     const fake = {
       sampleRate: 8000,
-      destination: {},
+      destination,
       resume,
-      createBuffer: () => ({ copyToChannel: vi.fn() }),
+      createBuffer: () => ({ copyToChannel: (samples: Float32Array) => copied.push(samples) }),
       createBufferSource: () => ({ ...node(), start }),
-      createBiquadFilter: () => ({
-        ...node(),
-        frequency: { value: 0 },
-        Q: { value: 0 },
-        set type(value: string) {
-          created.push(value)
-        },
-      }),
       createGain: () => ({ ...node(), gain: { value: 0 } }),
     } satisfies Partial<Record<keyof AudioContext, unknown>>
     vi.stubGlobal('AudioContext', function () {
       return fake
     })
-    return { start, resume, created }
+    return { start, resume, copied, routed, destination }
   }
 
-  it('plays through a band filter and wakes the context', () => {
-    const { start, resume, created } = stubAudio()
+  it('plays the sheet at the rate of the speakers and wakes the context', () => {
+    const { start, resume, copied, routed, destination } = stubAudio()
 
     rustle('page')
 
     expect(start).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledTimes(1)
-    expect(created).toEqual(['bandpass'])
+    expect(copied.map((samples) => samples.length)).toEqual([7600])
+    expect(routed.at(-1)).toBe(destination)
   })
 
   it('stays quiet when opened twice in a row', () => {
