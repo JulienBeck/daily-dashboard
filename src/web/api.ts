@@ -13,6 +13,7 @@ import type {
   Viewer,
 } from '../shared/types.js'
 import type { Body, EquipmentPayload } from '../shared/avatar.js'
+import type { SettingsUpdate, SettingsView } from '../shared/settings.js'
 import type { ProfilePayload } from '../shared/questlog/types.js'
 import type { InboxPayload, Person, RewardDraft, Weighted } from '../shared/rewards.js'
 
@@ -51,6 +52,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const getBoard = () => get<BoardConfig>('/board')
+export const getSettings = () => get<SettingsView>('/settings')
+export const saveSettings = (update: SettingsUpdate) => post<SettingsView>('/settings', update)
+export const resetSettings = () => post<SettingsView>('/settings/reset', {})
 export const getMap = () => get<MapPayload>('/map')
 export const saveThemeName = (name: string | null) => post<{ themeName: string | null }>('/theme', { name })
 export const getPipelines = (fresh = false) => get<Payload<PipelineRow[]>>('/pipelines', fresh)

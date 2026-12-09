@@ -2,11 +2,12 @@ import type { Season } from '../../shared/season.js'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import type { EpicRow } from '../../shared/types.js'
 import { dateFormat, useLang, useLocale, useText } from '../i18n.js'
-import { IconWarning } from '../icons.js'
+import { IconGear, IconWarning } from '../icons.js'
 import { SEASON_NAMES } from '../seasonNames.js'
 import { Epics } from './Epics.js'
 import { InboxButton } from './Inbox.js'
 import { LangSwitch } from './LangSwitch.js'
+import { SoundSwitch } from './SoundSwitch.js'
 import { ProfileButton } from './Profile.js'
 
 interface Props {
@@ -30,6 +31,7 @@ interface Props {
   inboxError: string | null
   onOpenInbox: () => void
   onOpenEpic?: (key: string) => void
+  onOpenSettings?: () => void
 }
 
 const DATE = { weekday: 'long', day: 'numeric', month: 'long' } as const
@@ -44,6 +46,7 @@ const TEXT = {
     planLabel: 'Nächstes Theme planen, heute ausblenden',
     left: (days: number) => `noch ${days} ${days === 1 ? 'Arbeitstag' : 'Arbeitstage'}`,
     from: (date: string) => `ab ${date}`,
+    settings: 'Einstellungen',
   },
   en: {
     preview: (season: string) => `Preview: ${season}`,
@@ -52,6 +55,7 @@ const TEXT = {
     planLabel: 'Plan the next theme, hide for today',
     left: (days: number) => `${days} ${days === 1 ? 'workday' : 'workdays'} left`,
     from: (date: string) => `from ${date}`,
+    settings: 'Settings',
   },
 }
 
@@ -76,6 +80,7 @@ export function SeasonHeader({
   inboxError,
   onOpenInbox,
   onOpenEpic,
+  onOpenSettings,
 }: Props) {
   const t = useText(TEXT)
   const locale = useLocale()
@@ -118,7 +123,21 @@ export function SeasonHeader({
           <InboxButton count={inboxCount} error={inboxError} onOpen={onOpenInbox} />
           <ProfileButton profile={profile} error={profileError} onOpen={onOpenProfile} />
         </div>
-        <LangSwitch />
+        <div className="flex items-center justify-center gap-1">
+          <LangSwitch />
+          <SoundSwitch />
+          {onOpenSettings ? (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={t.settings}
+              title={t.settings}
+              className="rounded px-1 py-0.5 text-[13px] leading-none text-muted hover:bg-white/10 hover:text-ink"
+            >
+              <IconGear />
+            </button>
+          ) : null}
+        </div>
       </div>
     </header>
   )

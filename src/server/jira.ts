@@ -1,6 +1,7 @@
 import { workdaysBetween } from '../shared/season.js'
 import type { EpicRow, EpicsPayload, IssueRow, SprintInfo } from '../shared/types.js'
 import type { JiraConfig } from './config.js'
+import { kanbanJqlOf } from './questlog/jira.js'
 
 export interface JiraCredentials {
   token: string
@@ -545,6 +546,28 @@ export async function fetchSprint(
   let startDate: string | null = null
   let endDate: string | null = null
   let issues: JiraIssue[] = []
+  const board =
+    config.boardId == null
+      ? null
+      : await call<{ name?: string; type?: string }>(config, credentials, flavor, deps, `/rest/agile/1.0/board/${config.boardId}`)
+
+  if (config.boardId != null && board?.type === 'kanban') {
+    sprintName = board.name?.trim() || 'Kanban'
+    const jql = await kanbanJqlOf(config, credentials, flavor, deps, config.boardId)
+    const result = await call<{ issues: JiraIssue[] }>(
+      config,
+      credentials,
+      flavor,
+      deps,
+      `/rest/api/${version}/search?maxResults=100&fields=*navigable&jql=${encodeURIComponent(jql)}`,
+    )
+    issues = result.issues
+    const rows = toIssueRows(issues, config, pointsField, config.baseUrl)
+    return {
+      sprint: { ...summarise(rows, sprintName, null, null, pointsField, deps.now()), kanban: true },
+      issues: rows,
+    }
+  }
 
   if (config.boardId != null) {
     const active = await fetchActiveSprint(config, credentials, flavor, deps)

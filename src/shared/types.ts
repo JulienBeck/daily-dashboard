@@ -63,6 +63,7 @@ export interface SprintInfo {
   workdaysTotal: number | null
   pointsField: string | null
   points: { done: number; doing: number; open: number }
+  kanban?: boolean
 }
 
 export interface BurndownPoint {

@@ -33,6 +33,8 @@ import {
   type NewQuest,
 } from './questlog/jira.js'
 import { draftQuest, scribeConfig } from './questlog/scribe.js'
+import { type BoardContext, createSettings, scopeOf } from './settings/service.js'
+import { createSealer } from './settings/sealer.js'
 import { postgres, retry } from './db.js'
 import { currentThemeName, parseThemeName, storeThemeName } from './theme.js'
 import { migrate } from './rewards/schema.js'
@@ -63,20 +65,20 @@ const guard = (condition: boolean, message: string) => {
 }
 
 // Pictures are a nicety: a sulking Jira must not cost us the whole board.
-async function avatarsByName(): Promise<Record<string, string | null>> {
-  if (!jiraCredentials.token || !config.jira.baseUrl) return {}
+async function avatarsByName(ctx: BoardContext): Promise<Record<string, string | null>> {
+  if (!ctx.jira.token || !ctx.config.jira.baseUrl) return {}
   const payload = await cache
-    .get('team-avatars', config.cacheSeconds.jira * 10, () =>
-      fetchTeamAvatars(config.jira, jiraCredentials, deps, config.team),
+    .get(`${ctx.scope}team-avatars`, config.cacheSeconds.jira * 10, () =>
+      fetchTeamAvatars(ctx.config.jira, ctx.jira, deps, ctx.config.team),
     )
     .catch(() => null)
   return payload?.data ?? {}
 }
 
-async function teamForBoard() {
-  const avatars = await avatarsByName()
+async function teamForBoard(ctx: BoardContext) {
+  const avatars = await avatarsByName(ctx)
   const today = dayKey(deps.now())
-  return config.team.map((member) =>
+  return ctx.config.team.map((member) =>
     forBoard(
       member,
       avatars[member.name] ?? null,
@@ -94,42 +96,71 @@ app.post<{ Body: { name?: unknown } }>('/api/theme', async (request) => {
 })
 
 const viewerFor = (request: FastifyRequest) => viewerOf(request.headers, config.team)
+const contextOf = (request: FastifyRequest) => settings.contextFor(viewerFor(request)?.email ?? null)
+
+const signedIn = (request: FastifyRequest) => {
+  const viewer = viewerFor(request)
+  guard(viewer != null, 'Nicht angemeldet — Einstellungen gibt es nur hinter der Anmeldung')
+  return viewer!.email
+}
+
+app.get('/api/settings', async (request) => settings.view(viewerFor(request)?.email ?? null))
+
+app.post<{ Body: unknown }>('/api/settings', async (request) => {
+  const email = signedIn(request)
+  const view = await settings.save(email, request.body)
+  cache.invalidatePrefix(scopeOf(email))
+  return view
+})
+
+app.post('/api/settings/reset', async (request) => {
+  const email = signedIn(request)
+  const view = await settings.reset(email)
+  cache.invalidatePrefix(scopeOf(email))
+  return view
+})
 
 app.get('/api/me', async (request) => ({ viewer: viewerFor(request) }))
 
 app.get('/api/map', async () => config.map)
 
-app.get('/api/board', async () => ({
-  team: await teamForBoard(),
-  refreshSeconds: config.refreshSeconds,
-  reminderLeadMonths: config.theme.reminderLeadMonths,
-  themeName: await themeName(),
-  weekComponents: config.jira.weekComponents,
-}))
+app.get('/api/board', async (request) => {
+  const ctx = await contextOf(request)
+  return {
+    team: await teamForBoard(ctx),
+    refreshSeconds: config.refreshSeconds,
+    reminderLeadMonths: config.theme.reminderLeadMonths,
+    themeName: await themeName(),
+    weekComponents: ctx.config.jira.weekComponents,
+  }
+})
 
 app.get<{ Querystring: { fresh?: string } }>('/api/pipelines', async (request) => {
-  guard(Boolean(gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
-  guard(config.gitlab.groups.length > 0, 'Keine GitLab-Gruppe konfiguriert')
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
+  guard(ctx.config.gitlab.groups.length > 0, 'Keine GitLab-Gruppe konfiguriert')
   const ttl = request.query.fresh === '1' ? 0 : config.cacheSeconds.gitlab
-  return cache.get('pipelines', ttl, () => fetchPipelines(config.gitlab, gitlabToken, deps))
+  return cache.get(`${ctx.scope}pipelines`, ttl, () => fetchPipelines(ctx.config.gitlab, ctx.gitlabToken, deps))
 })
 
-app.get('/api/mrs', async () => {
-  guard(Boolean(gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
-  guard(config.gitlab.groups.length > 0, 'Keine GitLab-Gruppe konfiguriert')
-  return cache.get('mrs', config.cacheSeconds.gitlab, () =>
-    fetchMergeRequests(config.gitlab, gitlabToken, deps),
+app.get('/api/mrs', async (request) => {
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
+  guard(ctx.config.gitlab.groups.length > 0, 'Keine GitLab-Gruppe konfiguriert')
+  return cache.get(`${ctx.scope}mrs`, config.cacheSeconds.gitlab, () =>
+    fetchMergeRequests(ctx.config.gitlab, ctx.gitlabToken, deps),
   )
 })
 
-app.get('/api/epics', async () => {
-  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+app.get('/api/epics', async (request) => {
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
   guard(
-    config.jira.epicsBoardId != null || Boolean(config.jira.epicsJql),
-    'Keine Epic-Quelle konfiguriert (jira.epicsBoardId oder jira.epicsJql)',
+    ctx.config.jira.epicsBoardId != null || Boolean(ctx.config.jira.epicsJql),
+    'Keine Epic-Quelle konfiguriert (Epic-Board oder Epic-Abfrage)',
   )
-  return cache.get('epics', config.cacheSeconds.jira, () =>
-    fetchEpics(config.jira, jiraCredentials, deps),
+  return cache.get(`${ctx.scope}epics`, config.cacheSeconds.jira, () =>
+    fetchEpics(ctx.config.jira, ctx.jira, deps),
   )
 })
 
@@ -146,14 +177,15 @@ app.get('/api/calendar', async () => {
   )
 })
 
-app.get('/api/commits', async () => {
-  guard(Boolean(gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
-  return cache.get('commits', config.cacheSeconds.gitlab, () =>
+app.get('/api/commits', async (request) => {
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.gitlabToken), 'GITLAB_TOKEN ist nicht gesetzt')
+  return cache.get(`${ctx.scope}commits`, config.cacheSeconds.gitlab, () =>
     fetchCommits(
-      config.gitlab,
-      gitlabToken,
+      ctx.config.gitlab,
+      ctx.gitlabToken,
       deps,
-      config.team,
+      ctx.config.team,
       config.activity.hours,
       config.activity.perMember,
       config.activity.sinceLastWorkday,
@@ -164,46 +196,48 @@ app.get('/api/commits', async () => {
 app.get<{ Querystring: { url?: string } }>('/api/avatar', async (request, reply) => {
   const url = request.query.url
   guard(Boolean(url), 'Avatar: keine Adresse angegeben')
-  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
-  const image = await fetchAvatar(url!, config.jira, jiraCredentials, deps)
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
+  const image = await fetchAvatar(url!, ctx.config.jira, ctx.jira, deps)
   // Avatars never change within a session; a day of caching keeps the board quiet.
   reply.header('content-type', image.contentType).header('cache-control', 'private, max-age=86400')
   return Buffer.from(image.body)
 })
 
-app.get('/api/sprint', async () => {
-  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
-  guard(Boolean(config.jira.baseUrl), 'Keine Jira-Adresse konfiguriert')
-  return cache.get('sprint', config.cacheSeconds.jira, () =>
-    fetchSprint(config.jira, jiraCredentials, deps),
+app.get('/api/sprint', async (request) => {
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
+  guard(Boolean(ctx.config.jira.baseUrl), 'Keine Jira-Adresse konfiguriert')
+  return cache.get(`${ctx.scope}sprint`, config.cacheSeconds.jira, () =>
+    fetchSprint(ctx.config.jira, ctx.jira, deps),
   )
 })
 
-app.get('/api/burndown', async () => {
-  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
-  guard(config.jira.boardId != null, 'Burndown braucht jira.boardId — freies JQL hat keine Historie')
-  return cache.get('burndown', config.cacheSeconds.jira, () =>
-    fetchBurndown(config.jira, jiraCredentials, deps),
+app.get('/api/burndown', async (request) => {
+  const ctx = await contextOf(request)
+  guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
+  guard(ctx.config.jira.boardId != null, 'Burndown braucht ein Board — freies JQL hat keine Historie')
+  return cache.get(`${ctx.scope}burndown`, config.cacheSeconds.jira, () =>
+    fetchBurndown(ctx.config.jira, ctx.jira, deps),
   )
 })
 
 app.post<{ Params: { key: string }; Body: { lane?: string } }>(
   '/api/issues/:key/lane',
   async (request) => {
-    guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+    const ctx = await contextOf(request)
+    guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
     guard(isIssueKey(request.params.key), 'Kein gültiger Jira-Schlüssel')
     const lane = request.body?.lane
     guard(isLane(lane), 'Unbekannte Spalte')
     const moved = await moveIssue(
-      config.jira,
-      jiraCredentials,
+      ctx.config.jira,
+      ctx.jira,
       deps,
       request.params.key,
       lane as 'todo' | 'doing' | 'done',
     )
-    // The board polls the cached sprint; without this the card would snap back.
-    cache.invalidate('sprint')
-    cache.invalidate('burndown')
+    forgetSprints()
     forgetQuestlogPages()
     return moved
   },
@@ -212,18 +246,19 @@ app.post<{ Params: { key: string }; Body: { lane?: string } }>(
 app.post<{ Params: { key: string }; Body: { week?: unknown } }>(
   '/api/issues/:key/week',
   async (request) => {
-    guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+    const ctx = await contextOf(request)
+    guard(Boolean(ctx.jira.token), 'JIRA_TOKEN ist nicht gesetzt')
     guard(isIssueKey(request.params.key), 'Kein gültiger Jira-Schlüssel')
     const week = request.body?.week
-    guard(isWeek(week, config.jira.weekComponents), 'Unbekannte Woche')
+    guard(isWeek(week, ctx.config.jira.weekComponents), 'Unbekannte Woche')
     const moved = await setIssueWeek(
-      config.jira,
-      jiraCredentials,
+      ctx.config.jira,
+      ctx.jira,
       deps,
       request.params.key,
       week as string | null,
     )
-    cache.invalidate('sprint')
+    forgetSprints()
     return moved
   },
 )
@@ -252,6 +287,11 @@ const pagePayload = (page: PageConfig) =>
     fetchPage(config.questlog.jira, page, jiraCredentials, deps),
   )
 
+function forgetSprints() {
+  cache.invalidateSuffix('sprint')
+  cache.invalidateSuffix('burndown')
+}
+
 function forgetQuestlogPages() {
   for (const page of config.questlog.pages) cache.invalidate(`questlog:${page.id}`)
   cache.invalidatePrefix('questlog:series:')
@@ -261,8 +301,7 @@ function forgetQuestlogPages() {
 function afterQuestWrite() {
   forgetQuestlogPages()
   void rewards?.sync(true).catch((error: unknown) => app.log.warn(error))
-  cache.invalidate('sprint')
-  cache.invalidate('burndown')
+  forgetSprints()
 }
 
 const scribe = scribeConfig(process.env)
@@ -314,6 +353,16 @@ async function actorFor(request: FastifyRequest) {
 
 const databaseUrl = process.env.DATABASE_URL ?? ''
 const db = databaseUrl ? postgres(databaseUrl) : null
+
+const settingsKey = process.env.SETTINGS_KEY ?? ''
+const settings = createSettings({
+  db,
+  sealer: settingsKey ? createSealer(settingsKey) : null,
+  base: config,
+  gitlabToken,
+  jira: jiraCredentials,
+  warn: (message) => app.log.warn(message),
+})
 
 const rewards: Rewards | null = db
   ? createRewards({

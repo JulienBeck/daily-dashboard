@@ -21,6 +21,12 @@ export class StaleCache {
     }
   }
 
+  invalidateSuffix(suffix: string): void {
+    for (const key of [...this.entries.keys()]) {
+      if (key.endsWith(suffix)) this.entries.delete(key)
+    }
+  }
+
   async get<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<Payload<T>> {
     const entry = this.entries.get(key) as Entry<T> | undefined
     const fresh = entry && this.now() - entry.fetchedAt < ttlSeconds * 1000

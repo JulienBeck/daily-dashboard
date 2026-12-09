@@ -17,6 +17,8 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # Seals personal tokens from the settings window; empty refuses to store them.
+      SETTINGS_KEY: ${SETTINGS_KEY:-}
       DASHBOARD_CONFIG: /config/dashboard.config.json
       # Wallets, rewards and inbox; the schema is created on start.
       DATABASE_URL: postgres://dashboard:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt - .env.example kopieren}@db:5432/dashboard

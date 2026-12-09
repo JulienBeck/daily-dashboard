@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetRustle, PEAK, QUIET_MS, rustle, rustleSamples } from './rustle.js'
+import { setSoundOn } from './sound.js'
 
 function seeded(seed: number) {
   let state = seed
@@ -95,7 +96,10 @@ describe('rustleSamples', () => {
 })
 
 describe('rustle', () => {
+  beforeEach(() => setSoundOn(true))
+
   afterEach(() => {
+    localStorage.clear()
     forgetRustle()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -151,6 +155,18 @@ describe('rustle', () => {
     clock.mockReturnValue(1000 + QUIET_MS)
     rustle('parchment')
     expect(start).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays silent until someone switches the sound on', () => {
+    localStorage.clear()
+    const { start } = stubAudio()
+
+    rustle('page')
+    expect(start).not.toHaveBeenCalled()
+
+    setSoundOn(true)
+    rustle('page')
+    expect(start).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing in a browser without audio', () => {

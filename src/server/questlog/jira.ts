@@ -211,7 +211,7 @@ export function toQuest(
 }
 
 export async function call<T>(
-  config: JiraConfig,
+  config: Pick<JiraConfig, 'baseUrl'>,
   credentials: JiraCredentials,
   flavor: Flavor,
   deps: JiraDeps,
@@ -436,8 +436,8 @@ async function activeSprint(
   return sprints.values?.[0] ?? null
 }
 
-async function kanbanJqlOf(
-  config: JiraConfig,
+export async function kanbanJqlOf(
+  config: Pick<JiraConfig, 'baseUrl'>,
   credentials: JiraCredentials,
   flavor: Flavor,
   deps: JiraDeps,

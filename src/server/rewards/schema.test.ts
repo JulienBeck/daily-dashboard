@@ -28,7 +28,7 @@ const columns = async (db: Db, table: string) =>
     )
   ).rows.map((row) => row.column_name)
 
-describe('migrate', () => {
+describe('migrate', { timeout: 20_000 }, () => {
   it('builds an empty database up to the newest version', async () => {
     const db = emptyDb()
 

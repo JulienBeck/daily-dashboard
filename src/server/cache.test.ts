@@ -114,6 +114,21 @@ describe('StaleCache', () => {
     expect((await cache.get('profiles', 60, load)).data).toBe(3)
   })
 
+  it('forgets the sprint of every person at once', async () => {
+    const cache = new StaleCache(() => 1_000_000)
+    let calls = 0
+    const load = () => Promise.resolve(++calls)
+    await cache.get('sprint', 60, load)
+    await cache.get('user:carla@acme.test:sprint', 60, load)
+    await cache.get('user:carla@acme.test:mrs', 60, load)
+
+    cache.invalidateSuffix('sprint')
+
+    expect((await cache.get('sprint', 60, load)).data).toBe(4)
+    expect((await cache.get('user:carla@acme.test:sprint', 60, load)).data).toBe(5)
+    expect((await cache.get('user:carla@acme.test:mrs', 60, load)).data).toBe(3)
+  })
+
   it('leaves the other keys alone when one is invalidated', async () => {
     const cache = new StaleCache(() => 1_000_000)
     await cache.get('a', 60, () => Promise.resolve(1))

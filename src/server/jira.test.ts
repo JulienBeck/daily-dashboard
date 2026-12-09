@@ -11,6 +11,7 @@ import {
   epicsJqlFor,
   estimationField,
   fetchEpics,
+  fetchSprint,
   fetchTeamAvatars,
   initialsOf,
   pickUser,
@@ -857,5 +858,57 @@ describe('weekOf', () => {
 
   it('keeps the configured order when an issue carries both', () => {
     expect(weekOf([{ name: 'Woche 2' }, { name: 'Woche 1' }], weeks)).toBe('Woche 1')
+  })
+})
+
+describe('fetchSprint', () => {
+  const kanban = { ...config, flavor: 'server' as const, boardId: 77, storyPointsField: 'customfield_1' }
+  const issue = {
+    key: 'K-1',
+    fields: { summary: 'Kachel', status: { name: 'Offen', statusCategory: { key: 'new' } }, customfield_1: 3 },
+  }
+
+  function jira(routes: Record<string, unknown>) {
+    const asked: string[] = []
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = url.replace('https://jira.example.com', '')
+      asked.push(path)
+      const hit = Object.entries(routes).find(([prefix]) => path.startsWith(prefix))
+      return hit
+        ? { ok: true, status: 200, statusText: 'OK', json: async () => hit[1] }
+        : { ok: false, status: 400, statusText: 'Bad Request', json: async () => ({}) }
+    })
+    return { fetchMock, asked }
+  }
+
+  it('reads a kanban board through its filter and sub-filter instead of asking for a sprint', async () => {
+    const { fetchMock, asked } = jira({
+      '/rest/agile/1.0/board/77/configuration': { filter: { id: 5 }, subQuery: { query: 'fixVersion in unreleasedVersions()' } },
+      '/rest/agile/1.0/board/77': { name: ' Support ', type: 'kanban' },
+      '/rest/api/2/filter/5': { jql: 'project = SUP ORDER BY Rank' },
+      '/rest/api/2/search': { issues: [issue] },
+    })
+
+    const result = await fetchSprint(kanban, { token: 't', email: null }, { fetch: fetchMock as never, now: () => now })
+
+    expect(result.sprint).toMatchObject({ name: 'Support', kanban: true, startDate: null, endDate: null })
+    expect(result.issues.map((row) => row.key)).toEqual(['K-1'])
+    expect(asked.some((path) => path.includes('/sprint'))).toBe(false)
+    const search = decodeURIComponent(asked.find((path) => path.startsWith('/rest/api/2/search'))!)
+    expect(search).toContain('(project = SUP) AND (fixVersion in unreleasedVersions())')
+    expect(search).toContain('ORDER BY Rank')
+  })
+
+  it('keeps asking a scrum board for its active sprint', async () => {
+    const { fetchMock } = jira({
+      '/rest/agile/1.0/board/77/sprint': { values: [{ id: 9, name: 'Sprint 12', startDate: '2026-10-13', endDate: '2026-10-24' }] },
+      '/rest/agile/1.0/board/77': { name: 'Team', type: 'scrum' },
+      '/rest/agile/1.0/sprint/9/issue': { issues: [issue] },
+    })
+
+    const result = await fetchSprint(kanban, { token: 't', email: null }, { fetch: fetchMock as never, now: () => now })
+
+    expect(result.sprint.name).toBe('Sprint 12')
+    expect(result.sprint.kanban).toBeUndefined()
   })
 })

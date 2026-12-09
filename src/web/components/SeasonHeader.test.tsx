@@ -15,6 +15,7 @@ interface Over {
   inboxCount?: number
   onOpenInbox?: () => void
   onOpenEpic?: (key: string) => void
+  onOpenSettings?: () => void
 }
 
 const header = (over: Over = {}, lang: 'de' | 'en' = 'de') =>
@@ -39,8 +40,25 @@ const header = (over: Over = {}, lang: 'de' | 'en' = 'de') =>
       inboxError={null}
       onOpenInbox={over.onOpenInbox ?? (() => undefined)}
       onOpenEpic={over.onOpenEpic}
+      onOpenSettings={over.onOpenSettings}
     />),
   )
+
+describe('SeasonHeader controls', () => {
+  it('sits the speaker and the settings next to the language switch', () => {
+    const onOpenSettings = vi.fn()
+    header({ onOpenSettings })
+    const row = screen.getByRole('group', { name: 'Sprache' }).parentElement!
+    expect(row).toContainElement(screen.getByRole('button', { name: 'Töne' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }))
+    expect(onOpenSettings).toHaveBeenCalled()
+  })
+
+  it('has no settings button where nobody can open them', () => {
+    header()
+    expect(screen.queryByRole('button', { name: 'Einstellungen' })).toBeNull()
+  })
+})
 
 const warning = () => screen.queryByRole('button', { name: 'Nächstes Theme planen, heute ausblenden' })
 

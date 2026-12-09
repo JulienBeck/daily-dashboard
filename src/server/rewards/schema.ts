@@ -71,6 +71,19 @@ export const MIGRATIONS: readonly Migration[] = [
          check (body in ('male', 'female'))`,
     ],
   },
+  {
+    version: 3,
+    name: 'user settings',
+    statements: [
+      `create table if not exists user_settings (
+        email text primary key,
+        settings jsonb,
+        gitlab_token text,
+        jira_token text,
+        updated_at timestamptz not null default now()
+      )`,
+    ],
+  },
 ]
 
 const LOCK = 7_420_001

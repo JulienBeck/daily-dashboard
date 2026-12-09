@@ -1,3 +1,5 @@
+import { soundOn } from './sound.js'
+
 export type Rustle = 'page' | 'parchment'
 
 type Gesture = readonly [at: number, width: number, height: number]
@@ -149,6 +151,7 @@ let lastPlayed = Number.NEGATIVE_INFINITY
 export const QUIET_MS = 250
 
 export function rustle(kind: Rustle) {
+  if (!soundOn()) return
   const now = performance.now()
   if (now - lastPlayed < QUIET_MS) return
   lastPlayed = now

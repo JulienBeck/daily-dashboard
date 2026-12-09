@@ -20,6 +20,7 @@ import {
   getInbox,
   getMe,
   getProfile,
+  getSettings,
   markRead,
   getSprint,
   moveIssue,
@@ -35,6 +36,7 @@ import { warmStage } from './components/avatar/warm.js'
 import { RewardDialog } from './components/RewardDialog.js'
 import { SeasonDecor } from './components/SeasonDecor.js'
 import { SeasonHeader } from './components/SeasonHeader.js'
+import { SettingsWindow } from './components/SettingsWindow.js'
 import { SprintTile } from './components/SprintTile.js'
 import { Stories } from './components/Stories.js'
 import { Timer } from './components/Timer.js'
@@ -43,6 +45,8 @@ import { IconStale } from './icons.js'
 const QuestlogOverlay = lazy(() => import('./questlog/QuestlogOverlay.js'))
 
 const dismissKey = (iso: string) => `theme-reminder-dismissed-${iso}`
+
+const SETTINGS_INTRO_SEEN = 'settings-intro-seen'
 
 function Problem({ what, message }: { what: string; message: string }) {
   return (
@@ -62,6 +66,7 @@ export function App() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [rewardKey, setRewardKey] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState<'intro' | 'edit' | null>(null)
   const [mrsCollapsed, setMrsCollapsed] = useState(
     () => localStorage.getItem('mrs-collapsed') === 'true',
   )
@@ -69,6 +74,29 @@ export function App() {
   useEffect(() => {
     localStorage.setItem('mrs-collapsed', String(mrsCollapsed))
   }, [mrsCollapsed])
+
+  useEffect(() => {
+    if (localStorage.getItem(SETTINGS_INTRO_SEEN) === 'true') return
+    let live = true
+    getSettings()
+      .then((view) => {
+        if (live && view.canSave && !view.saved) setSettingsOpen('intro')
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const openSettings = useCallback(() => setSettingsOpen('edit'), [])
+  const closeSettings = useCallback(() => {
+    localStorage.setItem(SETTINGS_INTRO_SEEN, 'true')
+    setSettingsOpen(null)
+  }, [])
+  const settingsSaved = useCallback(() => {
+    localStorage.setItem(SETTINGS_INTRO_SEEN, 'true')
+    window.location.reload()
+  }, [])
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 15_000)
@@ -199,6 +227,7 @@ export function App() {
         inboxError={inbox.error}
         onOpenInbox={openInbox}
         onOpenEpic={setQuestKey}
+        onOpenSettings={openSettings}
       />
 
       <Timer ask />
@@ -211,8 +240,8 @@ export function App() {
           {sprint.value ? (
             <SprintTile
               sprint={sprint.value.data.sprint}
-              burndown={burndown.value?.data ?? null}
-              burndownError={burndown.error}
+              burndown={sprint.value.data.sprint.kanban ? null : (burndown.value?.data ?? null)}
+              burndownError={sprint.value.data.sprint.kanban ? null : burndown.error}
             />
           ) : null}
           <People
@@ -282,6 +311,10 @@ export function App() {
           onSeen={seen}
           completed={profile.value?.data.quests ?? null}
         />
+      ) : null}
+
+      {settingsOpen ? (
+        <SettingsWindow intro={settingsOpen === 'intro'} onClose={closeSettings} onSaved={settingsSaved} />
       ) : null}
 
       {rewardKey ? (

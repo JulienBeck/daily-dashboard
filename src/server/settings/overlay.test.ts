@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { parseConfig } from '../config.js'
+import { applySettings, LIMITS, parseSettings, parseToken, settingsOf } from './overlay.js'
+
+const base = parseConfig({
+  gitlab: { baseUrl: 'https://gitlab.test', groups: ['acme/base'], exclude: ['acme/base/old*'], staleAfterDays: 7 },
+  jira: { baseUrl: 'https://jira.test', boardId: 11, epicsBoardId: 12, weekComponents: ['W1'], laneStatus: { done: ['Done'] } },
+  team: [
+    { name: 'Alice', gitlabUser: true, email: 'alice@acme.test', away: 'Elternzeit' },
+    { name: 'Bob', gitlabUser: 'bob' },
+  ],
+})
+
+const input = {
+  gitlab: { groups: [' acme/team ', '', 'acme/team', 'acme/other'], exclude: [] },
+  jira: { boardId: '42', jql: '  ', epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
+  team: [
+    { name: ' Carla ', gitlabUser: 'carla', self: true, email: 'carla@acme.test' },
+    { name: 'Alice', gitlabUser: '', email: null },
+  ],
+}
+
+describe('parseSettings', () => {
+  it('trims, drops empty entries and duplicates, reads board numbers given as text', () => {
+    expect(parseSettings(input)).toEqual({
+      gitlab: { groups: ['acme/team', 'acme/other'], exclude: [] },
+      jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
+      team: [
+        { name: 'Carla', gitlabUser: 'carla', self: true, email: 'carla@acme.test' },
+        { name: 'Alice', gitlabUser: null, self: false, email: null },
+      ],
+    })
+  })
+
+  it('refuses a board number that is not a positive whole number', () => {
+    for (const boardId of ['12a', -3, 1.5, 0, true]) {
+      expect(() => parseSettings({ jira: { boardId } })).toThrow('positive ganze Zahl')
+    }
+  })
+
+  it('refuses a member without a name, a name twice and two people being "me"', () => {
+    expect(() => parseSettings({ team: [{ name: ' ' }] })).toThrow('Namen')
+    expect(() => parseSettings({ team: [{ name: 'Bob' }, { name: 'bob' }] })).toThrow('„Bob“ steht doppelt')
+    expect(() => parseSettings({ team: [{ name: 'A', self: true }, { name: 'B', self: true }] })).toThrow('Nur eine')
+  })
+
+  it('refuses oversized input instead of storing it', () => {
+    expect(() => parseSettings({ jira: { jql: 'x'.repeat(LIMITS.jql + 1) } })).toThrow(String(LIMITS.jql))
+    expect(() => parseSettings({ gitlab: { groups: Array.from({ length: LIMITS.list + 1 }, (_, i) => `g${i}`) } })).toThrow(
+      String(LIMITS.list),
+    )
+    expect(() => parseSettings({ team: Array.from({ length: LIMITS.team + 1 }, (_, i) => ({ name: `p${i}` })) })).toThrow(
+      String(LIMITS.team),
+    )
+    expect(() => parseSettings({ team: 'Alice' })).toThrow('Liste')
+  })
+})
+
+describe('parseToken', () => {
+  it('tells keep, delete and replace apart', () => {
+    expect(parseToken(undefined, 'T')).toBeUndefined()
+    expect(parseToken(null, 'T')).toBeNull()
+    expect(parseToken(' glpat-1 ', 'T')).toBe('glpat-1')
+    expect(() => parseToken(7, 'T')).toThrow('Text')
+  })
+})
+
+describe('applySettings', () => {
+  it('replaces groups, boards and team but keeps hosts, lanes and the permanent away note', () => {
+    const merged = applySettings(base, parseSettings(input))
+    expect(merged.gitlab).toMatchObject({ baseUrl: 'https://gitlab.test', groups: ['acme/team', 'acme/other'], staleAfterDays: 7 })
+    expect(merged.jira).toMatchObject({
+      baseUrl: 'https://jira.test',
+      boardId: 42,
+      epicsBoardId: null,
+      epicsJql: 'type = Epic',
+      laneStatus: { done: ['Done'] },
+    })
+    expect(merged.team).toEqual([
+      { name: 'Carla', initials: 'C', away: null, gitlabUser: 'carla', self: true, email: 'carla@acme.test', avatar: null },
+      { name: 'Alice', initials: 'A', away: 'Elternzeit', gitlabUser: null, self: false, email: null, avatar: null },
+    ])
+    expect(base.gitlab.groups).toEqual(['acme/base'])
+  })
+})
+
+describe('settingsOf', () => {
+  it('shows the values in effect and hands out addresses only when asked to', () => {
+    expect(settingsOf(base, true)).toEqual({
+      gitlab: { groups: ['acme/base'], exclude: ['acme/base/old*'] },
+      jira: { boardId: 11, jql: null, epicsBoardId: 12, epicsJql: null, weekComponents: ['W1'] },
+      team: [
+        { name: 'Alice', gitlabUser: null, self: true, email: 'alice@acme.test' },
+        { name: 'Bob', gitlabUser: 'bob', self: false, email: null },
+      ],
+    })
+    expect(settingsOf(base, false).team.map((member) => member.email)).toEqual([null, null])
+  })
+})

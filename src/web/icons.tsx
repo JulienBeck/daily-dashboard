@@ -169,6 +169,28 @@ export const IconWarning = (props: IconProps) => (
   </Svg>
 )
 
+export const IconSpeaker = ({ muted = false, ...props }: IconProps & { muted?: boolean }) => (
+  <Svg data-icon={muted ? 'speaker-muted' : 'speaker'} {...props}>
+    <g {...stroke}>
+      <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4Z" />
+      {muted ? (
+        <path d="m15.5 9.5 5 5m0-5-5 5" />
+      ) : (
+        <path d="M15.3 9.2a4 4 0 0 1 0 5.6M17.9 6.6a7.6 7.6 0 0 1 0 10.8" />
+      )}
+    </g>
+  </Svg>
+)
+
+export const IconGear = (props: IconProps) => (
+  <Svg {...props}>
+    <g {...stroke}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6" />
+    </g>
+  </Svg>
+)
+
 export const IconStale = (props: IconProps) => (
   <Svg {...props}>
     <g {...stroke}>

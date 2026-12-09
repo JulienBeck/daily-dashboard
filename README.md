@@ -279,6 +279,41 @@ Merge-Request-Läufe und externe Läufe bleiben außen vor — die gehören nich
 | `absences` | handgepflegte Urlaubsliste mit Zeitraum — siehe „Urlaube eintragen" |
 | `theme.absenceLookaheadDays` | wie weit das Board auf kommende Urlaube vorausschaut, Vorgabe 14 Tage |
 
+## Einstellungen je Person
+
+Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch nichts
+gespeichert hat, bekommt sie beim ersten Besuch einmal von selbst („Später“ merkt sich der
+Browser unter `settings-intro-seen`). Vorbefüllt sind die gerade wirksamen Werte. Gespeichert wird
+**nur für die angemeldete Person**, in Postgres (`user_settings`); alle anderen sehen weiter die
+Datei. Entscheidung und Abwägung: [ADR 0002](docs/decisions/0002-einstellungen-je-person-in-postgres-mit-versiegelten-tokens.md).
+
+| Feld | entspricht | Wirkung |
+|---|---|---|
+| Gruppen, Ausschluss | `gitlab.groups`, `gitlab.exclude` | Ampel und Merge Requests |
+| Sprint- oder Kanban-Board | `jira.boardId` | Scrum: aktiver Sprint mit Burndown. Kanban: Filter und Sub-Filter des Boards, Erledigtes nur 14 Tage, ohne Burndown |
+| freie Abfrage | `jira.jql` | nur ohne Board |
+| Epic-Board, Epic-Abfrage | `jira.epicsBoardId`, `jira.epicsJql` | Epic-Leiste oben |
+| Wochen-Komponenten | `jira.weekComponents` | Bänder im Storyboard |
+| Team | `team` | linke Spalte, Commits und Profilbilder. „ich“ = `gitlabUser: true`; die Abwesenheit `away` erbt die Person aus der Datei, wenn der Name dort steht |
+
+Adressen von GitLab und Jira, Spalten-Status, Questlog, Karte, Kalender und Urlaube bleiben in der
+Datei. „Auf Vorgabe zurücksetzen“ löscht das Board, nicht die Tokens.
+
+**Persönliche Tokens** sind optional. Ohne liest das Board mit `GITLAB_TOKEN` und `JIRA_TOKEN`;
+mit eigenem Token sieht man genau, was man selbst sehen darf, und „ich“ meint dann einen selbst.
+Ein gespeicherter Token geht nie zurück an den Browser — das Feld zeigt nur „hinterlegt“.
+Versiegelt werden sie mit `SETTINGS_KEY` (mindestens 32 Zeichen). Fehlt der Schlüssel, lassen sich
+Boards speichern, Tokens nicht. **Wer den Schlüssel wechselt, macht alle Tokens unlesbar** — das
+Board fällt dann still auf den gemeinsamen Token zurück, das Log sagt `SETTINGS_KEY geändert?`.
+
+Bei Jira Cloud nimmt der persönliche Token die Anmeldeadresse aus Keycloak als Benutzer.
+
+## Töne
+
+Das Rascheln von Questlog und Karte ist **aus**, bis jemand den Lautsprecher neben der Sprachwahl
+einschaltet. Der Browser merkt sich das unter `dashboard-sound` = `on`; ausschalten löscht den
+Eintrag wieder. Neue Klänge gehören hinter dieselbe Abfrage (`soundOn()` in `src/web/sound.ts`).
+
 ## Ampel neu laden
 
 Rechts in der Ampelzeile sitzt ein Knopf, der nur die Pipelines neu holt — ohne Neuladen der
