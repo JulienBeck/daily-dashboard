@@ -3,7 +3,6 @@ export type Translations = Partial<Record<'de' | 'en', string>>
 export interface MapIsland {
   id: string
   label: string
-  labels?: Translations
   x: number | null
   y: number | null
   size: number

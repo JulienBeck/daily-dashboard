@@ -31,11 +31,7 @@ export function inLanguage(map: MapPayload, lang: Lang): MapPayload {
   translated.set(map, known)
   const cached = known.get(lang)
   if (cached) return cached
-  const shown = {
-    ...map,
-    title: map.titles?.[lang] ?? map.title,
-    islands: map.islands.map((island) => ({ ...island, label: island.labels?.[lang] ?? island.label })),
-  }
+  const shown = { ...map, title: map.titles?.[lang] ?? map.title }
   known.set(lang, shown)
   return shown
 }

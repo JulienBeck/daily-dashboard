@@ -36,11 +36,9 @@ export function parseMap(raw: unknown): MapPayload {
       continue
     }
     const size = Number(island.size ?? 1)
-    const label = translated(island.label)
     islands.push({
       id,
-      label: label.text || id,
-      ...(label.translations ? { labels: label.translations } : {}),
+      label: text(island.label) || id,
       x: fraction(island.x),
       y: fraction(island.y),
       size: Number.isFinite(size) && size > 0 ? Math.min(size, 3) : 1,

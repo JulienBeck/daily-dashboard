@@ -23,17 +23,10 @@ describe('parseMap', () => {
     })
   })
 
-  it('keeps a name in each language where the config gives one', () => {
-    const map = parseMap({
-      title: { de: 'Seekarte', en: 'Sea chart' },
-      islands: [{ id: 'llm', label: { de: 'LLM-Anbieter', en: 'LLM providers' } }, { id: 'es', label: { en: 'Search' } }, { id: 'al', label: {} }],
-    })
-    expect(map).toMatchObject({ title: 'Seekarte', titles: { de: 'Seekarte', en: 'Sea chart' } })
-    expect(map.islands).toEqual([
-      { id: 'llm', label: 'LLM-Anbieter', labels: { de: 'LLM-Anbieter', en: 'LLM providers' }, x: null, y: null, size: 1, ports: [] },
-      { id: 'es', label: 'Search', labels: { en: 'Search' }, x: null, y: null, size: 1, ports: [] },
-      { id: 'al', label: 'al', x: null, y: null, size: 1, ports: [] },
-    ])
+  it('keeps the title in each language the config gives it in', () => {
+    expect(parseMap({ title: { de: 'Seekarte', en: 'Sea chart' } })).toMatchObject({ title: 'Seekarte', titles: { de: 'Seekarte', en: 'Sea chart' } })
+    expect(parseMap({ title: { en: 'Sea chart' } })).toMatchObject({ title: 'Sea chart', titles: { en: 'Sea chart' } })
+    expect(parseMap({ title: {} })).toEqual({ title: DEFAULT_TITLE, islands: [], routes: [], problems: [] })
   })
 
   it('marks land that lies beyond the chart only when asked to', () => {

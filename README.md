@@ -637,7 +637,7 @@ in der Mitte ihrer Route.
     "title": { "de": "Karte der bekannten Inseln", "en": "Chart of the known isles" },
     "islands": [
       { "id": "core", "label": "Kernsystem", "x": 0.5, "y": 0.5, "size": 1.5, "ports": ["REST", "GraphQL"] },
-      { "id": "ui", "label": { "de": "Oberfläche", "en": "Front end" } },
+      { "id": "ui", "label": "Front End" },
       { "id": "cloud", "label": "Cloud", "y": 0.3, "beyond": true }
     ],
     "routes": [{ "from": "ui", "to": "core", "via": "GraphQL", "label": "Suche" }, { "from": "core", "to": "cloud", "via": "REST" }]
@@ -647,7 +647,8 @@ in der Mitte ihrer Route.
 
 | Schlüssel | Wirkung |
 |---|---|
-| `map.title`, `map.islands[].label` | Text oder `{ "de": …, "en": … }`; gezeigt wird die Sprache des Boards, fehlt sie, die andere. Ohne `label` steht die `id` auf der Insel |
+| `map.title` | Text oder `{ "de": …, "en": … }`; gezeigt wird die Sprache des Boards, fehlt sie, die andere |
+| `map.islands[].label` | Eigenname der Insel, in jeder Sprache gleich; ohne `label` steht die `id` darauf |
 | `map.islands[].beyond` | `true`: Land jenseits der Karte. Keine Insel, ihre Routen fahren rechts aus dem Bild und verblassen; `y` sagt, wo |
 | `map.islands[].x` / `y` | Lage zwischen 0 und 1 innerhalb des Kartenrands. Fehlt sie, kommt die Insel mit den meisten Routen in die Mitte, der Rest auf einen Ring darum |
 | `map.islands[].size` | Größe, Vorgabe 1, höchstens 3 |
