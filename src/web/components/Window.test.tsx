@@ -21,6 +21,20 @@ describe('Window', () => {
   })
 })
 
+describe('Window as large as the questlog', () => {
+  it('takes the questlog frame size only when asked to', () => {
+    const { rerender } = render(<Window label="Post" onClose={vi.fn()} book><p>Inhalt</p></Window>)
+    const dialog = screen.getByRole('dialog', { name: 'Post' })
+    expect(dialog).toHaveClass('book-window')
+    expect(dialog).not.toHaveClass('max-h-[90vh]')
+    expect(dialog.parentElement).toHaveClass('book-overlay')
+
+    rerender(<Window label="Post" onClose={vi.fn()}><p>Inhalt</p></Window>)
+    expect(screen.getByRole('dialog', { name: 'Post' })).not.toHaveClass('book-window')
+    expect(screen.getByRole('dialog', { name: 'Post' }).parentElement).not.toHaveClass('book-overlay')
+  })
+})
+
 describe('Window in English', () => {
   it('names the close button in English', () => {
     render(inLang('en', <Window label="Profile" onClose={vi.fn()}><p>Content</p></Window>))

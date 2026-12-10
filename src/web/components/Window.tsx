@@ -11,12 +11,14 @@ export function Window({
   onClose,
   className = '',
   wide = false,
+  book = false,
   children,
 }: {
   label: string
   onClose: () => void
   className?: string
   wide?: boolean
+  book?: boolean
   children: ReactNode
 }) {
   const t = useText(TEXT)
@@ -33,12 +35,12 @@ export function Window({
   }
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/65 p-6" onClick={closeOutside}>
+    <div className={`fixed inset-0 z-40 grid place-items-center bg-black/65 ${book ? 'book-overlay' : 'p-6'}`} onClick={closeOutside}>
       <section
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className={`panel relative max-h-[90vh] ${wide ? 'w-[min(1120px,96vw)]' : 'w-[min(760px,94vw)]'} px-6 py-5 ${className}`}
+        className={`panel relative ${book ? 'book-window' : `max-h-[90vh] ${wide ? 'w-[min(1120px,96vw)]' : 'w-[min(760px,94vw)]'}`} px-6 py-5 ${className}`}
       >
         <button
           type="button"

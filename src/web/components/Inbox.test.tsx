@@ -159,6 +159,12 @@ describe('InboxWindow', () => {
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
   })
 
+  it('opens as large as the questlog', () => {
+    open(payload([]))
+
+    expect(screen.getByRole('dialog', { name: 'Posteingang' })).toHaveClass('book-window')
+  })
+
   it('wears the questlog medallion with a stack of letters in the top-left corner', () => {
     open(payload([]))
 

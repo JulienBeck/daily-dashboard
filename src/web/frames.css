@@ -161,6 +161,7 @@ body {
    board: hangs over the top-left corner in the same metal rim. The artwork
    comes in as --medallion-art; swap the file to change the picture. */
 .medallion {
+  --medallion-art: none;
   position: absolute;
   left: -17px;
   top: -18px;
@@ -169,7 +170,7 @@ body {
   border: 3px solid transparent;
   border-radius: 50%;
   background:
-    var(--medallion-art, none) padding-box center / 100% no-repeat,
+    var(--medallion-art) padding-box center / 100% no-repeat,
     linear-gradient(160deg, #8c858c 0%, #645a55 24%, #2d2b29 54%, #5e6465 80%, #767b7d 100%) border-box #0a0703;
   box-shadow:
     0 0 0 1px #000,
@@ -196,6 +197,7 @@ body {
   top: 52px;
   display: flex;
   flex-direction: column;
+  width: var(--side-tabs-width, 136px);
   gap: 6px;
   z-index: 2;
 }
@@ -229,4 +231,21 @@ body {
 .side-tab[aria-selected='true'] {
   color: #ffd100;
   background-color: var(--ql-stone);
+}
+
+/* The questlog's window size (questlog.css, .ql and .ql .frame) for windows on
+   the board: same gap round the viewport, same cap of 1560 x 1040, room kept
+   free on the right for the side tabs. Wider than the questlog's 106px because
+   these tabs never cut their labels. */
+.book-overlay {
+  --viewport-gap: clamp(28px, 3vw, 56px);
+  --side-tabs-width: 136px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: var(--viewport-gap) calc(var(--viewport-gap) + var(--side-tabs-width)) var(--viewport-gap)
+    var(--viewport-gap);
+}
+
+.book-window {
+  width: min(1560px, 100%);
+  height: min(1040px, 100%);
 }

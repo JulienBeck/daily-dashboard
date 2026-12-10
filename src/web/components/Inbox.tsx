@@ -10,7 +10,7 @@ import { Window } from './Window.js'
 
 const DAY = { day: 'numeric', month: 'short' } as const
 
-export const PAGE_SIZE = 6
+export const PAGE_SIZE = 10
 
 const TEXT = {
   de: {
@@ -248,7 +248,7 @@ export function InboxWindow({
   ]
 
   return (
-    <Window label={t.inbox} onClose={onClose} className="grid grid-rows-[auto_1fr_auto] gap-4">
+    <Window label={t.inbox} onClose={onClose} book className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
       <div className="medallion" aria-hidden="true" style={MEDALLION} />
       <div role="tablist" aria-label={t.inbox} className="side-tabs">
         {tabs.map(([key, name]) => (
