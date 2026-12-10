@@ -1,8 +1,17 @@
-import type { MapIsland, MapPayload, MapRoute } from '../shared/map.js'
+import type { MapIsland, MapPayload, MapRoute, Translations } from '../shared/map.js'
 
 export const DEFAULT_TITLE = 'Karte der bekannten Inseln'
 
 const text = (raw: unknown) => (typeof raw === 'string' ? raw.trim() : '')
+
+function translated(raw: unknown): { text: string; translations?: Translations } {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return { text: text(raw) }
+  const source = raw as Record<string, unknown>
+  const translations: Translations = {}
+  for (const lang of ['de', 'en'] as const) if (text(source[lang])) translations[lang] = text(source[lang])
+  const first = translations.de ?? translations.en ?? ''
+  return first ? { text: first, translations } : { text: '' }
+}
 
 const fraction = (raw: unknown): number | null => {
   if (raw == null || raw === '') return null
@@ -27,9 +36,11 @@ export function parseMap(raw: unknown): MapPayload {
       continue
     }
     const size = Number(island.size ?? 1)
+    const label = translated(island.label)
     islands.push({
       id,
-      label: text(island.label) || id,
+      label: label.text || id,
+      ...(label.translations ? { labels: label.translations } : {}),
       x: fraction(island.x),
       y: fraction(island.y),
       size: Number.isFinite(size) && size > 0 ? Math.min(size, 3) : 1,
@@ -59,5 +70,6 @@ export function parseMap(raw: unknown): MapPayload {
     routes.push({ from, to, via, label: text(route.label) || null })
   }
 
-  return { title: text(source.title) || DEFAULT_TITLE, islands, routes, problems }
+  const title = translated(source.title)
+  return { title: title.text || DEFAULT_TITLE, ...(title.translations ? { titles: title.translations } : {}), islands, routes, problems }
 }

@@ -49,6 +49,23 @@ describe('MapOverlay', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Seekarte' }).closest('.frame')).toBe(frame)
   })
 
+  it('names chart and islands in the language of the board, the one given where the other is missing', async () => {
+    vi.spyOn(api, 'getMap').mockResolvedValue({
+      ...empty,
+      titles: { de: 'Seekarte', en: 'Sea chart' },
+      islands: [
+        { id: 'llm', label: 'LLM-Anbieter', labels: { de: 'LLM-Anbieter', en: 'LLM providers' }, x: 0.2, y: 0.5, size: 1, ports: [] },
+        { id: 'es', label: 'Elasticsearch', labels: { de: 'Elasticsearch' }, x: 0.8, y: 0.5, size: 1, ports: [] },
+      ],
+    })
+    render(<MapOverlay lang="en" onClose={vi.fn()} />)
+
+    expect(await screen.findByRole('img', { name: 'Sea chart' })).toBeInTheDocument()
+    expect(screen.getByText('LLM providers')).toBeInTheDocument()
+    expect(screen.getByText('Elasticsearch')).toBeInTheDocument()
+    expect(screen.queryByText('LLM-Anbieter')).toBeNull()
+  })
+
   it('says why the chart is missing', async () => {
     vi.spyOn(api, 'getMap').mockRejectedValue(new Error('502 Bad Gateway'))
     overlay()

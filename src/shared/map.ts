@@ -1,6 +1,9 @@
+export type Translations = Partial<Record<'de' | 'en', string>>
+
 export interface MapIsland {
   id: string
   label: string
+  labels?: Translations
   x: number | null
   y: number | null
   size: number
@@ -17,6 +20,7 @@ export interface MapRoute {
 
 export interface MapPayload {
   title: string
+  titles?: Translations
   islands: MapIsland[]
   routes: MapRoute[]
   problems: string[]

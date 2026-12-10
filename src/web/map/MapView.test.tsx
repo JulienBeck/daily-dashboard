@@ -43,7 +43,7 @@ describe('MapView', () => {
       routes: [...map.routes, { from: 'ki', to: 'llm', via: 'REST', label: null }],
     })
     expect(container.querySelector('[data-island="llm"]')).toBeNull()
-    expect(container.querySelector('[data-beyond="llm"]')).toHaveTextContent('nach LLM-Anbieter →')
+    expect(container.querySelector('[data-beyond="llm"]')).toHaveTextContent(/^LLM-Anbieter →$/)
     expect(container.querySelector('[data-route="ki>llm"]')).toHaveAttribute('mask', 'url(#chart-edge)')
     expect(container.querySelector('[data-route="al>ki"]')).not.toHaveAttribute('mask')
     expect(screen.getByText('KI-Backend → LLM-Anbieter über REST')).toBeInTheDocument()

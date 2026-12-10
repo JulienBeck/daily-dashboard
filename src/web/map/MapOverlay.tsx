@@ -5,7 +5,7 @@ import '../questlog-fonts.css'
 import '../questlog/questlog.css'
 import type { Lang } from '../i18n.js'
 import { rustle } from '../rustle.js'
-import { fetchMap, knownMap } from './data.js'
+import { fetchMap, inLanguage, knownMap } from './data.js'
 import { MapView } from './MapView.js'
 import { mapStrings } from './strings.js'
 
@@ -53,7 +53,8 @@ export default function MapOverlay({ lang, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
-  const title = state && 'map' in state ? state.map.title : strings.loading
+  const shown = state && 'map' in state ? inLanguage(state.map, lang) : null
+  const title = shown ? shown.title : strings.loading
 
   return createPortal(
     <div className="ql ql-map" role="dialog" aria-modal="true" aria-label={title}>
@@ -64,14 +65,14 @@ export default function MapOverlay({ lang, onClose }: Props) {
             ×
           </button>
           <div className="titlebar">
-            <h1>{state && 'map' in state ? title : null}</h1>
+            <h1>{shown ? title : null}</h1>
           </div>
           <div className="map-sheet">
-            {state && 'map' in state ? (
-              <MapView map={state.map} strings={strings} reducedMotion={reducedMotion} />
+            {shown ? (
+              <MapView map={shown} strings={strings} reducedMotion={reducedMotion} />
             ) : (
               <p role="status" className="ql-map-status">
-                {state ? strings.failed(state.error) : strings.loading}
+                {state && 'error' in state ? strings.failed(state.error) : strings.loading}
               </p>
             )}
           </div>

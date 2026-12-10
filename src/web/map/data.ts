@@ -1,5 +1,6 @@
 import type { MapPayload } from '../../shared/map.js'
 import { getMap } from '../api.js'
+import type { Lang } from '../i18n.js'
 
 let latest: MapPayload | null = null
 let pending: Promise<MapPayload> | null = null
@@ -21,6 +22,22 @@ export function fetchMap(): Promise<MapPayload> {
     },
   )
   return pending
+}
+
+const translated = new WeakMap<MapPayload, Map<Lang, MapPayload>>()
+
+export function inLanguage(map: MapPayload, lang: Lang): MapPayload {
+  const known = translated.get(map) ?? new Map<Lang, MapPayload>()
+  translated.set(map, known)
+  const cached = known.get(lang)
+  if (cached) return cached
+  const shown = {
+    ...map,
+    title: map.titles?.[lang] ?? map.title,
+    islands: map.islands.map((island) => ({ ...island, label: island.labels?.[lang] ?? island.label })),
+  }
+  known.set(lang, shown)
+  return shown
 }
 
 /** The chart as last fetched, to show at once while a fresh copy is on its way. */

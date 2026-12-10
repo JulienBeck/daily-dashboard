@@ -397,7 +397,7 @@ function ChartView({ map, strings, reducedMotion, width }: Props & { width: numb
             {...HALO}
             data-beyond={far.id}
           >
-            {strings.beyond(far.label)}
+            {`${far.label} →`}
           </text>
         ))}
 

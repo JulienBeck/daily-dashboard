@@ -610,18 +610,22 @@ Questlog selbst. Geschlossen wird sie mit demselben roten Knopf oben rechts oder
 Questlog darunter bleibt dabei offen.
 
 Gezeichnet wird eine Pergamentkarte: **Inseln** sind Komponenten, **Häfen** ihre Schnittstellen,
-**Schiffsrouten** verbinden die Häfen zweier Inseln, die miteinander sprechen. Das Schiff zeigt
-die Schnittstelle:
+**Schiffsrouten** verbinden die Häfen zweier Inseln, die miteinander sprechen. Schiff und
+Hafenform zeigen die Schnittstelle, beschriftet ist der Hafen nicht — die Legende unten rechts
+erklärt beides:
 
-| Schnittstelle | Schiff |
-|---|---|
-| `REST` | Schaluppe |
-| `GraphQL` | Galeone |
-| `Advanced Connector` | Raddampfer |
-| alles andere, etwa `MCP` | Kogge |
+| Schnittstelle | Schiff | Hafen |
+|---|---|---|
+| `REST` | Schaluppe | Steg |
+| `GraphQL` | Galeone | Kranhafen |
+| `Advanced Connector` | Raddampfer | Kaimauer |
+| `MCP` | Automatenschiff | Funkfeuer |
+| `JDBC`, `Storage`, `WAL` | Kogge | Speicherhafen |
+| alles andere, etwa `HTTP` | Kogge | Ankerplatz |
 
 Ein Hafen entsteht für jede Schnittstelle, die eine Insel unter `ports` anbietet oder auf einer
-Route benutzt. Wer Bewegung abgeschaltet hat (`prefers-reduced-motion`), sieht die Schiffe vor Anker
+Route benutzt. Liegen Inseln zu dicht, schiebt die Karte sie auseinander, bis zwischen zwei
+verbundenen Inseln Platz für ein Schiff ist. Wer Bewegung abgeschaltet hat (`prefers-reduced-motion`), sieht die Schiffe vor Anker
 in der Mitte ihrer Route.
 
 **Was auf der Karte steht, gehört in die Konfiguration, nicht hierher** — dieses Repository ist
@@ -630,18 +634,21 @@ in der Mitte ihrer Route.
 ```json
 {
   "map": {
-    "title": "Karte der bekannten Inseln",
+    "title": { "de": "Karte der bekannten Inseln", "en": "Chart of the known isles" },
     "islands": [
       { "id": "core", "label": "Kernsystem", "x": 0.5, "y": 0.5, "size": 1.5, "ports": ["REST", "GraphQL"] },
-      { "id": "ui", "label": "Oberfläche" }
+      { "id": "ui", "label": { "de": "Oberfläche", "en": "Front end" } },
+      { "id": "cloud", "label": "Cloud", "y": 0.3, "beyond": true }
     ],
-    "routes": [{ "from": "ui", "to": "core", "via": "GraphQL", "label": "Suche" }]
+    "routes": [{ "from": "ui", "to": "core", "via": "GraphQL", "label": "Suche" }, { "from": "core", "to": "cloud", "via": "REST" }]
   }
 }
 ```
 
 | Schlüssel | Wirkung |
 |---|---|
+| `map.title`, `map.islands[].label` | Text oder `{ "de": …, "en": … }`; gezeigt wird die Sprache des Boards, fehlt sie, die andere. Ohne `label` steht die `id` auf der Insel |
+| `map.islands[].beyond` | `true`: Land jenseits der Karte. Keine Insel, ihre Routen fahren rechts aus dem Bild und verblassen; `y` sagt, wo |
 | `map.islands[].x` / `y` | Lage zwischen 0 und 1 innerhalb des Kartenrands. Fehlt sie, kommt die Insel mit den meisten Routen in die Mitte, der Rest auf einen Ring darum |
 | `map.islands[].size` | Größe, Vorgabe 1, höchstens 3 |
 | `map.islands[].ports` | angebotene Schnittstellen — auch ohne Route bekommen sie einen Hafen |

@@ -12,7 +12,6 @@ export interface MapStrings {
   harbourHeading: string
   harbours: Record<HarbourKind, string>
   harbour: (protocol: string, island: string) => string
-  beyond: (land: string) => string
   route: (from: string, to: string, via: string) => string
   close: string
 }
@@ -40,7 +39,6 @@ const de: MapStrings = {
     anchorage: 'Ankerplatz',
   },
   harbour: (protocol, island) => `${protocol}-Hafen von ${island}`,
-  beyond: (land) => `nach ${land} →`,
   route: (from, to, via) => `${from} → ${to} über ${via}`,
   close: 'Karte einrollen',
 }
@@ -68,7 +66,6 @@ const en: MapStrings = {
     anchorage: 'Anchorage',
   },
   harbour: (protocol, island) => `${protocol} harbour of ${island}`,
-  beyond: (land) => `to ${land} →`,
   route: (from, to, via) => `${from} → ${to} via ${via}`,
   close: 'Roll up the chart',
 }
