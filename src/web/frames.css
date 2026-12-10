@@ -156,3 +156,77 @@ body {
     inset 0 0 0 1px rgba(0, 0, 0, 0.7),
     inset 0 3px 6px rgba(0, 0, 0, 0.75);
 }
+
+/* The questlog's medallion (questlog.css, .ql .portrait) for the windows on the
+   board: hangs over the top-left corner in the same metal rim. The artwork
+   comes in as --medallion-art; swap the file to change the picture. */
+.medallion {
+  position: absolute;
+  left: -17px;
+  top: -18px;
+  width: 68px;
+  height: 68px;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background:
+    var(--medallion-art, none) padding-box center / 100% no-repeat,
+    linear-gradient(160deg, #8c858c 0%, #645a55 24%, #2d2b29 54%, #5e6465 80%, #767b7d 100%) border-box #0a0703;
+  box-shadow:
+    0 0 0 1px #000,
+    inset 0 0 0 1px rgba(226, 232, 238, 0.22),
+    inset 2px 2px 4px rgba(0, 0, 0, 0.6),
+    0 5px 16px rgba(0, 0, 0, 0.9);
+  z-index: 3;
+}
+
+.medallion::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(150deg, rgba(255, 246, 220, 0.3) 0%, rgba(255, 246, 220, 0) 46%);
+  pointer-events: none;
+}
+
+/* The questlog's page tabs (.ql .tab): stone in a metal strip, growing out of
+   the window's right edge, gold on the open page. */
+.side-tabs {
+  position: absolute;
+  left: 100%;
+  top: 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 2;
+}
+
+.side-tab {
+  padding: 5px 12px 5px 9px;
+  border: 5px solid transparent;
+  border-left-width: 0;
+  border-image: url('./assets/questlog/strip.png') 10 / 5px stretch;
+  background-color: #2c2a27;
+  background-image:
+    linear-gradient(180deg, rgba(255, 250, 240, 0.04) 0%, rgba(0, 0, 0, 0.3) 100%),
+    var(--ql-tex-stone);
+  background-size: auto, var(--ql-tex-stone-size);
+  background-blend-mode: normal, multiply;
+  background-clip: padding-box;
+  filter: drop-shadow(3px 3px 5px rgba(0, 0, 0, 0.8));
+  color: #cfb48c;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.side-tab:hover {
+  color: #f6dca4;
+}
+
+.side-tab[aria-selected='true'] {
+  color: #ffd100;
+  background-color: var(--ql-stone);
+}

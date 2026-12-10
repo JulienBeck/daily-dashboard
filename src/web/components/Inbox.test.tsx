@@ -151,10 +151,20 @@ describe('InboxWindow', () => {
     expect(within(screen.getByRole('region', { name: 'Erhalten' })).getAllByRole('listitem')).toHaveLength(2)
   })
 
-  it('shows no arrows while everything fits on one page', () => {
+  it('keeps the arrows below but greys them out while everything fits on one page', () => {
     open(payload(Array.from({ length: PAGE_SIZE }, (_, index) => reward({ id: 10 + index }))))
 
-    expect(screen.queryByRole('navigation', { name: 'Blättern' })).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Blättern' })).toHaveTextContent('Seite 1 von 1')
+    expect(screen.getByRole('button', { name: 'Zurück' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+  })
+
+  it('wears the questlog medallion with a stack of letters in the top-left corner', () => {
+    open(payload([]))
+
+    const medallion = document.querySelector('.medallion')
+    expect(medallion).toHaveAttribute('aria-hidden', 'true')
+    expect((medallion as HTMLElement).style.getPropertyValue('--medallion-art')).toMatch(/^url\(.*letters\.jpg/)
   })
 
   it('reports nothing as seen when everything was read', () => {
@@ -201,22 +211,48 @@ describe('InboxWindow with the finished quests', () => {
     webUrl: 'https://jira.test/browse/PRO-3990',
   }
 
-  it('lists the recently finished quests below the rewards', () => {
+  it('keeps the recently finished quests on a tab of their own', () => {
     render(
-      <InboxWindow inbox={payload([])} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} completed={[finished]} />,
+      <InboxWindow inbox={payload([reward()])} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} completed={[finished]} />,
     )
+    expect(screen.queryByRole('region', { name: 'Zuletzt erledigt' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Posteingang' })).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Zuletzt erledigt' }))
 
     const section = screen.getByRole('region', { name: 'Zuletzt erledigt' })
     expect(within(section).getByRole('link', { name: /Suche liefert bei Umlauten/ })).toHaveAttribute(
       'href',
       'https://jira.test/browse/PRO-3990',
     )
-    const sections = screen.getAllByRole('region').map((entry) => entry.getAttribute('aria-label'))
-    expect(sections).toEqual(['Zu verteilen', 'Erhalten', 'Zuletzt erledigt'])
+    expect(screen.queryByRole('region', { name: 'Erhalten' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Zuletzt erledigt' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('pages the finished quests on their own, apart from the inbox', () => {
+    const quests = Array.from({ length: PAGE_SIZE + 2 }, (_, index) => ({ ...finished, key: `PRO-${4000 + index}`, title: `Erledigt ${index + 1}` }))
+    const many = Array.from({ length: PAGE_SIZE * 2 + 1 }, (_, index) => reward({ id: 10 + index, read: true }))
+    render(<InboxWindow inbox={payload(many)} error={null} onClose={vi.fn()} onOpenReward={vi.fn()} onSeen={vi.fn()} completed={quests} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    expect(screen.getByText('Seite 2 von 3')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Zuletzt erledigt' }))
+    expect(screen.getByText('Seite 1 von 2')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Zuletzt erledigt' })).getAllByRole('link')).toHaveLength(PAGE_SIZE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    const links = within(screen.getByRole('region', { name: 'Zuletzt erledigt' })).getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual([expect.stringContaining(`Erledigt ${PAGE_SIZE + 1}`), expect.stringContaining(`Erledigt ${PAGE_SIZE + 2}`)])
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Posteingang' }))
+    expect(screen.getByText('Seite 2 von 3')).toBeInTheDocument()
   })
 
   it('says the quests are still loading when the profile has not arrived', () => {
     open(payload([]))
+    fireEvent.click(screen.getByRole('tab', { name: 'Zuletzt erledigt' }))
 
     expect(within(screen.getByRole('region', { name: 'Zuletzt erledigt' })).getByText('Profil wird geladen …')).toBeInTheDocument()
   })

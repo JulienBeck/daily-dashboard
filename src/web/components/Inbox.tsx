@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
+import lettersUrl from '../assets/inbox/letters.jpg'
 import { dateFormat, useLocale, useText } from '../i18n.js'
 import { CompletedQuests } from './CompletedQuests.js'
 import { Purse } from './Purse.js'
@@ -28,6 +29,7 @@ const TEXT = {
     previous: 'Zurück',
     next: 'Weiter',
     paging: 'Blättern',
+    recent: 'Zuletzt erledigt',
     page: (at: number, of: number) => `Seite ${at} von ${of}`,
   },
   en: {
@@ -46,6 +48,7 @@ const TEXT = {
     previous: 'Prev',
     next: 'Next',
     paging: 'Pages',
+    recent: 'Recently completed',
     page: (at: number, of: number) => `Page ${at} of ${of}`,
   },
 }
@@ -169,6 +172,45 @@ function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void })
   )
 }
 
+function Pager({ current, pages, onPage }: { current: number; pages: number; onPage: (page: number) => void }) {
+  const t = useText(TEXT)
+  return (
+    <nav aria-label={t.paging} className="flex items-center justify-between border-t border-rule pt-3 text-[12px] text-ink-2">
+      <span className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label={t.previous}
+          disabled={current === 0}
+          onClick={() => onPage(current - 1)}
+          className="red-button size-7"
+        >
+          <Arrow back />
+        </button>
+        <span aria-hidden="true">{t.previous}</span>
+      </span>
+      <span className="num text-muted">{t.page(current + 1, pages)}</span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true">{t.next}</span>
+        <button
+          type="button"
+          aria-label={t.next}
+          disabled={current === pages - 1}
+          onClick={() => onPage(current + 1)}
+          className="red-button size-7"
+        >
+          <Arrow />
+        </button>
+      </span>
+    </nav>
+  )
+}
+
+type Tab = 'mail' | 'done'
+
+const pageCount = (length: number) => Math.max(1, Math.ceil(length / PAGE_SIZE))
+const pageOf = <T,>(list: readonly T[], page: number) => list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+const MEDALLION = { '--medallion-art': `url(${lettersUrl})` } as CSSProperties
+
 export function InboxWindow({
   inbox,
   error,
@@ -186,11 +228,12 @@ export function InboxWindow({
 }) {
   const t = useText(TEXT)
   const seen = useRef(false)
-  const [page, setPage] = useState(0)
+  const [tab, setTab] = useState<Tab>('mail')
+  const [pages, setPages] = useState<Record<Tab, number>>({ mail: 0, done: 0 })
   const tasks = inbox?.messages.filter((message) => message.kind === 'distribute' && !message.done) ?? []
   const rewards = inbox?.messages.filter((message) => message.kind === 'reward') ?? []
-  const pages = Math.max(1, Math.ceil(rewards.length / PAGE_SIZE))
-  const current = Math.min(page, pages - 1)
+  const counts: Record<Tab, number> = { mail: pageCount(rewards.length), done: pageCount(completed?.length ?? 0) }
+  const current = Math.min(pages[tab], counts[tab] - 1)
 
   useEffect(() => {
     if (seen.current || !inbox) return
@@ -199,15 +242,32 @@ export function InboxWindow({
     if (unread.length > 0) onSeen(unread)
   }, [inbox, onSeen])
 
+  const tabs: [Tab, string][] = [
+    ['mail', t.inbox],
+    ['done', t.recent],
+  ]
+
   return (
-    <Window label={t.inbox} onClose={onClose} className="grid grid-rows-[auto_1fr] gap-4">
-      <h2 className="m-0 text-[22px] font-semibold">{t.inbox}</h2>
-      {error ? (
+    <Window label={t.inbox} onClose={onClose} className="grid grid-rows-[auto_1fr_auto] gap-4">
+      <div className="medallion" aria-hidden="true" style={MEDALLION} />
+      <div role="tablist" aria-label={t.inbox} className="side-tabs">
+        {tabs.map(([key, name]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className="side-tab">
+            {name}
+          </button>
+        ))}
+      </div>
+      <h2 className="m-0 pl-12 text-[22px] font-semibold">{t.inbox}</h2>
+      {tab === 'done' ? (
+        <div role="tabpanel" aria-label={t.recent} className="scroller grid min-h-0 content-start pr-1">
+          <CompletedQuests quests={completed ? pageOf(completed, current) : null} />
+        </div>
+      ) : error ? (
         <p className="m-0 text-[12px] text-serious">{t.failed(error)}</p>
       ) : !inbox ? (
         <p className="m-0 text-[12px] text-muted">{t.loading}</p>
       ) : (
-        <div className="scroller grid min-h-0 content-start gap-4 pr-1">
+        <div role="tabpanel" aria-label={t.inbox} className="scroller grid min-h-0 content-start pr-1">
           <div
             data-sheet
             className="parchment grid gap-4 rounded-[4px] border border-black/60 p-3 shadow-[inset_0_0_14px_rgba(60,35,10,0.45)]"
@@ -230,45 +290,16 @@ export function InboxWindow({
                 <p className="m-0 text-[12px] text-muted">{t.nothingReceived}</p>
               ) : (
                 <ul className="m-0 grid list-none gap-1.5 p-0">
-                  {rewards.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map((message) => (
+                  {pageOf(rewards, current).map((message) => (
                     <Row key={message.id} message={message} onOpen={() => onOpenReward(message.quest.key)} />
                   ))}
                 </ul>
               )}
-              {pages > 1 ? (
-                <nav aria-label={t.paging} className="mt-2 flex items-center justify-between text-[12px] text-ink-2">
-                  <span className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label={t.previous}
-                      disabled={current === 0}
-                      onClick={() => setPage(current - 1)}
-                      className="red-button size-7"
-                    >
-                      <Arrow back />
-                    </button>
-                    <span aria-hidden="true">{t.previous}</span>
-                  </span>
-                  <span className="num text-muted">{t.page(current + 1, pages)}</span>
-                  <span className="flex items-center gap-1.5">
-                    <span aria-hidden="true">{t.next}</span>
-                    <button
-                      type="button"
-                      aria-label={t.next}
-                      disabled={current === pages - 1}
-                      onClick={() => setPage(current + 1)}
-                      className="red-button size-7"
-                    >
-                      <Arrow />
-                    </button>
-                  </span>
-                </nav>
-              ) : null}
             </section>
           </div>
-          <CompletedQuests quests={completed} />
         </div>
       )}
+      <Pager current={current} pages={counts[tab]} onPage={(page) => setPages((all) => ({ ...all, [tab]: page }))} />
     </Window>
   )
 }
