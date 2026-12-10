@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MapPayload } from '../../shared/map.js'
 import { HEIGHT, layout, WIDTH } from './layout.js'
-import { INNER, openWater } from './sea.js'
+import { INNER, openWater, quietestEdge } from './sea.js'
 
 const chart: MapPayload = {
   title: 'Seekarte',
@@ -45,5 +45,37 @@ describe('openWater', () => {
   it('skips a drawing there is no room for', () => {
     const everything = { x: 0, y: 0, w: WIDTH, h: HEIGHT }
     expect(openWater(placed, [everything], [{ w: 60, h: 60 }])).toEqual([null])
+  })
+})
+
+describe('quietestEdge', () => {
+  const size = { w: 300, h: 160 }
+  const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+  it('sets the legend along the top or bottom edge where it covers no island', () => {
+    const crowded = layout({
+      ...chart,
+      islands: [0, 0.25, 0.5, 0.75, 1].map((x) => ({ id: `shore${x}`, label: 'S', x, y: 1, size: 1.5, ports: [] })),
+      routes: [],
+    })
+    const legend = quietestEdge(crowded, [], size)
+
+    expect(legend.y).toBeLessThan(HEIGHT / 2)
+    for (const island of crowded.islands) {
+      const dx = Math.max(legend.x - island.x, 0, island.x - legend.x - legend.w)
+      const dy = Math.max(legend.y - island.y, 0, island.y - legend.y - legend.h)
+      expect(Math.hypot(dx, dy)).toBeGreaterThan(island.r)
+    }
+  })
+
+  it('stays out of the boxes kept for the title and the wind rose', () => {
+    const kept = [
+      { x: 0, y: 0, w: WIDTH, h: 300 },
+      { x: 0, y: 600, w: 900, h: 400 },
+    ]
+    const legend = quietestEdge(layout({ ...chart, islands: [], routes: [] }), kept, size)
+
+    for (const box of kept) expect(overlaps(legend, box)).toBe(false)
   })
 })

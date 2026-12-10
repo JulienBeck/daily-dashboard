@@ -180,6 +180,22 @@ describe('layout', () => {
     expect(new Set(placed.islands.flatMap((entry) => entry.features.map((feature) => feature.kind))).size).toBeGreaterThan(2)
   })
 
+  it('dresses the north in snow and firs, the middle in forest, the south in sand and cacti', () => {
+    const kinds = (id: string) => placed.islands.find((entry) => entry.id === id)!.features.map((feature) => feature.kind)
+    const north = kinds('clm')
+    const middle = kinds('al')
+    const south = kinds('chat')
+
+    expect(north).toContain('snowpeak')
+    expect(north).toContain('fir')
+    expect(north.every((kind) => ['snowpeak', 'fir', 'hill'].includes(kind))).toBe(true)
+    expect(middle.filter((kind) => kind === 'tree').length).toBeGreaterThan(middle.length / 2)
+    expect(middle.every((kind) => ['peak', 'tree', 'hill'].includes(kind))).toBe(true)
+    expect(south).toContain('cactus')
+    expect(south).toContain('dune')
+    expect(south.every((kind) => ['dune', 'cactus', 'palm', 'hill'].includes(kind))).toBe(true)
+  })
+
   it('keeps the unnamed rocks off every route', () => {
     const lanes = placed.routes.flatMap((entry) => samplePath(entry.path, 40))
     expect(placed.islets.length).toBeGreaterThan(0)

@@ -4,7 +4,7 @@ import { shipFor, type ShipKind } from '../../shared/map.js'
 import { FeatureMark, INK, LesserRose, PAPER, RED, Rhumbs, Serpent, Waves, WindRose } from './art.js'
 import { hash, HEIGHT, labelSize, layout, type Layout, type PlacedRoute, WIDTH } from './layout.js'
 import { Age, Frame, PaperDefs, Parchment } from './paper.js'
-import { INNER, openWater, type Rect } from './sea.js'
+import { INNER, openWater, quietestEdge, type Rect } from './sea.js'
 import { Ship } from './ships.js'
 import type { MapStrings } from './strings.js'
 
@@ -13,7 +13,7 @@ const HALO = { stroke: 'rgba(239,223,182,0.9)', strokeWidth: 4, paintOrder: 'str
 
 const roseAt = (width: number) => ({ x: width - INNER - 104, y: INNER + 104, size: 62 })
 const LEGEND_WIDTH = 480
-const LEGEND_INSET = INNER + 16
+export const LEGEND_SCALE = 0.62
 const legendHeight = (rows: number) => 62 + rows * 48
 const SERPENT = 1.25
 /** The chart stretches to the shape of its window, within reason: from square to very wide. */
@@ -217,7 +217,7 @@ function Banner({ title, x, y }: { title: string; x: number; y: number }) {
 }
 
 /** The legend as a cartouche: double rule, corner notches, its heading set between two flourishes. */
-function Legend({ protocols, strings }: { protocols: string[]; strings: MapStrings }) {
+function Legend({ protocols, strings, at }: { protocols: string[]; strings: MapStrings; at: Rect }) {
   const kinds = new Map<ShipKind, string[]>()
   for (const protocol of protocols) {
     const kind = shipFor(protocol)
@@ -229,7 +229,7 @@ function Legend({ protocols, strings }: { protocols: string[]; strings: MapStrin
   const notch = 12
   const outline = `M${notch} 0H${w - notch}A${notch} ${notch} 0 0 0 ${w} ${notch}V${height - notch}A${notch} ${notch} 0 0 0 ${w - notch} ${height}H${notch}A${notch} ${notch} 0 0 0 0 ${height - notch}V${notch}A${notch} ${notch} 0 0 0 ${notch} 0Z`
   return (
-    <g transform={`translate(${LEGEND_INSET} ${HEIGHT - LEGEND_INSET - height})`} aria-label={strings.legend}>
+    <g transform={`translate(${at.x} ${at.y}) scale(${LEGEND_SCALE})`} aria-label={strings.legend} data-legend-box>
       <path d={outline} fill="rgba(241,227,189,0.93)" stroke={INK} strokeWidth="1.6" transform="translate(3 4)" opacity="0.25" />
       <path d={outline} fill="rgba(241,227,189,0.93)" stroke={INK} strokeWidth="1.6" />
       <path d={outline} fill="none" stroke={INK} strokeWidth="0.6" transform={`translate(7 7) scale(${(w - 14) / w} ${(height - 14) / height})`} />
@@ -271,6 +271,7 @@ interface Props {
 interface Chart {
   placed: Layout
   decor: Decor
+  legend: Rect | null
 }
 
 const charts = new WeakMap<MapPayload, Map<number, Chart>>()
@@ -284,13 +285,15 @@ function chartFor(map: MapPayload, width: number): Chart {
   const placed = layout(map, width)
   const legendRows = new Set(placed.protocols.map(shipFor)).size
   const rose = roseAt(width)
-  const height = legendHeight(legendRows)
-  const reserved: Rect[] = [
+  const fixed: Rect[] = [
     { x: rose.x - 110, y: rose.y - 120, w: 220, h: 230 },
     { x: INNER, y: INNER, w: map.title.length * 16 + 200, h: 90 },
-    ...(legendRows ? [{ x: LEGEND_INSET - 10, y: HEIGHT - LEGEND_INSET - height - 10, w: LEGEND_WIDTH + 20, h: height + 20 }] : []),
   ]
-  const chart = { placed, decor: decorFor(placed, reserved) }
+  const legend = legendRows
+    ? quietestEdge(placed, fixed, { w: LEGEND_WIDTH * LEGEND_SCALE, h: legendHeight(legendRows) * LEGEND_SCALE })
+    : null
+  const reserved = legend ? [...fixed, { x: legend.x - 10, y: legend.y - 10, w: legend.w + 20, h: legend.h + 20 }] : fixed
+  const chart = { placed, decor: decorFor(placed, reserved), legend }
   known.set(width, chart)
   return chart
 }
@@ -306,7 +309,7 @@ export function MapView(props: Props) {
 }
 
 function ChartView({ map, strings, reducedMotion, width }: Props & { width: number }) {
-  const { placed, decor } = useMemo(() => chartFor(map, width), [map, width])
+  const { placed, decor, legend } = useMemo(() => chartFor(map, width), [map, width])
   const labelOf = (id: string) => placed.islands.find((island) => island.id === id)?.label ?? id
 
   return (
@@ -373,7 +376,7 @@ function ChartView({ map, strings, reducedMotion, width }: Props & { width: numb
         ))}
 
         <Banner title={map.title} x={INNER + 54} y={INNER + 14} />
-        {placed.protocols.length > 0 ? <Legend protocols={placed.protocols} strings={strings} /> : null}
+        {legend ? <Legend protocols={placed.protocols} strings={strings} at={legend} /> : null}
 
         {map.islands.length === 0 ? (
           <text x={width / 2} y={HEIGHT / 2} textAnchor="middle" fontFamily={SERIF} fontStyle="italic" fontSize="24" fill={INK}>

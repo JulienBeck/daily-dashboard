@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import type { Feature } from './layout.js'
 
 export const INK = '#3a2608'
@@ -7,78 +8,167 @@ const LIGHT = '#f1e3bd'
 
 const hatch = { stroke: INK, strokeWidth: 0.55, strokeLinecap: 'round', fill: 'none' } as const
 
-/** One mountain with hollow flanks, the lee side shaded and hatched. */
-function Peak({ s }: { s: number }) {
+function Peak({ s, snow = false }: { s: number; snow?: boolean }) {
   const tip = `${-s * 0.04} ${-s}`
   const lee = `C${s * 0.2} ${-s * 0.62} ${s * 0.42} ${-s * 0.25} ${s * 0.8} 0`
+  const flanks = `M${-s * 0.78} 0C${-s * 0.45} ${-s * 0.22} ${-s * 0.28} ${-s * 0.62} ${tip}${lee}`
+  const snowline = `L${s * 0.27} ${-s * 0.5}L${s * 0.12} ${-s * 0.42}L${s * 0.02} ${-s * 0.55}L${-s * 0.1} ${-s * 0.44}L${-s * 0.2} ${-s * 0.58}L${-s * 0.33} ${-s * 0.5}`
   return (
     <>
-      <path
-        d={`M${-s * 0.78} 0C${-s * 0.45} ${-s * 0.22} ${-s * 0.28} ${-s * 0.62} ${tip}${lee}Z`}
-        fill={LIGHT}
-        stroke={INK}
-        strokeWidth={0.9}
-        strokeLinejoin="round"
-      />
+      <path d={`${flanks}Z`} fill={LIGHT} stroke={INK} strokeWidth={0.9} strokeLinejoin="round" />
       <path d={`M${tip}${lee}H${s * 0.16}C${s * 0.12} ${-s * 0.35} ${s * 0.06} ${-s * 0.7} ${tip}Z`} fill="rgba(58,38,8,0.3)" />
       <path
         d={[0.3, 0.48, 0.66, 0.84].map((t) => `M${s * (0.1 + t * 0.42)} ${-s * (1 - t) + 1.2}l${s * 0.1} ${s * 0.16}`).join('')}
         {...hatch}
       />
-      <path d={`M${-s * 0.3} ${-s * 0.5}q${s * 0.12} ${-s * 0.06} ${s * 0.2} ${-s * 0.2}`} {...hatch} />
+      {snow ? (
+        <>
+          <path d={`M${tip}${snowline}Z`} fill={LIGHT} />
+          <path d={`M${snowline.slice(1)}`} {...hatch} strokeWidth={0.7} strokeLinejoin="round" />
+          <path d={[0.62, 0.7, 0.78, 0.86].map((t) => `M${-s * (0.86 - t * 0.62) + 1} ${-s * (1 - t)}l${s * 0.12} ${s * 0.05}`).join('')} {...hatch} />
+          <path d={flanks} fill="none" stroke={INK} strokeWidth={0.9} strokeLinejoin="round" />
+        </>
+      ) : (
+        <path d={`M${-s * 0.3} ${-s * 0.5}q${s * 0.12} ${-s * 0.06} ${s * 0.2} ${-s * 0.2}`} {...hatch} />
+      )}
     </>
   )
 }
 
-/** Mountains, hills, trees and palms in the manner of an engraved chart, drawn from their foot upwards. */
+function Range({ s, snow }: { s: number; snow?: boolean }) {
+  return (
+    <>
+      <g transform={`translate(${s * 0.62} ${s * 0.04}) scale(0.62)`}>
+        <Peak s={s} snow={snow} />
+      </g>
+      <Peak s={s} snow={snow} />
+    </>
+  )
+}
+
+function Hill({ s }: { s: number }) {
+  return (
+    <>
+      <path d={`M${-s * 0.9} 0Q0 ${-s * 1.25} ${s * 0.9} 0`} fill={LIGHT} stroke={INK} strokeWidth={0.85} />
+      <path d={`M${s * 0.2} ${-s * 0.4}q${s * 0.25} ${s * 0.1} ${s * 0.4} ${s * 0.35}M${s * 0.05} ${-s * 0.2}q${s * 0.2} ${s * 0.08} ${s * 0.3} ${s * 0.2}`} {...hatch} />
+    </>
+  )
+}
+
+function Tree({ s }: { s: number }) {
+  return (
+    <>
+      <path d={`M0 0V${-s * 0.6}`} stroke={INK} strokeWidth={0.9} />
+      <path
+        d={`M0 ${-s * 0.55}c${-s * 0.75} 0 ${-s * 0.85} ${-s * 0.75} ${-s * 0.35} ${-s * 0.95}c${s * 0.05} ${-s * 0.55} ${s * 0.75} ${-s * 0.55} ${s * 0.75} ${-s * 0.05}c${s * 0.45} ${s * 0.2} ${s * 0.3} ${s * 0.95} ${-s * 0.4} ${s}z`}
+        fill="rgba(110,120,60,0.45)"
+        stroke={INK}
+        strokeWidth={0.8}
+      />
+      <path d={`M${s * 0.15} ${-s * 0.9}q${s * 0.2} ${s * 0.15} ${s * 0.15} ${s * 0.4}`} {...hatch} />
+    </>
+  )
+}
+
+function Palm({ s }: { s: number }) {
+  return (
+    <>
+      <path d={`M0 0Q${s * 0.12} ${-s * 0.5} ${-s * 0.1} ${-s}`} stroke={INK} strokeWidth={1} fill="none" />
+      <path
+        d={[
+          [-0.75, -0.7],
+          [-0.55, -1.25],
+          [0.15, -1.3],
+          [0.65, -0.85],
+          [0.55, -0.55],
+        ]
+          .map(([dx, dy]) => `M${-s * 0.1} ${-s}q${(dx! * s) / 2} ${-s * 0.25} ${dx! * s} ${(dy! + 1) * s}`)
+          .join('')}
+        stroke={INK}
+        strokeWidth={0.9}
+        fill="none"
+        strokeLinecap="round"
+      />
+    </>
+  )
+}
+
+const TIERS = [
+  { top: 0.5, foot: 0.18, w: 0.42 },
+  { top: 0.72, foot: 0.4, w: 0.34 },
+  { top: 1, foot: 0.62, w: 0.25 },
+]
+
+function Fir({ s }: { s: number }) {
+  return (
+    <>
+      <path d={`M0 0V${-s * 0.2}`} stroke={INK} strokeWidth={0.9} />
+      {TIERS.map(({ top, foot, w }) => (
+        <path
+          key={top}
+          d={`M0 ${-s * top}L${-s * w} ${-s * foot}Q0 ${-s * (foot - 0.06)} ${s * w} ${-s * foot}Z`}
+          fill={LIGHT}
+          stroke={INK}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+      ))}
+      <path d={TIERS.map(({ top, foot, w }) => `M${s * 0.04} ${-s * (top - 0.06)}L${s * w * 0.75} ${-s * (foot + 0.02)}`).join('')} {...hatch} />
+    </>
+  )
+}
+
+function Cactus({ s }: { s: number }) {
+  const w = s * 0.2
+  const body = `M0 0V${-s}M0 ${-s * 0.38}H${-s * 0.3}V${-s * 0.72}M0 ${-s * 0.52}H${s * 0.28}V${-s * 0.82}`
+  return (
+    <>
+      <path d={body} stroke={INK} strokeWidth={w + 1.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d={body} stroke={LIGHT} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d={`M${w * 0.2} ${-s * 0.05}V${-s * 0.92}M${s * 0.3} ${-s * 0.56}V${-s * 0.76}M${-s * 0.35} 0H${s * 0.35}`} {...hatch} />
+    </>
+  )
+}
+
+const GRAINS = [
+  [-0.7, -0.2],
+  [-0.45, -0.38],
+  [-0.25, -0.15],
+  [-0.05, -0.5],
+  [0.1, -0.25],
+  [-0.9, -0.08],
+]
+
+function Dune({ s }: { s: number }) {
+  const crest = `${s * 0.35} ${-s * 0.85}`
+  return (
+    <>
+      <path d={`M${-s * 1.3} 0Q${-s * 0.4} ${-s * 0.95} ${crest}Q${s * 0.75} ${-s * 0.4} ${s * 1.1} 0Z`} fill={LIGHT} stroke={INK} strokeWidth={0.8} strokeLinejoin="round" />
+      <path d={`M${crest}Q${s * 0.5} ${-s * 0.35} ${s * 0.4} 0L${s * 1.1} 0Q${s * 0.75} ${-s * 0.4} ${crest}Z`} fill="rgba(58,38,8,0.3)" />
+      {GRAINS.map(([dx, dy]) => (
+        <circle key={`${dx}:${dy}`} cx={dx! * s} cy={dy! * s} r={0.45} fill={INK} />
+      ))}
+    </>
+  )
+}
+
+const MARKS: Record<Feature['kind'], (props: { s: number }) => ReactElement> = {
+  peak: ({ s }) => <Range s={s} />,
+  snowpeak: ({ s }) => <Range s={s} snow />,
+  hill: Hill,
+  tree: Tree,
+  palm: Palm,
+  fir: Fir,
+  cactus: Cactus,
+  dune: Dune,
+}
+
 export function FeatureMark({ feature }: { feature: Feature }) {
   const { kind, x, y, size: s, flip } = feature
-  const mirror = flip ? -1 : 1
+  const Mark = MARKS[kind]
   return (
-    <g transform={`translate(${x} ${y}) scale(${mirror} 1)`} data-feature={kind}>
-      {kind === 'peak' ? (
-        <>
-          <g transform={`translate(${s * 0.62} ${s * 0.04}) scale(0.62)`}>
-            <Peak s={s} />
-          </g>
-          <Peak s={s} />
-        </>
-      ) : kind === 'hill' ? (
-        <>
-          <path d={`M${-s * 0.9} 0Q0 ${-s * 1.25} ${s * 0.9} 0`} fill={LIGHT} stroke={INK} strokeWidth={0.85} />
-          <path d={`M${s * 0.2} ${-s * 0.4}q${s * 0.25} ${s * 0.1} ${s * 0.4} ${s * 0.35}M${s * 0.05} ${-s * 0.2}q${s * 0.2} ${s * 0.08} ${s * 0.3} ${s * 0.2}`} {...hatch} />
-        </>
-      ) : kind === 'tree' ? (
-        <>
-          <path d={`M0 0V${-s * 0.6}`} stroke={INK} strokeWidth={0.9} />
-          <path
-            d={`M0 ${-s * 0.55}c${-s * 0.75} 0 ${-s * 0.85} ${-s * 0.75} ${-s * 0.35} ${-s * 0.95}c${s * 0.05} ${-s * 0.55} ${s * 0.75} ${-s * 0.55} ${s * 0.75} ${-s * 0.05}c${s * 0.45} ${s * 0.2} ${s * 0.3} ${s * 0.95} ${-s * 0.4} ${s * 1}z`}
-            fill="rgba(110,120,60,0.45)"
-            stroke={INK}
-            strokeWidth={0.8}
-          />
-          <path d={`M${s * 0.15} ${-s * 0.9}q${s * 0.2} ${s * 0.15} ${s * 0.15} ${s * 0.4}`} {...hatch} />
-        </>
-      ) : (
-        <>
-          <path d={`M0 0Q${s * 0.12} ${-s * 0.5} ${-s * 0.1} ${-s}`} stroke={INK} strokeWidth={1} fill="none" />
-          <path
-            d={[
-              [-0.75, -0.7],
-              [-0.55, -1.25],
-              [0.15, -1.3],
-              [0.65, -0.85],
-              [0.55, -0.55],
-            ]
-              .map(([dx, dy]) => `M${-s * 0.1} ${-s}q${(dx! * s) / 2} ${-s * 0.25} ${dx! * s} ${(dy! + 1) * s}`)
-              .join('')}
-            stroke={INK}
-            strokeWidth={0.9}
-            fill="none"
-            strokeLinecap="round"
-          />
-        </>
-      )}
+    <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`} data-feature={kind}>
+      <Mark s={s} />
     </g>
   )
 }

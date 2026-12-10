@@ -12,7 +12,11 @@ export interface Point {
   y: number
 }
 
-export type FeatureKind = 'peak' | 'hill' | 'tree' | 'palm'
+export type FeatureKind = 'peak' | 'hill' | 'tree' | 'palm' | 'snowpeak' | 'fir' | 'cactus' | 'dune'
+
+export type Climate = 'north' | 'middle' | 'south'
+
+export const climateOf = (y: number): Climate => (y < HEIGHT * 0.36 ? 'north' : y > HEIGHT * 0.64 ? 'south' : 'middle')
 
 /** A small ink drawing on an island; x and y mark the foot of it. */
 export interface Feature {
@@ -150,21 +154,37 @@ function features(island: PlacedIsland, harbours: Harbour[]): Feature[] {
   const half = island.label.length * size * 0.29 + 6
   const label = { x0: island.x - half, x1: island.x + half, y0: island.y - size, y1: island.y + 12 }
   const range = rand() * TAU
-  const wanted = Math.round(5 + (island.r / BASE_RADIUS) ** 2 * 8)
+  const climate = climateOf(island.y)
+  const wanted = Math.round((5 + (island.r / BASE_RADIUS) ** 2 * 8) * (climate === 'middle' ? 1.6 : 1))
   const placed: Feature[] = []
   for (let tries = 0; tries < 400 && placed.length < wanted; tries++) {
     const angle = rand() * TAU
     const mountainous = Math.abs(normalise(angle - range)) < 1.25
-    const kind: FeatureKind = mountainous
-      ? rand() < 0.75 ? 'peak' : 'hill'
-      : rand() < 0.45 ? 'tree' : rand() < 0.5 ? 'palm' : 'hill'
-    const height = kind === 'peak' ? between(rand, 12, 18) : kind === 'palm' ? between(rand, 9, 12) : kind === 'hill' ? between(rand, 7, 10) : between(rand, 5.5, 7.5)
+    const roll = rand()
+    const kind: FeatureKind =
+      climate === 'north'
+        ? mountainous ? (roll < 0.85 ? 'snowpeak' : 'hill') : roll < 0.6 ? 'fir' : roll < 0.85 ? 'snowpeak' : 'hill'
+        : climate === 'south'
+          ? mountainous ? (roll < 0.7 ? 'dune' : 'hill') : roll < 0.5 ? 'cactus' : roll < 0.8 ? 'palm' : 'dune'
+          : mountainous ? (roll < 0.6 ? 'peak' : 'hill') : roll < 0.85 ? 'tree' : 'hill'
+    const height =
+      kind === 'peak'
+        ? between(rand, 12, 18)
+        : kind === 'snowpeak'
+          ? between(rand, 10, 15)
+          : kind === 'palm' || kind === 'fir' || kind === 'cactus'
+            ? between(rand, 8, 12)
+            : kind === 'hill'
+              ? between(rand, 7, 10)
+              : kind === 'dune'
+                ? between(rand, 5, 8)
+                : between(rand, 5.5, 7.5)
     const reach = between(rand, 0.15, 0.85) * radiusAt(island, angle)
     const x = island.x + Math.cos(angle) * reach
     const y = island.y + Math.sin(angle) * reach
     const inland = (px: number, py: number) =>
       Math.hypot(px - island.x, py - island.y) < radiusAt(island, Math.atan2(py - island.y, px - island.x)) - 7
-    const spread = height * (kind === 'peak' ? 1.2 : 0.8)
+    const spread = height * (kind === 'peak' || kind === 'snowpeak' ? 1.2 : kind === 'dune' ? 1.4 : 0.8)
     if (!inland(x - spread, y) || !inland(x + spread, y) || !inland(x, y - height)) continue
     if (x + spread > label.x0 && x - spread < label.x1 && y > label.y0 && y - height < label.y1) continue
     if (harbours.some((harbour) => Math.hypot(harbour.x - x, harbour.y - y) < 18)) continue
