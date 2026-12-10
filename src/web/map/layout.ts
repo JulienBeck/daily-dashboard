@@ -199,46 +199,78 @@ function beside(spot: Point & { angle: number }, sign: 1 | -1): LabelSpot['besid
   }
 }
 
-const curve = (path: string) => {
-  const [ax, ay, cx, cy, bx, by] = (path.match(/-?[\d.]+/g) ?? []).map(Number) as [number, number, number, number, number, number]
-  return { a: { x: ax, y: ay }, c: { x: cx, y: cy }, b: { x: bx, y: by } }
+interface Segment {
+  a: Point
+  c: Point
+  b: Point
 }
 
-function sampleQuadratic(path: string, count: number): Point[] {
-  const { a, c, b } = curve(path)
-  return Array.from({ length: count + 1 }, (_, i) => quadraticAt(a, c, b, i / count))
+export function segmentsOf(path: string): Segment[] {
+  const numbers = (path.match(/-?[\d.]+/g) ?? []).map(Number)
+  const segments: Segment[] = []
+  let a = { x: numbers[0]!, y: numbers[1]! }
+  for (let i = 2; i + 3 < numbers.length; i += 4) {
+    const b = { x: numbers[i + 2]!, y: numbers[i + 3]! }
+    segments.push({ a, c: { x: numbers[i]!, y: numbers[i + 1]! }, b })
+    a = b
+  }
+  return segments
 }
+
+const pathOf = (start: Point, rest: { c: Point; b: Point }[]) =>
+  `M${f(start.x)} ${f(start.y)}${rest.map(({ c, b }) => `Q${f(c.x)} ${f(c.y)} ${f(b.x)} ${f(b.y)}`).join('')}`
+
+function reversed(path: string): string {
+  const segments = segmentsOf(path).reverse()
+  return pathOf(segments[0]!.b, segments.map(({ a, c }) => ({ c, b: a })))
+}
+
+export function pointAlong(path: string, t: number): Point & { angle: number } {
+  const segments = segmentsOf(path)
+  const scaled = Math.min(Math.max(t, 0), 1) * segments.length
+  const index = Math.min(segments.length - 1, Math.floor(scaled))
+  const { a, c, b } = segments[index]!
+  return quadraticAt(a, c, b, scaled - index)
+}
+
+export function samplePath(path: string, count: number): Point[] {
+  return segmentsOf(path).flatMap(({ a, c, b }, index) =>
+    Array.from({ length: count + (index === 0 ? 1 : 0) }, (_, i) => quadraticAt(a, c, b, (i + (index === 0 ? 0 : 1)) / count)),
+  )
+}
+
+const lengthOf = (path: string) =>
+  samplePath(path, 16).reduce((sum, p, i, all) => (i === 0 ? 0 : sum + Math.hypot(p.x - all[i - 1]!.x, p.y - all[i - 1]!.y)), 0)
 
 /**
  * The first spot from the middle outwards where the whole label lies over open water: off every island,
  * clear of harbours and of other routes. On a steep route both sides of the line are tried.
  */
 function labelSpot(path: string, text: string | null, islands: PlacedIsland[], harbours: Harbour[], lanes: Point[]): LabelSpot {
-  const { a, c, b } = curve(path)
-  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const length = lengthOf(path) || 1
   const width = (text?.length ?? 0) * LABEL_WIDTH
   const free = (p: Point) =>
     !islands.some((island) => Math.hypot(p.x - island.x, p.y - island.y) < radiusAt(island, Math.atan2(p.y - island.y, p.x - island.x)) + 10) &&
     !harbours.some((harbour) => Math.hypot(p.x - harbour.x, p.y - harbour.y) < 36) &&
     !lanes.some((lane) => Math.hypot(p.x - lane.x, p.y - lane.y) < 12)
   const covered = (t: number, sign: 1 | -1): Point[] => {
-    const level = beside(quadraticAt(a, c, b, t), sign)
+    const level = beside(pointAlong(path, t), sign)
     if (!level) {
       const reach = width / 2 / length
-      return [-1, -0.5, 0, 0.5, 1].map((k) => quadraticAt(a, c, b, t + k * reach))
+      return [-1, -0.5, 0, 0.5, 1].map((k) => pointAlong(path, t + k * reach))
     }
     const left = level.anchor === 'start' ? level.x : level.anchor === 'end' ? level.x - width : level.x - width / 2
     return [0, 0.25, 0.5, 0.75, 1].map((k) => ({ x: left + k * width, y: level.y }))
   }
   const choices = [0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.22, 0.78].flatMap((t) => [1, -1].map((sign) => ({ t, sign: sign as 1 | -1 })))
   const { t, sign } = choices.find((choice) => covered(choice.t, choice.sign).every(free)) ?? { t: 0.5, sign: 1 }
-  const spot = quadraticAt(a, c, b, t)
+  const spot = pointAlong(path, t)
   return { x: f(spot.x), y: f(spot.y), angle: f(spot.angle), t, beside: beside(spot, sign) }
 }
 
 /** A few unnamed rocks off the quiet side of each island, clear of every route and every other coast. */
 function islets(islands: PlacedIsland[], harbours: Harbour[], routes: PlacedRoute[], width: number): Islet[] {
-  const lanes = routes.flatMap((route) => sampleQuadratic(route.path, 24))
+  const lanes = routes.flatMap((route) => samplePath(route.path, 24))
   const result: Islet[] = []
   for (const island of islands) {
     const rand = random(hash(`${island.id}:islets`))
@@ -321,6 +353,142 @@ function quadraticAt(a: Point, c: Point, b: Point, t: number): Point & { angle: 
   return { x, y, angle: (Math.atan2(dy, dx) * 180) / Math.PI }
 }
 
+const CLEARANCE = 10
+const HARBOUR_ZONE = 14
+const CELL = 14
+
+interface Sea {
+  width: number
+  islands: PlacedIsland[]
+}
+
+const insideCoast = (p: Point, island: PlacedIsland, margin: number) =>
+  Math.hypot(p.x - island.x, p.y - island.y) < radiusAt(island, Math.atan2(p.y - island.y, p.x - island.x)) + margin
+
+const onChart = (p: Point, sea: Sea) => p.x > 30 && p.x < sea.width - 30 && p.y > 30 && p.y < HEIGHT - 30
+
+export function overWater(path: string, sea: Sea, a: Point, b: Point): boolean {
+  const points = segmentsOf(path).flatMap(({ a: from, c, b: to }) => {
+    const steps = Math.max(8, Math.ceil((Math.hypot(c.x - from.x, c.y - from.y) + Math.hypot(to.x - c.x, to.y - c.y)) / 4))
+    return Array.from({ length: steps + 1 }, (_, i) => quadraticAt(from, c, to, i / steps))
+  })
+  return points.every(
+    (p) =>
+      Math.hypot(p.x - a.x, p.y - a.y) < HARBOUR_ZONE ||
+      Math.hypot(p.x - b.x, p.y - b.y) < HARBOUR_ZONE ||
+      (onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE))),
+  )
+}
+
+const towards = (p: Point, q: Point, k: number) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k })
+
+const straight = (p: Point, q: Point) => pathOf(p, [{ c: towards(p, q, 0.5), b: q }])
+
+function waterway(start: Point, goal: Point, sea: Sea): Point[] | null {
+  const columns = Math.ceil(sea.width / CELL)
+  const rows = Math.ceil(HEIGHT / CELL)
+  const centre = (index: number) => ({ x: (index % columns) * CELL + CELL / 2, y: Math.floor(index / columns) * CELL + CELL / 2 })
+  const water = Array.from({ length: columns * rows }, (_, index) => {
+    const p = centre(index)
+    return onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE + CELL * 0.75))
+  })
+  const nearest = (p: Point) =>
+    water.reduce(
+      (best, open, index) => {
+        if (!open) return best
+        const c = centre(index)
+        const d = Math.hypot(c.x - p.x, c.y - p.y)
+        return d < best.d ? { index, d } : best
+      },
+      { index: -1, d: Infinity },
+    ).index
+  const [from, to] = [nearest(start), nearest(goal)]
+  if (from < 0 || to < 0) return null
+
+  const cost = new Map<number, number>([[from, 0]])
+  const came = new Map<number, number>()
+  const open = new Set([from])
+  const goalAt = centre(to)
+  while (open.size > 0) {
+    let current = -1
+    let lowest = Infinity
+    for (const index of open) {
+      const p = centre(index)
+      const score = cost.get(index)! + Math.hypot(p.x - goalAt.x, p.y - goalAt.y)
+      if (score < lowest) {
+        lowest = score
+        current = index
+      }
+    }
+    if (current === to) break
+    open.delete(current)
+    const [cx, cy] = [current % columns, Math.floor(current / columns)]
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const [nx, ny] = [cx + dx, cy + dy]
+      if (nx < 0 || ny < 0 || nx >= columns || ny >= rows) continue
+      const next = ny * columns + nx
+      if (!water[next]) continue
+      const step = cost.get(current)! + Math.hypot(dx, dy) * CELL
+      if (step < (cost.get(next) ?? Infinity)) {
+        cost.set(next, step)
+        came.set(next, current)
+        open.add(next)
+      }
+    }
+  }
+  if (from !== to && !came.has(to)) return null
+  const cells = [to]
+  while (cells[0] !== from) cells.unshift(came.get(cells[0]!)!)
+  return cells.map(centre)
+}
+
+function detour(a: Harbour, b: Harbour, sea: Sea): string | null {
+  const off = (harbour: Harbour) => ({
+    x: harbour.x + Math.cos(harbour.angle) * (CLEARANCE + CELL),
+    y: harbour.y + Math.sin(harbour.angle) * (CLEARANCE + CELL),
+  })
+  const [start, goal] = [off(a), off(b)]
+  const cells = waterway(start, goal, sea)
+  if (!cells) return null
+  const corners: Point[] = [a, start, ...cells, goal, b]
+  const pulled: Point[] = [a]
+  for (let at = 0; at < corners.length - 1; ) {
+    let reach = corners.length - 1
+    while (reach > at + 1 && !overWater(straight(corners[at]!, corners[reach]!), sea, a, b)) reach--
+    pulled.push(corners[reach]!)
+    at = reach
+  }
+  for (const rounding of [0.5, 0.3, 0.15, 0]) {
+    const rest: { c: Point; b: Point }[] = []
+    let from = pulled[0]!
+    for (let i = 1; i < pulled.length - 1; i++) {
+      const corner = pulled[i]!
+      const enter = towards(corner, pulled[i - 1]!, rounding)
+      const leave = towards(corner, pulled[i + 1]!, rounding)
+      if (rounding > 0) {
+        rest.push({ c: towards(from, enter, 0.5), b: enter })
+        rest.push({ c: corner, b: leave })
+        from = leave
+      } else {
+        rest.push({ c: towards(from, corner, 0.5), b: corner })
+        from = corner
+      }
+    }
+    rest.push({ c: towards(from, b, 0.5), b })
+    const path = pathOf(a, rest)
+    if (overWater(path, sea, a, b)) return path
+  }
+  return null
+}
+
+function course(a: Harbour, b: Harbour, side: number, bend: number, sea: Sea): string {
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length }
+  const bent = (k: number) => pathOf(a, [{ c: { x: (a.x + b.x) / 2 + normal.x * k * length, y: (a.y + b.y) / 2 + normal.y * k * length }, b }])
+  const tries = [bend, 0.04, 0.24, 0.34, 0.46, 0.6].flatMap((k) => [side * k, -side * k])
+  return tries.map(bent).find((path) => overWater(path, sea, a, b)) ?? detour(a, b, sea) ?? bent(side * bend)
+}
+
 export function layout(map: MapPayload, width = WIDTH): Layout {
   const at = positions(map, width)
   const islands: PlacedIsland[] = map.islands.map((island) => {
@@ -375,13 +543,9 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
     const facing = ordered[0] === route.from ? 1 : -1
     const seen = pairs.get(pair) ?? 0
     pairs.set(pair, seen + 1)
-    const length = Math.hypot(b.x - a.x, b.y - a.y)
     const side = facing * (seen % 2 === 0 ? 1 : -1) * (hash(pair) % 2 === 0 ? 1 : -1)
-    const bend = side * (0.14 + 0.1 * Math.floor(seen / 2)) * length
-    const normal = { x: -(b.y - a.y) / (length || 1), y: (b.x - a.x) / (length || 1) }
-    const control = { x: (a.x + b.x) / 2 + normal.x * bend, y: (a.y + b.y) / 2 + normal.y * bend }
-    const mid = quadraticAt(a, control, b, 0.5)
-    const path = `M${f(a.x)} ${f(a.y)}Q${f(control.x)} ${f(control.y)} ${f(b.x)} ${f(b.y)}`
+    const path = course(a, b, side, 0.14 + 0.1 * Math.floor(seen / 2), { width, islands })
+    const mid = pointAlong(path, 0.5)
     return {
       key: `${route.from}-${route.to}-${route.via}-${index}`,
       from: route.from,
@@ -390,17 +554,17 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
       label: route.label,
       ship: shipFor(route.via),
       path,
-      labelPath: b.x < a.x ? `M${f(b.x)} ${f(b.y)}Q${f(control.x)} ${f(control.y)} ${f(a.x)} ${f(a.y)}` : path,
+      labelPath: b.x < a.x ? reversed(path) : path,
       mid: { x: f(mid.x), y: f(mid.y), angle: f(mid.angle) },
       upsideDown: b.x < a.x,
-      length: f(length),
+      length: f(lengthOf(path)),
     }
   })
 
-  const lanes = courses.map((course) => sampleQuadratic(course.path, 40))
-  const routes: PlacedRoute[] = courses.map((course, index) => ({
-    ...course,
-    labelAt: labelSpot(course.path, course.label, islands, harbours, lanes.filter((_, other) => other !== index).flat()),
+  const lanes = courses.map((placed) => samplePath(placed.path, 40))
+  const routes: PlacedRoute[] = courses.map((placed, index) => ({
+    ...placed,
+    labelAt: labelSpot(placed.path, placed.label, islands, harbours, lanes.filter((_, other) => other !== index).flat()),
   }))
 
   for (const island of islands) island.features = features(island, harbours)

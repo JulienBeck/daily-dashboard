@@ -1,4 +1,4 @@
-import { HEIGHT, type Layout, type Point } from './layout.js'
+import { HEIGHT, type Layout, type Point, samplePath } from './layout.js'
 
 export interface Rect {
   x: number
@@ -39,14 +39,7 @@ const toBox = (r: Rect, x0: number, y0: number, x1: number, y1: number) => {
  * as one obstacle comes closer than the best spot found so far, so most of them cost only a few checks.
  */
 export function openWater(placed: Layout, reserved: Rect[], sizes: { w: number; h: number }[]): (Rect | null)[] {
-  const lanes = placed.routes.flatMap((route) => {
-    const [ax, ay, cx, cy, bx, by] = (route.path.match(/-?[\d.]+/g) ?? []).map(Number) as number[]
-    return Array.from({ length: 31 }, (_, i) => {
-      const t = i / 30
-      const u = 1 - t
-      return { x: u * u * ax! + 2 * u * t * cx! + t * t * bx!, y: u * u * ay! + 2 * u * t * cy! + t * t * by!, r: 26 }
-    })
-  })
+  const lanes = placed.routes.flatMap((route) => samplePath(route.path, 30).map((p) => ({ ...p, r: 26 })))
   const circles: Circle[] = [
     ...placed.islands.map((island) => ({ x: island.x, y: island.y, r: island.r * 1.35 + 30 })),
     ...placed.harbours.map((harbour) => ({ x: harbour.x, y: harbour.y, r: 40 })),

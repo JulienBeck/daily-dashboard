@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MapPayload } from '../../shared/map.js'
 import { shipFor } from '../../shared/map.js'
-import { BASE_RADIUS, HEIGHT, layout, MARGIN, radiusAt, WIDTH } from './layout.js'
+import { BASE_RADIUS, HEIGHT, layout, MARGIN, radiusAt, samplePath, WIDTH } from './layout.js'
 
 const island = (id: string, over: Partial<MapPayload['islands'][number]> = {}) => ({
   id,
@@ -25,6 +25,16 @@ const chart: MapPayload = {
   ],
   routes: [route('clm', 'al', 'Advanced Connector'), route('al', 'ki', 'REST'), route('chat', 'ki', 'REST'), route('ki', 'al', 'MCP')],
   problems: [],
+}
+
+const coastGap = (path: string, islands: ReturnType<typeof layout>['islands']) => {
+  const points = samplePath(path, 400)
+  const ends = [points[0]!, points.at(-1)!]
+  return Math.min(
+    ...points
+      .filter((p) => ends.every((end) => Math.hypot(p.x - end.x, p.y - end.y) >= 14))
+      .flatMap((p) => islands.map((entry) => Math.hypot(p.x - entry.x, p.y - entry.y) - radiusAt(entry, Math.atan2(p.y - entry.y, p.x - entry.x)))),
+  )
 }
 
 const start = (path: string) => path.match(/^M(-?[\d.]+) (-?[\d.]+)/)!.slice(1).map(Number)
@@ -171,15 +181,45 @@ describe('layout', () => {
   })
 
   it('keeps the unnamed rocks off every route', () => {
-    const lanes = placed.routes.flatMap((entry) => {
-      const [ax, ay, cx, cy, bx, by] = (entry.path.match(/-?[\d.]+/g) ?? []).map(Number) as number[]
-      return Array.from({ length: 41 }, (_, i) => {
-        const t = i / 40
-        return { x: (1 - t) ** 2 * ax! + 2 * (1 - t) * t * cx! + t * t * bx!, y: (1 - t) ** 2 * ay! + 2 * (1 - t) * t * cy! + t * t * by! }
-      })
-    })
+    const lanes = placed.routes.flatMap((entry) => samplePath(entry.path, 40))
     expect(placed.islets.length).toBeGreaterThan(0)
     for (const islet of placed.islets) expect(Math.min(...lanes.map((p) => distance(p, islet)))).toBeGreaterThan(15)
+  })
+
+  it('sails only over water, past every coast and round its own', () => {
+    const blocked: MapPayload = {
+      title: 'Riff',
+      islands: [
+        island('west', { x: 0, y: 0.5 }),
+        island('reef', { x: 0.5, y: 0.5, size: 2 }),
+        island('east', { x: 1, y: 0.5 }),
+        island('north', { x: 0.5, y: 0, ports: ['REST'] }),
+        island('south', { x: 0.5, y: 1 }),
+      ],
+      routes: [route('west', 'east', 'REST'), route('north', 'south', 'REST'), route('east', 'west', 'MCP'), route('south', 'north', 'GraphQL')],
+      problems: [],
+    }
+    for (const width of [1300, WIDTH, 2600]) {
+      const sea = layout(blocked, width)
+      for (const entry of sea.routes) expect(coastGap(entry.path, sea.islands)).toBeGreaterThan(8)
+    }
+  })
+
+  it('takes a detour where no single bend gets past the islands in between', () => {
+    const wall: MapPayload = {
+      title: 'Wall',
+      islands: [
+        island('west', { x: 0, y: 0.5 }),
+        ...Array.from({ length: 8 }, (_, index) => island(`rock${index}`, { x: 0.5, y: (index + 1) / 8, size: 1.6 })),
+        island('east', { x: 1, y: 0.5 }),
+      ],
+      routes: [route('west', 'east', 'REST')],
+      problems: [],
+    }
+    const sea = layout(wall)
+    const [passage] = sea.routes
+    expect(passage!.path.match(/Q/g)!.length).toBeGreaterThan(1)
+    expect(coastGap(passage!.path, sea.islands)).toBeGreaterThan(8)
   })
 
   it('writes route labels left to right and sets them over open water', () => {
