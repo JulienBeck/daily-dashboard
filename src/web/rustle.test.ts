@@ -36,8 +36,8 @@ function lows(samples: Float32Array) {
 
 describe('rustleSamples', () => {
   it('lasts as long as a page is opened or a chart unrolled', () => {
-    expect(rustleSamples('page', RATE, seeded(1))).toHaveLength(45600)
-    expect(rustleSamples('parchment', RATE, seeded(1))).toHaveLength(38400)
+    expect(rustleSamples('page', RATE, seeded(1))).toHaveLength(34200)
+    expect(rustleSamples('parchment', RATE, seeded(1))).toHaveLength(28800)
   })
 
   it('peaks at the set level and starts and ends in silence', () => {
@@ -83,6 +83,18 @@ describe('rustleSamples', () => {
   it('sounds brighter on newspaper than on parchment', () => {
     for (const seed of [6, 7, 8]) {
       expect(crossings(rustleSamples('page', RATE, seeded(seed)))).toBeGreaterThan(crossings(rustleSamples('parchment', RATE, seeded(seed))) * 1.2)
+    }
+  })
+
+  it('crackles low enough to sound like paper instead of static', () => {
+    const pitchOf = (samples: Float32Array) => {
+      const slope = samples.reduce((sum, value, i) => (i > 0 ? sum + (value - samples[i - 1]) ** 2 : sum), 0)
+      const energy = samples.reduce((sum, value) => sum + value ** 2, 0)
+      return (Math.sqrt(slope / energy) * RATE) / (2 * Math.PI)
+    }
+    for (const seed of [3, 4, 5, 6, 7, 8]) {
+      expect(pitchOf(rustleSamples('page', RATE, seeded(seed)))).toBeLessThan(1900)
+      expect(pitchOf(rustleSamples('parchment', RATE, seeded(seed)))).toBeLessThan(1100)
     }
   })
 
@@ -139,7 +151,7 @@ describe('rustle', () => {
 
     expect(start).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledTimes(1)
-    expect(copied.map((samples) => samples.length)).toEqual([7600])
+    expect(copied.map((samples) => samples.length)).toEqual([5700])
     expect(routed.at(-1)).toBe(destination)
   })
 
