@@ -67,6 +67,18 @@ describe('SettingsWindow', () => {
     })
   })
 
+  it('wears the board look: red lacquer buttons and the slim scrollbar', async () => {
+    await open(view({ saved: true }), true)
+    for (const name of ['Speichern', 'Später', 'Auf Vorgabe zurücksetzen', 'Person hinzufügen']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveClass('red-button')
+      expect(button).not.toHaveClass('metal-button')
+    }
+    expect(field(/^Gruppen/).closest('form')).toHaveClass('scroller')
+    expect(field(/^Gruppen/)).toHaveClass('scroller')
+    expect(screen.getByRole('checkbox', { name: 'ich 1' })).toHaveClass('accent-[var(--accent)]')
+  })
+
   it('lets only one person be "me"', async () => {
     await open(view({ settings: { ...view().settings, team: [{ ...view().settings.team[0]!, self: true }] } }))
     fireEvent.click(screen.getByRole('button', { name: 'Person hinzufügen' }))

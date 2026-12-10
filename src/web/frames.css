@@ -134,14 +134,23 @@ body {
   cursor: pointer;
 }
 
-.red-button:hover {
+.red-button:hover:not(:disabled) {
   background-image:
     url('./assets/questlog/lacquer.webp'),
     linear-gradient(180deg, #760d11 0%, #c42027 14%, #b31c22 40%, #941318 72%, #6a0a0d 100%);
   color: #fff0a8;
 }
 
-.red-button:active {
+/* Grey lacquer as in the questlog, instead of fading the whole red button out. */
+.red-button:disabled {
+  background-image:
+    url('./assets/questlog/lacquer.webp'),
+    linear-gradient(180deg, #3a3835 0%, #5a5752 14%, #524f4a 40%, #474541 72%, #363431 100%);
+  color: #8a867f;
+  cursor: default;
+}
+
+.red-button:active:not(:disabled) {
   padding: 1px 0 1px;
   box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.7),

@@ -147,6 +147,9 @@ const tokenChange = (token: TokenDraft): TokenChange => {
 
 const input = 'w-full rounded-md border border-rule bg-black/30 px-2.5 py-1.5 text-[12px] text-ink placeholder:text-muted disabled:opacity-60'
 const label = 'grid gap-1 text-[11px] text-muted'
+const area = `${input} scroller resize-y`
+const check = 'accent-[var(--accent)] disabled:opacity-60'
+const action = 'red-button h-9 px-4 text-[13px] tracking-[0.02em]'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -191,6 +194,7 @@ function TokenField({
           <span className="flex shrink-0 items-center gap-1">
             <input
               type="checkbox"
+              className={check}
               checked={token.drop}
               disabled={disabled}
               aria-label={`${title}: ${dropLabel}`}
@@ -285,7 +289,7 @@ export function SettingsWindow({
           event.preventDefault()
           submit()
         }}
-        className="grid max-h-[80vh] gap-3 overflow-y-auto pr-1">
+        className="scroller grid max-h-[80vh] gap-3 pr-2">
         <h2 className="text-[15px] font-semibold">{t.title}</h2>
         {intro ? <p className="text-[12px] text-ink-2">{t.intro}</p> : null}
         {view && !view.canSave ? <p className="text-[12px] text-warning">{t.readOnly}</p> : null}
@@ -297,11 +301,11 @@ export function SettingsWindow({
               <div className="grid grid-cols-2 gap-3">
                 <label className={label}>
                   {t.groups}
-                  <textarea rows={4} className={input} {...field('groups')} />
+                  <textarea rows={4} className={area} {...field('groups')} />
                 </label>
                 <label className={label}>
                   {t.exclude}
-                  <textarea rows={4} className={input} {...field('exclude')} />
+                  <textarea rows={4} className={area} {...field('exclude')} />
                 </label>
               </div>
             </Section>
@@ -318,15 +322,15 @@ export function SettingsWindow({
                 </label>
                 <label className={label}>
                   {t.jql}
-                  <textarea rows={2} className={input} {...field('jql')} />
+                  <textarea rows={2} className={area} {...field('jql')} />
                 </label>
                 <label className={label}>
                   {t.epicsJql}
-                  <textarea rows={2} className={input} {...field('epicsJql')} />
+                  <textarea rows={2} className={area} {...field('epicsJql')} />
                 </label>
                 <label className={label}>
                   {t.weeks}
-                  <textarea rows={2} className={input} {...field('weeks')} />
+                  <textarea rows={2} className={area} {...field('weeks')} />
                 </label>
               </div>
             </Section>
@@ -363,6 +367,7 @@ export function SettingsWindow({
                     />
                     <input
                       type="checkbox"
+                      className={check}
                       aria-label={`${t.self} ${index + 1}`}
                       title={t.selfHint}
                       checked={member.self}
@@ -395,7 +400,7 @@ export function SettingsWindow({
                       : current,
                   )
                 }
-                className="metal-button h-8 justify-self-start px-3 text-[12px] text-ink-2 disabled:opacity-50"
+                className="red-button h-8 justify-self-start px-3 text-[12px] tracking-[0.02em]"
               >
                 {t.add}
               </button>
@@ -441,20 +446,20 @@ export function SettingsWindow({
               type="button"
               disabled={busy}
               onClick={() => void run(resetSettings)}
-              className="metal-button mr-auto h-9 px-3 text-[12px] text-ink-2 disabled:opacity-50"
+              className={`${action} mr-auto`}
             >
               {t.reset}
             </button>
           ) : null}
           {intro ? (
-            <button type="button" onClick={onClose} className="metal-button h-9 px-3 text-[12px] text-ink-2">
+            <button type="button" onClick={onClose} className={action}>
               {t.later}
             </button>
           ) : null}
           <button
             type="submit"
             disabled={locked || !draft}
-            className="metal-button h-9 px-4 text-[13px] font-semibold disabled:opacity-50"
+            className={`${action} font-semibold`}
           >
             {busy ? t.saving : t.save}
           </button>
