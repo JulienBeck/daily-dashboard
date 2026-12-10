@@ -1,11 +1,6 @@
-import { HEIGHT, type Layout, type Point, samplePath } from './layout.js'
+import { HEIGHT, type Layout, type Point, type Rect, samplePath } from './layout.js'
 
-export interface Rect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
+export type { Rect }
 
 /** How far the chart's frame runs from the edge of the sheet, and how wide its scale band is. */
 export const FRAME = 16
@@ -70,30 +65,4 @@ export function openWater(placed: Layout, reserved: Rect[], sizes: { w: number; 
     if (best) taken.push(best)
     return best
   })
-}
-
-export function quietestEdge(placed: Layout, reserved: Rect[], size: { w: number; h: number }): Rect {
-  const inset = INNER + 16
-  const lanes = placed.routes.flatMap((route) => samplePath(route.path, 30))
-  const rows = [HEIGHT - inset - size.h, inset]
-  const cover = (x0: number, y0: number): number => {
-    const [x1, y1] = [x0 + size.w, y0 + size.h]
-    if (reserved.some((box) => toBox(box, x0 - 8, y0 - 8, x1 + 8, y1 + 8) < 0)) return Infinity
-    const land = placed.islands.reduce((sum, island) => sum + Math.max(0, -toCircle({ x: island.x, y: island.y, r: island.r * 1.1 + 10 }, x0, y0, x1, y1)), 0)
-    const harbours = placed.harbours.filter((harbour) => toCircle({ ...harbour, r: 12 }, x0, y0, x1, y1) < 0).length
-    const crossed = lanes.filter((p) => p.x > x0 - 6 && p.x < x1 + 6 && p.y > y0 - 6 && p.y < y1 + 6).length
-    return land * 4 + harbours * 60 + crossed * 3
-  }
-  let best: Rect = { x: inset, y: rows[0]!, ...size }
-  let least = Infinity
-  for (const y of rows) {
-    for (let x = inset; x <= placed.width - inset - size.w; x += 14) {
-      const score = cover(x, y)
-      if (score < least) {
-        least = score
-        best = { x, y, ...size }
-      }
-    }
-  }
-  return best
 }

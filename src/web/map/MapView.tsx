@@ -1,10 +1,11 @@
 import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MapPayload } from '../../shared/map.js'
-import { shipFor, type ShipKind } from '../../shared/map.js'
-import { FeatureMark, INK, LesserRose, PAPER, RED, Rhumbs, Serpent, Waves, WindRose } from './art.js'
+import { harbourFor, type HarbourKind, shipFor, type ShipKind } from '../../shared/map.js'
+import { FeatureMark, INK, LesserRose, RED, Rhumbs, Serpent, Waves, WindRose } from './art.js'
+import { HarbourIcon, HarbourMark } from './harbours.js'
 import { hash, HEIGHT, labelSize, layout, type Layout, type PlacedRoute, WIDTH } from './layout.js'
 import { Age, Frame, PaperDefs, Parchment } from './paper.js'
-import { INNER, openWater, quietestEdge, type Rect } from './sea.js'
+import { INNER, openWater, type Rect } from './sea.js'
 import { Ship } from './ships.js'
 import type { MapStrings } from './strings.js'
 
@@ -13,8 +14,32 @@ const HALO = { stroke: 'rgba(239,223,182,0.9)', strokeWidth: 4, paintOrder: 'str
 
 const roseAt = (width: number) => ({ x: width - INNER - 104, y: INNER + 104, size: 62 })
 const LEGEND_WIDTH = 480
-export const LEGEND_SCALE = 0.62
-const legendHeight = (rows: number) => 62 + rows * 48
+const LEGEND_SCALE = 0.62
+const SHIP_ROW = 48
+const HARBOUR_ROW = 46
+const HARBOUR_HEAD = 40
+
+interface LegendRows {
+  ships: [ShipKind, string[]][]
+  harbours: [HarbourKind, string[]][]
+}
+
+function grouped<K>(protocols: string[], kindOf: (protocol: string) => K): [K, string[]][] {
+  const kinds = new Map<K, string[]>()
+  for (const protocol of protocols) kinds.set(kindOf(protocol), [...(kinds.get(kindOf(protocol)) ?? []), protocol])
+  return [...kinds.entries()]
+}
+
+const legendRows = (protocols: string[]): LegendRows => ({ ships: grouped(protocols, shipFor), harbours: grouped(protocols, harbourFor) })
+
+const legendHeight = ({ ships, harbours }: LegendRows) => 62 + ships.length * SHIP_ROW + (harbours.length ? HARBOUR_HEAD + harbours.length * HARBOUR_ROW : 0)
+
+function legendAt(rows: LegendRows, width: number): Rect | null {
+  if (rows.ships.length === 0) return null
+  const w = LEGEND_WIDTH * LEGEND_SCALE
+  const h = legendHeight(rows) * LEGEND_SCALE
+  return { x: width - INNER - 14 - w, y: HEIGHT - INNER - 14 - h, w, h }
+}
 const SERPENT = 1.25
 /** The chart stretches to the shape of its window, within reason: from square to very wide. */
 const NARROWEST = HEIGHT
@@ -163,7 +188,7 @@ function Route({ route, index, reducedMotion, title }: { route: PlacedRoute; ind
   const duration = `${Math.max(14, Math.round(route.length / 16))}s`
   const lane = `chart-lane-${index}`
   return (
-    <g data-route={`${route.from}>${route.to}`} data-via={route.via}>
+    <g data-route={`${route.from}>${route.to}`} data-via={route.via} mask={route.beyond ? 'url(#chart-edge)' : undefined}>
       <title>{title}</title>
       <path d={route.path} fill="none" stroke="rgba(239,223,182,0.55)" strokeWidth="5" strokeLinecap="round" />
       <path d={route.path} fill="none" stroke={RED} strokeWidth="2" strokeDasharray="9 6" strokeLinecap="round" opacity="0.85" />
@@ -217,17 +242,12 @@ function Banner({ title, x, y }: { title: string; x: number; y: number }) {
 }
 
 /** The legend as a cartouche: double rule, corner notches, its heading set between two flourishes. */
-function Legend({ protocols, strings, at }: { protocols: string[]; strings: MapStrings; at: Rect }) {
-  const kinds = new Map<ShipKind, string[]>()
-  for (const protocol of protocols) {
-    const kind = shipFor(protocol)
-    kinds.set(kind, [...(kinds.get(kind) ?? []), protocol])
-  }
-  const rows = [...kinds.entries()]
-  const height = legendHeight(rows.length)
+function Legend({ rows, strings, at }: { rows: LegendRows; strings: MapStrings; at: Rect }) {
+  const height = legendHeight(rows)
   const w = LEGEND_WIDTH
   const notch = 12
   const outline = `M${notch} 0H${w - notch}A${notch} ${notch} 0 0 0 ${w} ${notch}V${height - notch}A${notch} ${notch} 0 0 0 ${w - notch} ${height}H${notch}A${notch} ${notch} 0 0 0 0 ${height - notch}V${notch}A${notch} ${notch} 0 0 0 ${notch} 0Z`
+  const harbourTop = 62 + rows.ships.length * SHIP_ROW
   return (
     <g transform={`translate(${at.x} ${at.y}) scale(${LEGEND_SCALE})`} aria-label={strings.legend} data-legend-box>
       <path d={outline} fill="rgba(241,227,189,0.93)" stroke={INK} strokeWidth="1.6" transform="translate(3 4)" opacity="0.25" />
@@ -245,8 +265,8 @@ function Legend({ protocols, strings, at }: { protocols: string[]; strings: MapS
       />
       <circle cx={w / 2 - 177} cy="27" r="2" fill={RED} />
       <circle cx={w / 2 + 177} cy="27" r="2" fill={RED} />
-      {rows.map(([kind, names], index) => (
-        <g key={kind} transform={`translate(0 ${76 + index * 48})`} data-legend={kind}>
+      {rows.ships.map(([kind, names], index) => (
+        <g key={kind} transform={`translate(0 ${76 + index * SHIP_ROW})`} data-legend={kind}>
           <g transform="translate(56 0)">
             <Ship kind={kind} />
           </g>
@@ -258,6 +278,27 @@ function Legend({ protocols, strings, at }: { protocols: string[]; strings: MapS
           </text>
         </g>
       ))}
+      {rows.harbours.length ? (
+        <g transform={`translate(0 ${harbourTop})`}>
+          <path d={`M40 14H${w / 2 - 50}M${w / 2 + 50} 14H${w - 40}`} stroke={INK} strokeWidth="0.6" />
+          <text x={w / 2} y="19" textAnchor="middle" fontFamily={SERIF} fontSize="16" fontWeight="bold" letterSpacing="1.2" fill={INK}>
+            {strings.harbourHeading}
+          </text>
+          {rows.harbours.map(([kind, names], index) => (
+            <g key={kind} transform={`translate(0 ${HARBOUR_HEAD + 6 + index * HARBOUR_ROW})`} data-legend-harbour={kind}>
+              <g transform="translate(56 6)">
+                <HarbourIcon kind={kind} />
+              </g>
+              <text x="104" y="0" fontFamily={SERIF} fontSize="16" fontWeight="bold" fill={INK}>
+                {strings.harbours[kind]}
+              </text>
+              <text x="104" y="16" fontFamily={SERIF} fontStyle="italic" fontSize="14" fill={INK}>
+                {names.join(', ')}
+              </text>
+            </g>
+          ))}
+        </g>
+      ) : null}
     </g>
   )
 }
@@ -272,6 +313,7 @@ interface Chart {
   placed: Layout
   decor: Decor
   legend: Rect | null
+  rows: LegendRows
 }
 
 const charts = new WeakMap<MapPayload, Map<number, Chart>>()
@@ -282,18 +324,16 @@ function chartFor(map: MapPayload, width: number): Chart {
   charts.set(map, known)
   const cached = known.get(width)
   if (cached) return cached
-  const placed = layout(map, width)
-  const legendRows = new Set(placed.protocols.map(shipFor)).size
+  const rows = legendRows([...new Set([...map.islands.flatMap((island) => island.ports), ...map.routes.map((route) => route.via)])])
   const rose = roseAt(width)
-  const fixed: Rect[] = [
+  const legend = legendAt(rows, width)
+  const reserved: Rect[] = [
     { x: rose.x - 110, y: rose.y - 120, w: 220, h: 230 },
     { x: INNER, y: INNER, w: map.title.length * 16 + 200, h: 90 },
+    ...(legend ? [{ x: legend.x - 10, y: legend.y - 10, w: legend.w + 20, h: legend.h + 20 }] : []),
   ]
-  const legend = legendRows
-    ? quietestEdge(placed, fixed, { w: LEGEND_WIDTH * LEGEND_SCALE, h: legendHeight(legendRows) * LEGEND_SCALE })
-    : null
-  const reserved = legend ? [...fixed, { x: legend.x - 10, y: legend.y - 10, w: legend.w + 20, h: legend.h + 20 }] : fixed
-  const chart = { placed, decor: decorFor(placed, reserved), legend }
+  const placed = layout(map, width, reserved)
+  const chart = { placed, decor: decorFor(placed, reserved), legend, rows }
   known.set(width, chart)
   return chart
 }
@@ -309,13 +349,22 @@ export function MapView(props: Props) {
 }
 
 function ChartView({ map, strings, reducedMotion, width }: Props & { width: number }) {
-  const { placed, decor, legend } = useMemo(() => chartFor(map, width), [map, width])
-  const labelOf = (id: string) => placed.islands.find((island) => island.id === id)?.label ?? id
+  const { placed, decor, legend, rows } = useMemo(() => chartFor(map, width), [map, width])
+  const labelOf = (id: string) => [...placed.islands, ...placed.beyond].find((island) => island.id === id)?.label ?? id
 
   return (
     <>
       <StaticChart placed={placed} decor={decor} winds={strings.winds} />
       <svg viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full" style={{ willChange: 'transform' }}>
+        <defs>
+          <linearGradient id="chart-fade-east" gradientUnits="userSpaceOnUse" x1={width - INNER - 200} x2={width - INNER - 10} y1="0" y2="0">
+            <stop offset="0" stopColor="#fff" />
+            <stop offset="1" stopColor="#000" />
+          </linearGradient>
+          <mask id="chart-edge" maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={HEIGHT}>
+            <rect width={width} height={HEIGHT} fill="url(#chart-fade-east)" />
+          </mask>
+        </defs>
         {placed.routes.map((route, index) => (
           <Route
             key={route.key}
@@ -326,36 +375,31 @@ function ChartView({ map, strings, reducedMotion, width }: Props & { width: numb
           />
         ))}
 
-        {placed.harbours.map((harbour) => {
-          const degrees = (harbour.angle * 180) / Math.PI
-          const outward = { x: Math.cos(harbour.angle), y: Math.sin(harbour.angle) }
-          return (
-            <g key={`${harbour.island}:${harbour.protocol}`} data-harbour={`${harbour.island}:${harbour.protocol}`}>
-              <title>{strings.harbour(harbour.protocol, labelOf(harbour.island))}</title>
-              <g transform={`translate(${harbour.x} ${harbour.y}) rotate(${degrees})`}>
-                <path d="M-3-2.6H12V2.6H-3Z" fill="#8a5a2b" stroke={INK} strokeWidth="0.7" />
-                <path d="M1.5-2.6v5.2M5.5-2.6v5.2M9.5-2.6v5.2" stroke={INK} strokeWidth="0.45" />
-                <circle cx="12" cy="-3.8" r="1.2" fill={INK} />
-                <circle cx="12" cy="3.8" r="1.2" fill={INK} />
-              </g>
-              <circle cx={harbour.x} cy={harbour.y} r="4.4" fill={RED} stroke={INK} strokeWidth="0.8" />
-              <circle cx={harbour.x} cy={harbour.y} r="1.4" fill={PAPER} />
-              <text
-                x={harbour.x + outward.x * 24}
-                y={harbour.y + outward.y * 24 + 4}
-                textAnchor={outward.x > 0.3 ? 'start' : outward.x < -0.3 ? 'end' : 'middle'}
-                fontFamily={SERIF}
-                fontStyle="italic"
-                fontSize="13"
-                fill={INK}
-                {...HALO}
-                strokeWidth={3}
-              >
-                {harbour.protocol}
-              </text>
-            </g>
-          )
-        })}
+        {placed.harbours.map((harbour) => (
+          <g key={`${harbour.island}:${harbour.protocol}`} data-harbour={`${harbour.island}:${harbour.protocol}`}>
+            <title>{strings.harbour(harbour.protocol, labelOf(harbour.island))}</title>
+            <HarbourMark kind={harbourFor(harbour.protocol)} x={harbour.x} y={harbour.y} angle={harbour.angle} />
+          </g>
+        ))}
+
+        {placed.beyond.map((far) => (
+          <text
+            key={far.id}
+            x={width - INNER - 16}
+            y={far.y - 16}
+            textAnchor="end"
+            fontFamily={SERIF}
+            fontStyle="italic"
+            fontWeight="bold"
+            fontSize="17"
+            letterSpacing="0.6"
+            fill={INK}
+            {...HALO}
+            data-beyond={far.id}
+          >
+            {strings.beyond(far.label)}
+          </text>
+        ))}
 
         {placed.islands.map((island) => (
           <text
@@ -376,7 +420,7 @@ function ChartView({ map, strings, reducedMotion, width }: Props & { width: numb
         ))}
 
         <Banner title={map.title} x={INNER + 54} y={INNER + 14} />
-        {legend ? <Legend protocols={placed.protocols} strings={strings} at={legend} /> : null}
+        {legend ? <Legend rows={rows} strings={strings} at={legend} /> : null}
 
         {map.islands.length === 0 ? (
           <text x={width / 2} y={HEIGHT / 2} textAnchor="middle" fontFamily={SERIF} fontStyle="italic" fontSize="24" fill={INK}>

@@ -34,6 +34,7 @@ export function parseMap(raw: unknown): MapPayload {
       y: fraction(island.y),
       size: Number.isFinite(size) && size > 0 ? Math.min(size, 3) : 1,
       ports: [...new Set((Array.isArray(island.ports) ? island.ports : []).map(text).filter(Boolean))],
+      ...(island.beyond === true ? { beyond: true } : {}),
     })
   }
 

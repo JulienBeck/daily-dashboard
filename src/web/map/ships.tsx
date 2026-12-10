@@ -5,6 +5,9 @@ const INK = '#3a2608'
 const HULL = '#6b4421'
 const SAIL = '#f4e7c5'
 const RED = '#8e2a14'
+const STEEL = '#7b8086'
+const BRIGHT = '#c3c6c8'
+const LAMP = '#e9b949'
 
 const line = { stroke: INK, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const hull = { fill: HULL, stroke: INK, strokeWidth: 1, strokeLinejoin: 'round' } as const
@@ -115,10 +118,41 @@ function Cog() {
   )
 }
 
+const TEETH = Array.from({ length: 8 }, (_, i) => i * 45)
+
+function Automaton() {
+  return (
+    <g>
+      <Wake from={-21} reach={12} />
+      <path d="M-21 1H20C23 1 25-1 27-2L23 6C19 10 13 11 5 11H-17C-20 9-21 6-21 1Z" fill={STEEL} stroke={INK} strokeWidth={1} strokeLinejoin="round" />
+      <path d="M-19 3.2H22" stroke={BRIGHT} strokeWidth={0.9} />
+      <path d="M-9 1.5V10.8M1 1.5V11M11 1.5V10.5" {...line} strokeWidth={0.5} opacity={0.7} />
+      {[-17, -13, -5, -1, 5, 9, 15, 19].map((rivet) => (
+        <circle key={rivet} cx={rivet} cy={6} r={0.55} fill={INK} />
+      ))}
+      <path d="M-13 1V-6Q-13-10-9-10H4Q8-10 8-6V1Z" fill={BRIGHT} stroke={INK} strokeWidth={0.9} strokeLinejoin="round" />
+      <circle cx={-6.5} cy={-5.5} r={2.1} fill={LAMP} stroke={INK} strokeWidth={0.7} />
+      <circle cx={0.5} cy={-5.5} r={2.1} fill={LAMP} stroke={INK} strokeWidth={0.7} />
+      <path d="M-8-1.5H2.5M-6-1.5v-1.2M-3-1.5v-1.2M0-1.5v-1.2" {...line} strokeWidth={0.6} />
+      <path d="M4-10V-29" {...line} strokeWidth={1.2} />
+      <g transform="translate(4 -20)">
+        {TEETH.map((angle) => (
+          <rect key={angle} x={-1.1} y={-6.2} width={2.2} height={2.4} fill={STEEL} stroke={INK} strokeWidth={0.5} transform={`rotate(${angle})`} />
+        ))}
+        <circle r={4.6} fill={STEEL} stroke={INK} strokeWidth={0.8} />
+        <circle r={1.6} fill={BRIGHT} stroke={INK} strokeWidth={0.6} />
+      </g>
+      <circle cx={4} cy={-30.5} r={1.4} fill={RED} stroke={INK} strokeWidth={0.5} />
+      <path d="M7.5-33q2.5 2.5 0 5M10-35q4.5 4.5 0 9" {...line} strokeWidth={0.6} opacity={0.75} />
+    </g>
+  )
+}
+
 const BY_KIND: Record<ShipKind, () => JSX.Element> = {
   sloop: Sloop,
   galleon: Galleon,
   steamer: Steamer,
+  automaton: Automaton,
   cog: Cog,
 }
 

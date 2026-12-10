@@ -23,6 +23,11 @@ describe('parseMap', () => {
     })
   })
 
+  it('marks land that lies beyond the chart only when asked to', () => {
+    const map = parseMap({ islands: [{ id: 'llm', beyond: true }, { id: 'es', beyond: 'yes' }, { id: 'al' }] })
+    expect(map.islands.map((island) => island.beyond)).toEqual([true, undefined, undefined])
+  })
+
   it('draws an empty sea without config', () => {
     expect(parseMap(undefined)).toEqual({ title: DEFAULT_TITLE, islands: [], routes: [], problems: [] })
   })

@@ -70,11 +70,25 @@ export interface PlacedRoute {
   mid: Point & { angle: number }
   upsideDown: boolean
   length: number
+  beyond: boolean
+}
+
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface Beyond extends Point {
+  id: string
+  label: string
 }
 
 export interface Layout {
   width: number
   islands: PlacedIsland[]
+  beyond: Beyond[]
   islets: Islet[]
   harbours: Harbour[]
   routes: PlacedRoute[]
@@ -187,7 +201,7 @@ function features(island: PlacedIsland, harbours: Harbour[]): Feature[] {
     const spread = height * (kind === 'peak' || kind === 'snowpeak' ? 1.2 : kind === 'dune' ? 1.4 : 0.8)
     if (!inland(x - spread, y) || !inland(x + spread, y) || !inland(x, y - height)) continue
     if (x + spread > label.x0 && x - spread < label.x1 && y > label.y0 && y - height < label.y1) continue
-    if (harbours.some((harbour) => Math.hypot(harbour.x - x, harbour.y - y) < 18)) continue
+    if (harbours.some((harbour) => Math.hypot(harbour.x - x, harbour.y - y) < 26)) continue
     if (placed.some((other) => Math.hypot(other.x - x, other.y - y) < (other.size + height) * 0.62)) continue
     placed.push({ kind, x: f(x), y: f(y), size: f(height), flip: rand() < 0.5 })
   }
@@ -323,7 +337,7 @@ function positions(map: MapPayload, width: number): Map<string, Point> {
       placed.set(island.id, { x: MARGIN + island.x * span.w, y: MARGIN + island.y * span.h })
     }
   }
-  const loose = map.islands.filter((island) => !placed.has(island.id))
+  const loose = map.islands.filter((island) => !placed.has(island.id) && !island.beyond)
   const degree = (id: string) => map.routes.filter((route) => route.from === id || route.to === id).length
   const ordered = [...loose].sort((a, b) => degree(b.id) - degree(a.id))
   const centreFree = placed.size === 0
@@ -340,7 +354,75 @@ function positions(map: MapPayload, width: number): Map<string, Point> {
       y: HEIGHT / 2 + Math.sin(angle) * span.h * 0.4,
     })
   })
+  for (const island of map.islands) if (island.beyond && !placed.has(island.id)) placed.set(island.id, { x: width, y: HEIGHT / 2 })
   return placed
+}
+
+export const SEA_GAP = 50
+export const LANE_GAP = 110
+const SHORE = 1.2
+const SIGN_WIDTH = 9
+const INNER_EDGE = 52
+
+const nearestIn = (box: Rect, p: Point) => ({
+  x: Math.min(Math.max(p.x, box.x), box.x + box.w),
+  y: Math.min(Math.max(p.y, box.y), box.y + box.h),
+})
+
+function relax(bodies: (Point & { id: string; r: number; name: number })[], linked: (a: string, b: string) => boolean, width: number, reserved: Rect[]) {
+  const reach = (r: number) => r * SHORE
+  for (let round = 0; round < 400; round++) {
+    let moved = false
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const [a, b] = [bodies[i]!, bodies[j]!]
+        const need = reach(a.r) + reach(b.r) + (linked(a.id, b.id) ? LANE_GAP : SEA_GAP)
+        const names = a.name + b.name + 16
+        if (Math.abs(b.y - a.y) < 34 && Math.abs(b.x - a.x) < names) {
+          const sign = b.x > a.x || (b.x === a.x && i % 2 === 0) ? 1 : -1
+          const push = (names - Math.abs(b.x - a.x)) / 2 + 0.05
+          a.x -= sign * push
+          b.x += sign * push
+          moved = true
+        }
+        const d = Math.hypot(b.x - a.x, b.y - a.y)
+        if (d >= need) continue
+        const [ux, uy] = d > 0.01 ? [(b.x - a.x) / d, (b.y - a.y) / d] : [Math.cos(i + j), Math.sin(i + j)]
+        const push = (need - d) / 2 + 0.05
+        a.x -= ux * push
+        a.y -= uy * push
+        b.x += ux * push
+        b.y += uy * push
+        moved = true
+      }
+    }
+    for (const body of bodies) {
+      const edge = INNER_EDGE + reach(body.r)
+      body.x = Math.min(Math.max(body.x, edge), width - edge)
+      body.y = Math.min(Math.max(body.y, edge), HEIGHT - edge)
+      for (const box of reserved) {
+        const near = nearestIn(box, body)
+        const d = Math.hypot(body.x - near.x, body.y - near.y)
+        const need = reach(body.r) + 20
+        if (d >= need) continue
+        if (d > 0.01) {
+          body.x = near.x + ((body.x - near.x) / d) * need
+          body.y = near.y + ((body.y - near.y) / d) * need
+        } else {
+          const exits = [
+            { x: box.x - need, y: body.y },
+            { x: box.x + box.w + need, y: body.y },
+            { x: body.x, y: box.y - need },
+            { x: body.x, y: box.y + box.h + need },
+          ].filter((p) => p.x > edge && p.x < width - edge && p.y > edge && p.y < HEIGHT - edge)
+          const best = exits.sort((p, q) => Math.hypot(p.x - body.x, p.y - body.y) - Math.hypot(q.x - body.x, q.y - body.y))[0]
+          if (best) Object.assign(body, best)
+        }
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
 }
 
 function spread(angles: number[], gap: number): number[] {
@@ -380,7 +462,11 @@ const CELL = 14
 interface Sea {
   width: number
   islands: PlacedIsland[]
+  blocked: Rect[]
 }
+
+const inBox = (p: Point, box: Rect, margin: number) =>
+  p.x > box.x - margin && p.x < box.x + box.w + margin && p.y > box.y - margin && p.y < box.y + box.h + margin
 
 const insideCoast = (p: Point, island: PlacedIsland, margin: number) =>
   Math.hypot(p.x - island.x, p.y - island.y) < radiusAt(island, Math.atan2(p.y - island.y, p.x - island.x)) + margin
@@ -396,7 +482,7 @@ export function overWater(path: string, sea: Sea, a: Point, b: Point): boolean {
     (p) =>
       Math.hypot(p.x - a.x, p.y - a.y) < HARBOUR_ZONE ||
       Math.hypot(p.x - b.x, p.y - b.y) < HARBOUR_ZONE ||
-      (onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE))),
+      (onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE)) && !sea.blocked.some((box) => inBox(p, box, 6))),
   )
 }
 
@@ -410,7 +496,7 @@ function waterway(start: Point, goal: Point, sea: Sea): Point[] | null {
   const centre = (index: number) => ({ x: (index % columns) * CELL + CELL / 2, y: Math.floor(index / columns) * CELL + CELL / 2 })
   const water = Array.from({ length: columns * rows }, (_, index) => {
     const p = centre(index)
-    return onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE + CELL * 0.75))
+    return onChart(p, sea) && !sea.islands.some((island) => insideCoast(p, island, CLEARANCE + CELL * 0.75)) && !sea.blocked.some((box) => inBox(p, box, CELL))
   })
   const nearest = (p: Point) =>
     water.reduce(
@@ -509,11 +595,18 @@ function course(a: Harbour, b: Harbour, side: number, bend: number, sea: Sea): s
   return tries.map(bent).find((path) => overWater(path, sea, a, b)) ?? detour(a, b, sea) ?? bent(side * bend)
 }
 
-export function layout(map: MapPayload, width = WIDTH): Layout {
+export function layout(map: MapPayload, width = WIDTH, reserved: Rect[] = []): Layout {
   const at = positions(map, width)
-  const islands: PlacedIsland[] = map.islands.map((island) => {
-    const { x, y } = at.get(island.id)!
-    const base = { id: island.id, x, y, r: BASE_RADIUS * island.size }
+  const charted = map.islands.filter((island) => !island.beyond)
+  const bodies = charted.map((island) => {
+    const r = BASE_RADIUS * island.size
+    return { id: island.id, ...at.get(island.id)!, r, name: island.label.length * labelSize(r) * 0.29 }
+  })
+  const linked = (a: string, b: string) => map.routes.some((route) => (route.from === a && route.to === b) || (route.from === b && route.to === a))
+  relax(bodies, linked, width, reserved)
+  const islands: PlacedIsland[] = charted.map((island, index) => {
+    const { x, y, r } = bodies[index]!
+    const base = { id: island.id, x: f(x), y: f(y), r }
     return {
       ...base,
       label: island.label,
@@ -522,7 +615,11 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
       features: [],
     }
   })
-  const byId = new Map(islands.map((island) => [island.id, island]))
+  const beyond: Beyond[] = map.islands
+    .filter((island) => island.beyond)
+    .map((island) => ({ id: island.id, label: island.label, x: width + 60, y: f(exitHeight(at.get(island.id)!.y, width, reserved)) }))
+  const byId = new Map<string, Point>([...islands, ...beyond].map((island) => [island.id, island]))
+  const offChart = new Map(beyond.map((entry) => [entry.id, entry]))
 
   const harbours: Harbour[] = []
   for (const island of islands) {
@@ -551,8 +648,12 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
       })
     })
   }
-  const harbour = (island: string, protocol: string) =>
-    harbours.find((entry) => entry.island === island && entry.protocol === protocol)!
+  const harbour = (island: string, protocol: string): Harbour => {
+    const far = offChart.get(island)
+    if (far) return { island, protocol, x: f(width - INNER_EDGE - 20), y: far.y, angle: Math.PI }
+    return harbours.find((entry) => entry.island === island && entry.protocol === protocol)!
+  }
+  const sea: Sea = { width, islands, blocked: reserved }
 
   const pairs = new Map<string, number>()
   const courses: Omit<PlacedRoute, 'labelAt'>[] = map.routes.map((route, index) => {
@@ -564,7 +665,13 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
     const seen = pairs.get(pair) ?? 0
     pairs.set(pair, seen + 1)
     const side = facing * (seen % 2 === 0 ? 1 : -1) * (hash(pair) % 2 === 0 ? 1 : -1)
-    const path = course(a, b, side, 0.14 + 0.1 * Math.floor(seen / 2), { width, islands })
+    const path = offChart.has(route.to)
+      ? offTheEdge(course(a, b, side, 0.14, sea), b, width)
+      : offChart.has(route.from)
+        ? reversed(offTheEdge(course(b, a, -side, 0.14, sea), a, width))
+        : course(a, b, side, 0.14 + 0.1 * Math.floor(seen / 2), sea)
+    const start = segmentsOf(path)[0]!.a
+    const finish = segmentsOf(path).at(-1)!.b
     const mid = pointAlong(path, 0.5)
     return {
       key: `${route.from}-${route.to}-${route.via}-${index}`,
@@ -574,20 +681,40 @@ export function layout(map: MapPayload, width = WIDTH): Layout {
       label: route.label,
       ship: shipFor(route.via),
       path,
-      labelPath: b.x < a.x ? reversed(path) : path,
+      labelPath: finish.x < start.x ? reversed(path) : path,
       mid: { x: f(mid.x), y: f(mid.y), angle: f(mid.angle) },
-      upsideDown: b.x < a.x,
+      upsideDown: finish.x < start.x,
       length: f(lengthOf(path)),
+      beyond: offChart.has(route.from) || offChart.has(route.to),
     }
   })
 
   const lanes = courses.map((placed) => samplePath(placed.path, 40))
+  const signs = beyond.flatMap((far) => {
+    const length = (far.label.length + 8) * SIGN_WIDTH
+    return Array.from({ length: Math.ceil(length / 10) + 1 }, (_, i) => [
+      { x: width - INNER_EDGE - i * 10, y: far.y - 18 },
+      { x: width - INNER_EDGE - i * 10, y: far.y - 30 },
+    ]).flat()
+  })
   const routes: PlacedRoute[] = courses.map((placed, index) => ({
     ...placed,
-    labelAt: labelSpot(placed.path, placed.label, islands, harbours, lanes.filter((_, other) => other !== index).flat()),
+    labelAt: labelSpot(placed.path, placed.label, islands, harbours, [...lanes.filter((_, other) => other !== index).flat(), ...signs]),
   }))
 
   for (const island of islands) island.features = features(island, harbours)
   const protocols = [...new Set([...map.islands.flatMap((island) => island.ports), ...map.routes.map((route) => route.via)])]
-  return { width, islands, islets: islets(islands, harbours, routes, width), harbours, routes, protocols }
+  return { width, islands, beyond, islets: islets(islands, harbours, routes, width), harbours, routes, protocols }
 }
+
+function exitHeight(y: number, width: number, reserved: Rect[]): number {
+  const edge = reserved.filter((box) => box.x + box.w > width - INNER_EDGE - 80)
+  const clear = (h: number) => h > INNER_EDGE + 20 && h < HEIGHT - INNER_EDGE - 20 && edge.every((box) => h < box.y - 30 || h > box.y + box.h + 30)
+  for (let step = 0; step < HEIGHT; step += 10) {
+    if (clear(y - step)) return y - step
+    if (clear(y + step)) return y + step
+  }
+  return y
+}
+
+const offTheEdge = (path: string, gate: Point, width: number) => `${path}Q${f(width - 10)} ${gate.y} ${f(width + 60)} ${gate.y}`

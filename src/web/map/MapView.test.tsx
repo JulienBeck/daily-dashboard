@@ -28,11 +28,25 @@ describe('MapView', () => {
     for (const label of ['Application Layer', 'NBS CLM', 'KI-Backend']) expect(screen.getByText(label)).toBeInTheDocument()
   })
 
-  it('labels a harbour for each interface', () => {
+  it('builds a harbour for each interface, its shape telling which, without a word on the chart', () => {
     const { container } = draw()
-    const harbours = [...container.querySelectorAll('[data-harbour]')].map((node) => node.getAttribute('data-harbour'))
-    expect(harbours.sort()).toEqual(['al:Advanced Connector', 'al:GraphQL', 'al:REST', 'clm:Advanced Connector', 'ki:REST'])
+    const harbours = [...container.querySelectorAll('[data-harbour]')]
+    const kinds = Object.fromEntries(harbours.map((node) => [node.getAttribute('data-harbour'), node.querySelector('[data-harbour-kind]')?.getAttribute('data-harbour-kind')]))
+    expect(kinds).toEqual({ 'al:Advanced Connector': 'quay', 'al:GraphQL': 'crane', 'al:REST': 'jetty', 'clm:Advanced Connector': 'quay', 'ki:REST': 'jetty' })
+    for (const harbour of harbours) expect(harbour.querySelector('text')).toBeNull()
     expect(screen.getByText('GraphQL-Hafen von Application Layer')).toBeInTheDocument()
+  })
+
+  it('lets ships for land beyond the chart fade out over its eastern edge', () => {
+    const { container } = draw({
+      islands: [...map.islands, { id: 'llm', label: 'LLM-Anbieter', x: 1, y: 0.3, size: 1, ports: [], beyond: true }],
+      routes: [...map.routes, { from: 'ki', to: 'llm', via: 'REST', label: null }],
+    })
+    expect(container.querySelector('[data-island="llm"]')).toBeNull()
+    expect(container.querySelector('[data-beyond="llm"]')).toHaveTextContent('nach LLM-Anbieter →')
+    expect(container.querySelector('[data-route="ki>llm"]')).toHaveAttribute('mask', 'url(#chart-edge)')
+    expect(container.querySelector('[data-route="al>ki"]')).not.toHaveAttribute('mask')
+    expect(screen.getByText('KI-Backend → LLM-Anbieter über REST')).toBeInTheDocument()
   })
 
   it('sends the ship of its interface along each route', () => {
@@ -60,6 +74,21 @@ describe('MapView', () => {
     const kinds = [...container.querySelectorAll('[data-legend]')].map((node) => node.getAttribute('data-legend'))
     expect(kinds).toEqual(['sloop', 'galleon', 'steamer'])
     expect(screen.getByText(/Galeone/)).toBeInTheDocument()
+  })
+
+  it('shows and names every kind of harbour in the legend', () => {
+    const { container } = draw()
+    const kinds = [...container.querySelectorAll('[data-legend-harbour]')].map((node) => node.getAttribute('data-legend-harbour'))
+    expect(kinds).toEqual(['jetty', 'crane', 'quay'])
+    for (const row of container.querySelectorAll('[data-legend-harbour]')) expect(row.querySelector('[data-harbour-kind]')).not.toBeNull()
+    expect(screen.getByText('Kranhafen')).toBeInTheDocument()
+  })
+
+  it('sets the legend into the lower right corner', () => {
+    const { container } = draw()
+    const [, x, y] = container.querySelector('[data-legend-box]')!.getAttribute('transform')!.match(/translate\(([\d.]+) ([\d.]+)\)/)!
+    expect(Number(x)).toBeGreaterThan(1600 / 2)
+    expect(Number(y)).toBeGreaterThan(1000 / 2)
   })
 
   it('keeps the still parchment apart from the layer the ships sail on', () => {

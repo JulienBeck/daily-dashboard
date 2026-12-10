@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MapPayload } from '../../shared/map.js'
-import { shipFor } from '../../shared/map.js'
-import { BASE_RADIUS, HEIGHT, layout, MARGIN, radiusAt, samplePath, WIDTH } from './layout.js'
+import { harbourFor, shipFor } from '../../shared/map.js'
+import { BASE_RADIUS, HEIGHT, LANE_GAP, labelSize, layout, MARGIN, radiusAt, samplePath, SEA_GAP, WIDTH } from './layout.js'
 
 const island = (id: string, over: Partial<MapPayload['islands'][number]> = {}) => ({
   id,
@@ -45,7 +45,20 @@ describe('shipFor', () => {
     expect(shipFor('REST')).toBe('sloop')
     expect(shipFor('graphql')).toBe('galleon')
     expect(shipFor(' Advanced Connector ')).toBe('steamer')
-    expect(shipFor('MCP')).toBe('cog')
+    expect(shipFor('MCP')).toBe('automaton')
+    expect(shipFor('JDBC')).toBe('cog')
+  })
+})
+
+describe('harbourFor', () => {
+  it('builds every interface a harbour of its own shape', () => {
+    expect(harbourFor('REST')).toBe('jetty')
+    expect(harbourFor('graphql')).toBe('crane')
+    expect(harbourFor(' Advanced Connector ')).toBe('quay')
+    expect(harbourFor('MCP')).toBe('beacon')
+    expect(harbourFor('JDBC')).toBe('warehouse')
+    expect(harbourFor('Storage')).toBe('warehouse')
+    expect(harbourFor('HTTP')).toBe('anchorage')
   })
 })
 
@@ -109,7 +122,7 @@ describe('layout', () => {
   })
 
   it('sends the ship of its interface along each route', () => {
-    expect(placed.routes.map((entry) => entry.ship)).toEqual(['steamer', 'sloop', 'sloop', 'cog'])
+    expect(placed.routes.map((entry) => entry.ship)).toEqual(['steamer', 'sloop', 'sloop', 'automaton'])
   })
 
   it('bends two routes between the same islands to opposite sides', () => {
@@ -137,7 +150,7 @@ describe('layout', () => {
       routes: [...chart.routes, route('chat', 'al', 'REST')],
     })
     const hub = loose.islands.find((entry) => entry.id === 'al')!
-    expect(hub).toMatchObject({ x: WIDTH / 2, y: HEIGHT / 2 })
+    expect(distance(hub, { x: WIDTH / 2, y: HEIGHT / 2 })).toBeLessThan(20)
     for (const entry of loose.islands) {
       expect(entry.x).toBeGreaterThanOrEqual(MARGIN)
       expect(entry.x).toBeLessThanOrEqual(WIDTH - MARGIN)
@@ -196,6 +209,59 @@ describe('layout', () => {
     expect(south.every((kind) => ['dune', 'cactus', 'palm', 'hill'].includes(kind))).toBe(true)
   })
 
+  it('pushes crowded islands apart, a lane further where ships run between them', () => {
+    const crowd = layout({
+      ...chart,
+      islands: [island('a', { x: 0.5, y: 0.5 }), island('b', { x: 0.5, y: 0.5 }), island('c', { x: 0.52, y: 0.52 }), island('d', { x: 0.48, y: 0.5 })],
+      routes: [route('a', 'c', 'REST')],
+    })
+    const [a, b, c, d] = crowd.islands
+    const shore = (one: typeof a, other: typeof a) => distance(one!, other!) - (one!.r + other!.r) * 1.2
+    for (const [one, other] of [[a, b], [a, d], [b, c], [b, d], [c, d]] as const) expect(shore(one, other)).toBeGreaterThan(SEA_GAP - 1)
+    expect(shore(a, c)).toBeGreaterThan(LANE_GAP - 1)
+  })
+
+  it('moves islands side by side far enough apart that their names do not run into each other', () => {
+    const named = layout({
+      ...chart,
+      islands: [island('mon', { x: 0, y: 0.1, size: 0.7, label: 'Monitoring Console' }), island('adm', { x: 0.08, y: 0.1, size: 0.7, label: 'Administrator' })],
+      routes: [],
+    }, 1300)
+    const [mon, adm] = named.islands
+    const half = (entry: typeof mon) => entry!.label.length * labelSize(entry!.r) * 0.29
+    expect(adm!.x - mon!.x).toBeGreaterThan(half(mon) + half(adm))
+  })
+
+  it('keeps islands out of the boxes kept for title, rose and legend', () => {
+    const corner = { x: WIDTH - 400, y: HEIGHT - 400, w: 372, h: 372 }
+    const kept = layout({ ...chart, islands: [island('al', { x: 1, y: 1 })], routes: [] }, WIDTH, [corner])
+    const [al] = kept.islands
+    const near = { x: Math.min(Math.max(al!.x, corner.x), corner.x + corner.w), y: Math.min(Math.max(al!.y, corner.y), corner.y + corner.h) }
+    expect(distance(al!, near)).toBeGreaterThan(al!.r)
+  })
+
+  it('sends ships to land beyond the chart off its eastern edge, clear of the boxes kept there', () => {
+    const legend = { x: WIDTH - 340, y: HEIGHT - 400, w: 312, h: 372 }
+    const far = layout(
+      {
+        ...chart,
+        islands: [island('ki', { x: 0.7, y: 0.4 }), island('llm', { x: 1, y: 0.9, beyond: true })],
+        routes: [route('ki', 'llm', 'REST'), route('llm', 'ki', 'REST')],
+      },
+      WIDTH,
+      [legend],
+    )
+    expect(far.islands.map((entry) => entry.id)).toEqual(['ki'])
+    expect(far.harbours.map((entry) => entry.island)).toEqual(['ki'])
+    expect(far.beyond).toMatchObject([{ id: 'llm', label: 'LLM' }])
+    expect(far.beyond[0]!.y).toBeLessThan(legend.y)
+    const [out, back] = far.routes
+    expect(end(out!.path)[0]).toBeGreaterThan(WIDTH)
+    expect(start(back!.path)[0]).toBeGreaterThan(WIDTH)
+    expect(far.routes.every((entry) => entry.beyond)).toBe(true)
+    expect(placed.routes.some((entry) => entry.beyond)).toBe(false)
+  })
+
   it('keeps the unnamed rocks off every route', () => {
     const lanes = placed.routes.flatMap((entry) => samplePath(entry.path, 40))
     expect(placed.islets.length).toBeGreaterThan(0)
@@ -226,7 +292,8 @@ describe('layout', () => {
       title: 'Wall',
       islands: [
         island('west', { x: 0, y: 0.5 }),
-        ...Array.from({ length: 8 }, (_, index) => island(`rock${index}`, { x: 0.5, y: (index + 1) / 8, size: 1.6 })),
+        ...[0, 1 / 3, 2 / 3, 1].map((y, index) => island(`front${index}`, { x: 0.4, y })),
+        ...[1 / 6, 1 / 2, 5 / 6].map((y, index) => island(`back${index}`, { x: 0.6, y })),
         island('east', { x: 1, y: 0.5 }),
       ],
       routes: [route('west', 'east', 'REST')],

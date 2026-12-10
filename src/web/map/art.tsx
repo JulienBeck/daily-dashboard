@@ -3,7 +3,6 @@ import type { Feature } from './layout.js'
 
 export const INK = '#3a2608'
 export const RED = '#8e2a14'
-export const PAPER = '#efdfb6'
 const LIGHT = '#f1e3bd'
 
 const hatch = { stroke: INK, strokeWidth: 0.55, strokeLinecap: 'round', fill: 'none' } as const
