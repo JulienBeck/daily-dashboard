@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
@@ -8,6 +8,8 @@ import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
 const DAY = { day: 'numeric', month: 'short' } as const
+
+export const PAGE_SIZE = 6
 
 const TEXT = {
   de: {
@@ -23,6 +25,10 @@ const TEXT = {
     nothingWaiting: 'Keine Belohnung wartet auf dich.',
     received: 'Erhalten',
     nothingReceived: 'Noch keine Belohnung erhalten.',
+    previous: 'Zurück',
+    next: 'Weiter',
+    paging: 'Blättern',
+    page: (at: number, of: number) => `Seite ${at} von ${of}`,
   },
   en: {
     inbox: 'Inbox',
@@ -37,6 +43,10 @@ const TEXT = {
     nothingWaiting: 'No reward is waiting for you.',
     received: 'Received',
     nothingReceived: 'No reward received yet.',
+    previous: 'Prev',
+    next: 'Next',
+    paging: 'Pages',
+    page: (at: number, of: number) => `Page ${at} of ${of}`,
   },
 }
 
@@ -84,6 +94,43 @@ export function InboxButton({
   )
 }
 
+const PAPER = '#efe0bb'
+const INK = '#6d5222'
+
+function Letter({ sealed }: { sealed: boolean }) {
+  return (
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" data-letter={sealed ? 'sealed' : 'open'}>
+      {sealed ? (
+        <>
+          <rect x="3.5" y="8" width="25" height="17" rx="1" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+          <path d="M4 24.5 13 16.6M28 24.5 19 16.6" fill="none" stroke={INK} strokeWidth="0.7" opacity="0.6" />
+          <path d="M4 8.5 16 18 28 8.5" fill="none" stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+          <circle cx="16" cy="18" r="3.6" fill="#9e1b1b" stroke="#560b0b" strokeWidth="0.8" />
+          <circle cx="16" cy="18" r="1.6" fill="none" stroke="#d9605a" strokeWidth="0.6" />
+        </>
+      ) : (
+        <>
+          <path d="M3.5 9 16 2 28.5 9Z" fill="#e2cc98" stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+          <rect x="7" y="4.5" width="18" height="13" fill="#fbf4de" stroke={INK} strokeWidth="0.7" />
+          <path d="M9.5 8h13M9.5 10.5h13M9.5 13h9" stroke={INK} strokeWidth="0.7" opacity="0.55" />
+          <path d="M3.5 9 16 18 28.5 9V25H3.5Z" fill={PAPER} stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+function Arrow({ back = false }: { back?: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path d={back ? 'M8.5 1.5 3 6l5.5 4.5Z' : 'M3.5 1.5 9 6l-5.5 4.5Z'} fill="currentColor" stroke="#000" strokeWidth="0.6" />
+    </svg>
+  )
+}
+
+const SLOT =
+  'grid size-10 place-items-center rounded-[3px] border border-black/70 bg-black/45 shadow-[inset_0_2px_5px_rgba(0,0,0,0.85)]'
+
 function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void }) {
   const t = useText(TEXT)
   const locale = useLocale()
@@ -93,11 +140,14 @@ function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void })
         type="button"
         onClick={onOpen}
         data-unread={!message.read || undefined}
-        className="parchment grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 rounded-md border border-white/10 border-l-[3px] px-3 py-1.5 text-left data-[unread]:border-l-accent"
+        className="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[3px] border border-hairline bg-card py-1 pr-3 pl-1 text-left hover:bg-hairline data-[unread]:border-accent"
       >
+        <span className={SLOT}>
+          <Letter sealed={!message.read} />
+        </span>
         <span className="min-w-0">
-          <span className="block truncate text-[13px] text-ink">{message.quest.title}</span>
-          <span className="block text-[10px] text-muted">
+          <span className="block truncate text-[14px] font-semibold text-ink">{message.quest.title}</span>
+          <span className="block truncate text-[11px] text-muted">
             {message.quest.key}
             {message.kind === 'distribute'
               ? t.distributesItself(dateFormat(locale, DAY).format(new Date(message.quest.dueAt)))
@@ -136,8 +186,11 @@ export function InboxWindow({
 }) {
   const t = useText(TEXT)
   const seen = useRef(false)
+  const [page, setPage] = useState(0)
   const tasks = inbox?.messages.filter((message) => message.kind === 'distribute' && !message.done) ?? []
   const rewards = inbox?.messages.filter((message) => message.kind === 'reward') ?? []
+  const pages = Math.max(1, Math.ceil(rewards.length / PAGE_SIZE))
+  const current = Math.min(page, pages - 1)
 
   useEffect(() => {
     if (seen.current || !inbox) return
@@ -155,30 +208,64 @@ export function InboxWindow({
         <p className="m-0 text-[12px] text-muted">{t.loading}</p>
       ) : (
         <div className="scroller grid min-h-0 content-start gap-4 pr-1">
-          <section aria-label={t.toDistribute}>
-            <div className="panel-head">{t.toDistribute}</div>
-            {tasks.length === 0 ? (
-              <p className="m-0 text-[12px] text-muted">{t.nothingWaiting}</p>
-            ) : (
-              <ul className="m-0 grid list-none gap-1.5 p-0">
-                {tasks.map((message) => (
-                  <Row key={message.id} message={message} onOpen={() => onOpenReward(message.quest.key)} />
-                ))}
-              </ul>
-            )}
-          </section>
-          <section aria-label={t.received}>
-            <div className="panel-head">{t.received}</div>
-            {rewards.length === 0 ? (
-              <p className="m-0 text-[12px] text-muted">{t.nothingReceived}</p>
-            ) : (
-              <ul className="m-0 grid list-none gap-1.5 p-0">
-                {rewards.map((message) => (
-                  <Row key={message.id} message={message} onOpen={() => onOpenReward(message.quest.key)} />
-                ))}
-              </ul>
-            )}
-          </section>
+          <div
+            data-sheet
+            className="parchment grid gap-4 rounded-[4px] border border-black/60 p-3 shadow-[inset_0_0_14px_rgba(60,35,10,0.45)]"
+          >
+            <section aria-label={t.toDistribute}>
+              <div className="panel-head">{t.toDistribute}</div>
+              {tasks.length === 0 ? (
+                <p className="m-0 text-[12px] text-muted">{t.nothingWaiting}</p>
+              ) : (
+                <ul className="m-0 grid list-none gap-1.5 p-0">
+                  {tasks.map((message) => (
+                    <Row key={message.id} message={message} onOpen={() => onOpenReward(message.quest.key)} />
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section aria-label={t.received}>
+              <div className="panel-head">{t.received}</div>
+              {rewards.length === 0 ? (
+                <p className="m-0 text-[12px] text-muted">{t.nothingReceived}</p>
+              ) : (
+                <ul className="m-0 grid list-none gap-1.5 p-0">
+                  {rewards.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map((message) => (
+                    <Row key={message.id} message={message} onOpen={() => onOpenReward(message.quest.key)} />
+                  ))}
+                </ul>
+              )}
+              {pages > 1 ? (
+                <nav aria-label={t.paging} className="mt-2 flex items-center justify-between text-[12px] text-ink-2">
+                  <span className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={t.previous}
+                      disabled={current === 0}
+                      onClick={() => setPage(current - 1)}
+                      className="red-button size-7"
+                    >
+                      <Arrow back />
+                    </button>
+                    <span aria-hidden="true">{t.previous}</span>
+                  </span>
+                  <span className="num text-muted">{t.page(current + 1, pages)}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden="true">{t.next}</span>
+                    <button
+                      type="button"
+                      aria-label={t.next}
+                      disabled={current === pages - 1}
+                      onClick={() => setPage(current + 1)}
+                      className="red-button size-7"
+                    >
+                      <Arrow />
+                    </button>
+                  </span>
+                </nav>
+              ) : null}
+            </section>
+          </div>
           <CompletedQuests quests={completed} />
         </div>
       )}

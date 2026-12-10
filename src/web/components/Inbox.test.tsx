@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
-import { InboxButton, InboxWindow, openCount } from './Inbox.js'
+import { InboxButton, InboxWindow, openCount, PAGE_SIZE } from './Inbox.js'
 import { inLang } from '../inLang.js'
 
 const task = (over: Partial<InboxMessage> = {}): InboxMessage => ({
@@ -100,6 +100,61 @@ describe('InboxWindow', () => {
 
     rerender(<InboxWindow inbox={payload([task()])} error={null} onClose={() => undefined} onOpenReward={() => undefined} onSeen={onSeen} />)
     expect(onSeen).toHaveBeenCalledOnce()
+  })
+
+  it('lays every message on the parchment with a letter in its slot, sealed until read', () => {
+    open(payload([task(), reward({ read: true })]))
+
+    const unread = screen.getByRole('button', { name: /Export als PDF/ })
+    const read = screen.getByRole('button', { name: /Caching/ })
+    expect(unread.closest('[data-sheet]')).toHaveClass('parchment')
+    expect(read.closest('[data-sheet]')).toHaveClass('parchment')
+    expect(unread).not.toHaveClass('parchment')
+    expect(unread.querySelector('[data-letter]')).toHaveAttribute('data-letter', 'sealed')
+    expect(read.querySelector('[data-letter]')).toHaveAttribute('data-letter', 'open')
+  })
+
+  it('pages through the rewards received with the arrows below, tasks staying on top', () => {
+    const many = Array.from({ length: PAGE_SIZE * 2 + 1 }, (_, index) =>
+      reward({ id: 10 + index, read: true, quest: { key: `PRO-${10 + index}`, title: `Belohnung ${index + 1}`, dueAt: '2026-11-20T17:00:00.000Z' } }),
+    )
+    open(payload([task(), ...many]))
+    const received = screen.getByRole('region', { name: 'Erhalten' })
+    const previous = screen.getByRole('button', { name: 'Zurück' })
+    const next = screen.getByRole('button', { name: 'Weiter' })
+
+    expect(within(received).getAllByRole('listitem')).toHaveLength(PAGE_SIZE)
+    expect(screen.getByText('Seite 1 von 3')).toBeInTheDocument()
+    expect(previous).toBeDisabled()
+
+    fireEvent.click(next)
+    expect(within(received).getByRole('button', { name: new RegExp(`Belohnung ${PAGE_SIZE + 1}\\b`) })).toBeInTheDocument()
+    expect(within(received).queryByRole('button', { name: /Belohnung 1\b/ })).not.toBeInTheDocument()
+
+    fireEvent.click(next)
+    expect(within(received).getAllByRole('listitem')).toHaveLength(1)
+    expect(next).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Export als PDF/ })).toBeInTheDocument()
+
+    fireEvent.click(previous)
+    expect(screen.getByText('Seite 2 von 3')).toBeInTheDocument()
+  })
+
+  it('falls back to the last page left when the list shrinks under it', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => reward({ id: 10 + index, read: true }))
+    const { rerender } = open(payload(many(PAGE_SIZE * 2 + 1)))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+
+    rerender(<InboxWindow inbox={payload(many(PAGE_SIZE + 2))} error={null} onClose={() => undefined} onOpenReward={() => undefined} onSeen={() => undefined} />)
+    expect(screen.getByText('Seite 2 von 2')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Erhalten' })).getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('shows no arrows while everything fits on one page', () => {
+    open(payload(Array.from({ length: PAGE_SIZE }, (_, index) => reward({ id: 10 + index }))))
+
+    expect(screen.queryByRole('navigation', { name: 'Blättern' })).not.toBeInTheDocument()
   })
 
   it('reports nothing as seen when everything was read', () => {
