@@ -13,7 +13,16 @@ import type {
   Viewer,
 } from '../shared/types.js'
 import type { Body, EquipmentPayload } from '../shared/avatar.js'
-import type { BoardTab, BoardView, JiraTeam, JiraTeamMember, SettingsUpdate, SettingsView } from '../shared/settings.js'
+import type {
+  BoardTab,
+  BoardView,
+  JiraTeam,
+  JiraTeamMember,
+  PrefsUpdate,
+  PrefsView,
+  SettingsUpdate,
+  SettingsView,
+} from '../shared/settings.js'
 import type { ProfilePayload } from '../shared/questlog/types.js'
 import type { InboxPayload, Person, RewardDraft, Weighted } from '../shared/rewards.js'
 
@@ -70,6 +79,8 @@ export const getJiraTeamMembers = (key: string) =>
   get<JiraTeamMember[]>(`/settings/teams/${encodeURIComponent(key)}/members`)
 export const saveSettings = (update: SettingsUpdate) => post<SettingsView>('/settings', update)
 export const deleteBoard = (id: number) => post<SettingsView>(`/settings/boards/${id}/delete`, {})
+export const getPrefs = () => get<PrefsView>('/settings/prefs')
+export const savePrefs = (update: PrefsUpdate) => post<PrefsView>('/settings/prefs', update)
 export const getMap = () => get<MapPayload>('/map')
 export const saveThemeName = (name: string | null) => post<{ themeName: string | null }>('/theme', { name })
 export const getPipelines = (fresh = false) => get<Payload<PipelineRow[]>>('/pipelines', fresh)

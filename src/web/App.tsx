@@ -12,6 +12,7 @@ import {
 import {
   chooseBoard,
   getBoard,
+  savePrefs,
   saveThemeName,
   getBurndown,
   getCalendar,
@@ -28,6 +29,7 @@ import {
   moveIssue,
   moveIssueToWeek,
 } from './api.js'
+import { syncPrefs } from './prefs.js'
 import { usePolled } from './usePolled.js'
 import { Ampel } from './components/Ampel.js'
 import { BoardTabs } from './components/BoardTabs.js'
@@ -47,9 +49,7 @@ import { IconStale } from './icons.js'
 
 const QuestlogOverlay = lazy(() => import('./questlog/QuestlogOverlay.js'))
 
-const dismissKey = (iso: string) => `theme-reminder-dismissed-${iso}`
-
-const SETTINGS_INTRO_SEEN = 'settings-intro-seen'
+const dismissKey = (iso: string, board: number | null) => `theme-reminder-dismissed-${board ?? 'first'}-${iso}`
 
 const BOARD_CHOSEN = 'dashboard-board'
 
@@ -91,11 +91,11 @@ export function App() {
   }, [mrsCollapsed])
 
   useEffect(() => {
-    if (localStorage.getItem(SETTINGS_INTRO_SEEN) === 'true') return
     let live = true
-    getSettings()
+    syncPrefs()
+      .then((signedIn) => (signedIn ? getSettings() : null))
       .then((view) => {
-        if (live && offersIntro(view)) setSettingsOpen('intro')
+        if (live && view && offersIntro(view)) setSettingsOpen('intro')
       })
       .catch(() => undefined)
     return () => {
@@ -104,14 +104,16 @@ export function App() {
   }, [])
 
   const openSettings = useCallback(() => setSettingsOpen('edit'), [])
+  const introDone = useCallback(async () => {
+    if (settingsOpen === 'intro') await savePrefs({ quiet: true }).catch(() => undefined)
+  }, [settingsOpen])
   const closeSettings = useCallback(() => {
-    localStorage.setItem(SETTINGS_INTRO_SEEN, 'true')
+    void introDone()
     setSettingsOpen(null)
-  }, [])
+  }, [introDone])
   const settingsSaved = useCallback(() => {
-    localStorage.setItem(SETTINGS_INTRO_SEEN, 'true')
-    window.location.reload()
-  }, [])
+    void introDone().then(() => window.location.reload())
+  }, [introDone])
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 15_000)
@@ -126,6 +128,7 @@ export function App() {
   const board = usePolled(useCallback(() => getBoard(), []), 600, boardId)
   const refresh = board.value?.refreshSeconds ?? 60
   const reloadBoard = board.reload
+  const shownBoard = board.value?.board.id ?? boardId
   const renameTheme = useCallback(
     async (name: string | null) => {
       await saveThemeName(name)
@@ -167,8 +170,8 @@ export function App() {
   }, [season.key])
 
   useEffect(() => {
-    setDismissed(localStorage.getItem(dismissKey(start.toISOString())) === todayStamp(clock))
-  }, [start, clock])
+    setDismissed(localStorage.getItem(dismissKey(start.toISOString(), shownBoard)) === todayStamp(clock))
+  }, [start, clock, shownBoard])
 
   const showReminder = reminderActive(clock, lead) && !dismissed
 
@@ -226,13 +229,13 @@ export function App() {
   }, [reloadSprint, reloadProfile])
 
   const onDismiss = () => {
-    localStorage.setItem(dismissKey(start.toISOString()), todayStamp(clock))
+    localStorage.setItem(dismissKey(start.toISOString(), shownBoard), todayStamp(clock))
     setDismissed(true)
   }
 
   return (
     <div className="app-frame relative z-1 flex h-full flex-col gap-3 p-3">
-      <BoardTabs tabs={tabs} active={board.value?.board.id ?? boardId} onPick={pickBoard} />
+      <BoardTabs tabs={tabs} active={shownBoard} onPick={pickBoard} />
 
       <SeasonHeader
         season={season}

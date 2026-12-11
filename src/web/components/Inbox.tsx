@@ -143,7 +143,7 @@ function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void })
         type="button"
         onClick={onOpen}
         data-unread={!message.read || undefined}
-        className="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[3px] border border-hairline bg-card py-1 pr-3 pl-1 text-left hover:bg-hairline data-[unread]:border-accent"
+        className="grid w-full cursor-gauntlet grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-[3px] border border-hairline bg-card py-1 pr-3 pl-1 text-left hover:bg-hairline data-[unread]:border-accent"
       >
         <span className={SLOT}>
           <Letter sealed={!message.read} />

@@ -229,7 +229,7 @@ export function RewardDialog({
                       type="button"
                       onClick={() => remove(row.id)}
                       aria-label={t.remove(row.name)}
-                      className="cursor-pointer px-1 text-[16px] leading-none text-muted hover:text-critical"
+                      className="cursor-gauntlet px-1 text-[16px] leading-none text-muted hover:text-critical"
                     >
                       ×
                     </button>
@@ -258,7 +258,7 @@ export function RewardDialog({
                       <button
                         type="button"
                         onClick={() => add(person)}
-                        className="w-full cursor-pointer rounded px-3 py-1 text-left text-[12px] text-ink-2 hover:bg-white/10"
+                        className="w-full cursor-gauntlet rounded px-3 py-1 text-left text-[12px] text-ink-2 hover:bg-white/10"
                       >
                         {person.name}
                       </button>

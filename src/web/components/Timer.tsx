@@ -151,7 +151,7 @@ export function Timer({ ask = false }: { ask?: boolean }) {
           disabled={running}
           aria-label={t.setLabel(formatClock(left))}
           title={running ? t.pauseToSet : t.set}
-          className={`num rounded px-1 text-sm font-bold enabled:cursor-pointer enabled:hover:bg-white/10${alarm ? ' text-critical' : ''}`}
+          className={`num rounded px-1 text-sm font-bold enabled:cursor-gauntlet enabled:hover:bg-white/10${alarm ? ' text-critical' : ''}`}
         >
           {formatClock(left)}
         </button>

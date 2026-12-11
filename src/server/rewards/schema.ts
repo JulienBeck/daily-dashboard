@@ -124,6 +124,23 @@ export const MIGRATIONS: readonly Migration[] = [
       `alter table user_board add column if not exists hidden boolean not null default false`,
     ],
   },
+  {
+    version: 7,
+    name: 'theme per board',
+    statements: [
+      `insert into setting (key, value)
+       select 'theme.name:' || boards.id, setting.value
+         from setting cross join (select 0::bigint as id union all select id from board) boards
+        where setting.key = 'theme.name'
+       on conflict (key) do nothing`,
+      `delete from setting where key = 'theme.name'`,
+    ],
+  },
+  {
+    version: 8,
+    name: 'personal preferences',
+    statements: [`alter table user_settings add column if not exists prefs jsonb not null default '{}'`],
+  },
 ]
 
 const LOCK = 7_420_001

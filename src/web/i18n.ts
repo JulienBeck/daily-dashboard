@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect } from 'react'
+import { choosePref, STORED, usePref } from './prefs.js'
 
 export type Lang = 'de' | 'en'
 
@@ -6,7 +7,7 @@ export const LANGS: readonly Lang[] = ['de', 'en']
 
 export const LOCALE: Record<Lang, string> = { de: 'de-DE', en: 'en-GB' }
 
-export const STORED_LANG = 'dashboard-lang'
+export const STORED_LANG = STORED.lang
 
 export function isLang(value: unknown): value is Lang {
   return value === 'de' || value === 'en'
@@ -20,22 +21,19 @@ export function pickLang(search: string, browser: string | undefined, stored?: s
 }
 
 export function useLangChoice(): [Lang, (lang: Lang) => void] {
-  const [lang, setLang] = useState<Lang>(() =>
-    pickLang(window.location.search, navigator.language, localStorage.getItem(STORED_LANG)),
-  )
+  const lang = pickLang(window.location.search, navigator.language, usePref('lang'))
 
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
 
   const choose = useCallback((next: Lang) => {
-    localStorage.setItem(STORED_LANG, next)
     const url = new URL(window.location.href)
     if (url.searchParams.has('lang')) {
       url.searchParams.set('lang', next)
       window.history.replaceState(window.history.state, '', url)
     }
-    setLang(next)
+    choosePref('lang', next)
   }, [])
 
   return [lang, choose]

@@ -77,7 +77,7 @@ export function Stage({
 
   return (
     <div role="img" aria-label={title} className="relative size-full">
-      <div ref={host} data-stage className="size-full cursor-grab touch-none active:cursor-grabbing" />
+      <div ref={host} data-stage className="size-full cursor-gauntlet-grab touch-none active:cursor-gauntlet-grabbing" />
       {state === 'ready' || onState ? null : (
         <p className="absolute inset-0 m-0 grid place-items-center text-center text-[12px] text-muted">
           {state === 'loading' ? t.loading : t.failed}

@@ -1,4 +1,5 @@
-import type { BoardSettings, JiraTeamMember, SettingsMember, TokenChange } from '../../shared/settings.js'
+import { SEASONS } from '../../shared/season.js'
+import type { BoardSettings, JiraTeamMember, Prefs, PrefsUpdate, SettingsMember, TokenChange } from '../../shared/settings.js'
 import { initials, type ConfigMember, type DashboardConfig } from '../config.js'
 import { isTeamKey } from '../insight.js'
 
@@ -84,6 +85,38 @@ export function parseLinks(raw: unknown): number[] {
   const unique = [...new Set(ids)]
   if (unique.length > LIMITS.links) fail(`Höchstens ${LIMITS.links} Reiter`)
   return unique
+}
+
+const PREF_CHECKS: { [K in keyof Prefs]-?: (value: unknown) => boolean } = {
+  lang: (value) => value === 'de' || value === 'en',
+  sound: (value) => typeof value === 'boolean',
+  backdrop: (value) => value === 'current' || SEASONS.some((season) => season.key === value),
+}
+
+export function parsePrefs(raw: unknown): PrefsUpdate {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return fail('Die Vorlieben müssen ein Objekt sein')
+  const update: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(raw)) {
+    if (name === 'quiet') {
+      if (typeof value !== 'boolean') fail('quiet muss wahr oder falsch sein')
+    } else if (!(name in PREF_CHECKS)) {
+      fail(`Unbekannte Vorliebe: ${name}`)
+    } else if (value !== null && !PREF_CHECKS[name as keyof Prefs](value)) {
+      fail(`Ungültiger Wert für ${name}`)
+    }
+    update[name] = value
+  }
+  return update as PrefsUpdate
+}
+
+export function applyPrefs(current: Prefs, update: PrefsUpdate): Prefs {
+  const next: Record<string, unknown> = { ...current }
+  for (const name of Object.keys(PREF_CHECKS)) {
+    const value = update[name as keyof Prefs]
+    if (value === null) delete next[name]
+    else if (value !== undefined) next[name] = value
+  }
+  return next as Prefs
 }
 
 export function parseToken(raw: unknown, what: string): TokenChange {

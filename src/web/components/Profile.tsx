@@ -134,7 +134,7 @@ export function ProfileWindow({
       </div>
       <div className="relative grid min-h-0 grid-rows-[auto_1fr] gap-4">
         <div className={`${CARD} grid grid-cols-[auto_1fr] items-center gap-4`}>
-          <div className="metal-button size-[64px] cursor-default overflow-hidden hover:filter-none active:transform-none">
+          <div className="metal-button size-[64px] cursor-gauntlet overflow-hidden hover:filter-none active:transform-none">
             <Avatar profile={profile} size="size-[54px]" />
           </div>
           <div className="min-w-0">

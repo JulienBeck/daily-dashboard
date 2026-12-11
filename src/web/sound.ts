@@ -1,25 +1,11 @@
-import { useCallback, useState } from 'react'
+import { choosePref, STORED, storedPref, usePref } from './prefs.js'
 
-export const STORED_SOUND = 'dashboard-sound'
+export const STORED_SOUND = STORED.sound
 
-export function soundOn(): boolean {
-  try {
-    return localStorage.getItem(STORED_SOUND) === 'on'
-  } catch {
-    return false
-  }
-}
+export const soundOn = (): boolean => storedPref('sound') === 'on'
 
-export function setSoundOn(on: boolean) {
-  if (on) localStorage.setItem(STORED_SOUND, 'on')
-  else localStorage.removeItem(STORED_SOUND)
-}
+export const setSoundOn = (on: boolean) => choosePref('sound', on)
 
 export function useSound(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(soundOn)
-  const choose = useCallback((next: boolean) => {
-    setSoundOn(next)
-    setOn(next)
-  }, [])
-  return [on, choose]
+  return [usePref('sound') === 'on', setSoundOn]
 }

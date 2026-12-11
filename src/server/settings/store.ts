@@ -1,10 +1,11 @@
-import type { BoardSettings } from '../../shared/settings.js'
+import type { BoardSettings, Prefs } from '../../shared/settings.js'
 import type { Db, Sql } from '../db.js'
 
 export interface StoredPerson {
   gitlabToken: string | null
   jiraToken: string | null
   quiet: boolean
+  prefs: Prefs
 }
 
 export interface StoredBoard {
@@ -16,28 +17,29 @@ export interface StoredBoard {
 const owner = (email: string) => email.trim().toLowerCase()
 
 export async function loadPerson(db: Sql, email: string): Promise<StoredPerson | null> {
-  const { rows } = await db.query<{ gitlab_token: string | null; jira_token: string | null; quiet: boolean }>(
-    'select gitlab_token, jira_token, quiet from user_settings where email = $1',
+  const { rows } = await db.query<{ gitlab_token: string | null; jira_token: string | null; quiet: boolean; prefs: Prefs }>(
+    'select gitlab_token, jira_token, quiet, prefs from user_settings where email = $1',
     [owner(email)],
   )
   const row = rows[0]
-  return row ? { gitlabToken: row.gitlab_token, jiraToken: row.jira_token, quiet: row.quiet } : null
+  return row ? { gitlabToken: row.gitlab_token, jiraToken: row.jira_token, quiet: row.quiet, prefs: row.prefs } : null
 }
 
 export async function storePerson(db: Sql, email: string, person: StoredPerson): Promise<void> {
-  if (person.gitlabToken == null && person.jiraToken == null && !person.quiet) {
+  if (person.gitlabToken == null && person.jiraToken == null && !person.quiet && Object.keys(person.prefs).length === 0) {
     await db.query('delete from user_settings where email = $1', [owner(email)])
     return
   }
   await db.query(
-    `insert into user_settings (email, gitlab_token, jira_token, quiet, updated_at)
-     values ($1, $2, $3, $4, now())
+    `insert into user_settings (email, gitlab_token, jira_token, quiet, prefs, updated_at)
+     values ($1, $2, $3, $4, $5, now())
      on conflict (email) do update set
        gitlab_token = excluded.gitlab_token,
        jira_token = excluded.jira_token,
        quiet = excluded.quiet,
+       prefs = excluded.prefs,
        updated_at = now()`,
-    [owner(email), person.gitlabToken, person.jiraToken, person.quiet],
+    [owner(email), person.gitlabToken, person.jiraToken, person.quiet, JSON.stringify(person.prefs)],
   )
 }
 

@@ -90,6 +90,23 @@ describe('migrate', { timeout: 20_000 }, () => {
     expect((await db.query('select manual, hidden from user_board')).rows).toEqual([{ manual: true, hidden: false }])
   })
 
+  it('hands the one theme name of before to every board, the file board included', async () => {
+    const db = emptyDb()
+    await migrate(db, MIGRATIONS.filter((migration) => migration.version <= 6))
+    const { rows } = await db.query<{ id: string }>(
+      `insert into board (name, settings, created_by, updated_by) values ('AI', '{}', 'a', 'a'), ('CLM', '{}', 'a', 'a') returning id`,
+    )
+    await db.query(`insert into setting (key, value) values ('theme.name', 'Mandanten'), ('other', 'bleibt')`)
+
+    await migrate(db)
+
+    expect((await db.query('select key, value from setting order by key')).rows).toEqual([
+      { key: 'other', value: 'bleibt' },
+      { key: 'theme.name:0', value: 'Mandanten' },
+      ...rows.map((row) => ({ key: `theme.name:${row.id}`, value: 'Mandanten' })),
+    ])
+  })
+
   it('accepts only the two body types', async () => {
     const db = emptyDb()
     await migrate(db)

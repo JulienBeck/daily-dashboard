@@ -223,6 +223,42 @@ describe('settings service', () => {
     await expect(settings.save('carla@acme.test', { links: [], quiet: 'yes' })).rejects.toThrow('quiet')
   })
 
+  it('keeps the personal preferences across devices, changing only what is sent', async () => {
+    const settings = service()
+    expect(await settings.prefsOf('carla@acme.test')).toEqual({ canSave: true, prefs: {}, quiet: false })
+    await settings.savePrefs('carla@acme.test', { lang: 'en', sound: true })
+    await settings.savePrefs('carla@acme.test', { backdrop: 'winter', sound: null, quiet: true })
+    expect(await service().prefsOf('carla@acme.test')).toEqual({
+      canSave: true,
+      prefs: { lang: 'en', backdrop: 'winter' },
+      quiet: true,
+    })
+    expect(await service().prefsOf('dora@acme.test')).toMatchObject({ prefs: {} })
+  })
+
+  it('keeps the preferences when tokens or tabs are saved, and drops the row once nothing is left', async () => {
+    const settings = service()
+    await settings.savePrefs('carla@acme.test', { lang: 'de' })
+    await settings.save('carla@acme.test', { links: [], tokens: { gitlab: 'glpat-carla' } })
+    await settings.save('carla@acme.test', { links: [], tokens: { gitlab: null } })
+    expect((await service().prefsOf('carla@acme.test')).prefs).toEqual({ lang: 'de' })
+    await settings.savePrefs('carla@acme.test', { lang: null })
+    expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
+  })
+
+  it('refuses unknown preferences and values, and has none for whoever is not signed in', async () => {
+    const settings = service()
+    await expect(settings.savePrefs('carla@acme.test', { theme: 'dark' })).rejects.toThrow('Unbekannte Vorliebe: theme')
+    await expect(settings.savePrefs('carla@acme.test', { lang: 'fr' })).rejects.toThrow('lang')
+    await expect(settings.savePrefs('carla@acme.test', { backdrop: 'monsoon' })).rejects.toThrow('backdrop')
+    await expect(settings.savePrefs('carla@acme.test', { sound: 'on' })).rejects.toThrow('sound')
+    await expect(settings.savePrefs('carla@acme.test', { quiet: 1 })).rejects.toThrow('quiet')
+    await expect(settings.savePrefs('carla@acme.test', [])).rejects.toThrow('Objekt')
+    expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
+    expect(await settings.prefsOf(null)).toEqual({ canSave: false, prefs: {}, quiet: false })
+    expect(await service({ db: null }).prefsOf('carla@acme.test')).toMatchObject({ canSave: false })
+  })
+
   it('refuses a personal token without SETTINGS_KEY, but still saves the board', async () => {
     const settings = service({ sealer: null })
     expect((await settings.view('carla@acme.test')).canStoreTokens).toBe(false)

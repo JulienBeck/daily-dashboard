@@ -6,13 +6,13 @@ import { IconEpic, IconPencil } from '../icons.js'
 const TEXT = {
   de: {
     fallback: 'Theme dieses Quartals',
-    rename: 'Theme ändern – gilt für alle, leer setzt auf die Konfiguration zurück',
+    rename: 'Theme ändern – gilt für dieses Board, leer setzt es zurück',
     notSaved: (reason: string) => `Nicht gespeichert: ${reason}`,
     noEpics: 'Keine Epics gefunden.',
   },
   en: {
     fallback: "This quarter's theme",
-    rename: 'Change the theme – applies to everyone, empty resets it to the configuration',
+    rename: 'Change the theme – applies to this board, empty resets it',
     notSaved: (reason: string) => `Not saved: ${reason}`,
     noEpics: 'No epics found.',
   },

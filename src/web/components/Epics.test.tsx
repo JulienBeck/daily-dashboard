@@ -209,7 +209,7 @@ describe('Epics in English', () => {
     render(inLang('en', <Epics headline={null} onSaveHeadline={() => Promise.resolve()} rows={[]} jql={null} error={null} />))
 
     const button = screen.getByRole('button', { name: "This quarter's theme" })
-    expect(button).toHaveAttribute('title', 'Change the theme – applies to everyone, empty resets it to the configuration')
+    expect(button).toHaveAttribute('title', 'Change the theme – applies to this board, empty resets it')
     expect(screen.getByText('No epics found.')).toBeInTheDocument()
     fireEvent.click(button)
     expect(screen.getByRole('textbox', { name: "This quarter's theme" })).toHaveAttribute('placeholder', "This quarter's theme")

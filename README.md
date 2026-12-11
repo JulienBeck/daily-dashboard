@@ -253,7 +253,7 @@ Merge-Request-Läufe und externe Läufe bleiben außen vor — die gehören nich
 | `jira.flavor` | `auto`, `server` oder `cloud` — bestimmt API-Pfad und Anmeldeverfahren |
 | `jira.boardId` / `jira.jql` | entweder aktiver Sprint eines Boards oder freie Abfrage |
 | `jira.storyPointsField` | leer lassen: erst fragt das Board, womit es schätzt (`/board/<id>/configuration`), erst danach wird nach dem Feldnamen gesucht |
-| `theme.name` | Vorgabe für die Überschrift über den Epics, das laufende Quartals-Theme. Ein Klick auf die Überschrift im Board ändert sie **für alle Browser**: der Name liegt dann in Postgres (Tabelle `setting`) und hat Vorrang vor diesem Wert. Leeren setzt auf die Konfiguration zurück, ohne beides steht dort „Theme dieses Quartals“. Ohne `DATABASE_URL` lässt sich nichts speichern |
+| `theme.name` | Vorgabe für die Überschrift über den Epics, das laufende Quartals-Theme — gilt nur für das Board aus der Datei. Ein Klick auf die Überschrift ändert sie **für das gerade gezeigte Board**: der Name liegt dann in Postgres (Tabelle `setting`, Schlüssel `theme.name:<Board>`) und hat dort Vorrang vor diesem Wert. Leeren setzt zurück, ohne Namen steht dort „Theme dieses Quartals“. Den „Später“-Klick der Erinnerung merkt sich der Browser ebenfalls je Board. Ohne `DATABASE_URL` lässt sich nichts speichern |
 | `theme.reminderLeadMonths` | Vorlauf der Theme-Erinnerung, Vorgabe 1 Monat |
 | `team` | Namen und Abwesenheiten. `gitlabUser: true` heißt **„das bin ich"** → der Proxy liest `/events` des Token-Besitzers. Ein **String** ist ein Benutzername → `/users/<name>/events`. `false` oder weggelassen → für diese Person werden keine Commits geholt |
 
@@ -320,10 +320,18 @@ Abwägung: [ADR 0005](docs/decisions/0005-reiter-sind-die-insight-teams-der-pers
 | `jira.insight.emailAttribute` | `E-Mail` | Attribut der Person mit der Adresse |
 
 Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch keinen
-Reiter hat, bekommt sie beim ersten Besuch einmal von selbst. „Später“ merkt sich nur der Browser
-(`settings-intro-seen`); das Häkchen „Einstellungen beim Laden nicht von selbst öffnen“ gilt für
-die Person auf jedem Gerät (`user_settings.quiet`). Gespeichert wird in Postgres (`board`, `user_board`, Tokens in
-`user_settings`).
+Reiter hat, bekommt sie beim ersten Besuch einmal von selbst. Schließen setzt das Häkchen
+„Einstellungen beim Laden nicht von selbst öffnen“ (`user_settings.quiet`), das für die Person auf
+jedem Gerät gilt. Gespeichert wird in Postgres (`board`, `user_board`, Tokens in `user_settings`).
+
+**Persönlich oder Board.** Was ein Board zeigt — Jira, GitLab, Team, Theme-Name — gilt für alle, die
+es als Reiter haben. Was eine Person wählt — Sprache, Ton, Jahreszeit im Profil, Reiter, Tokens,
+`quiet` — gehört ihr und folgt ihr auf jedes Gerät: Sprache, Ton und Jahreszeit liegen in
+`user_settings.prefs` (`GET`/`POST /api/settings/prefs`). Der Browser hält eine Kopie, damit die
+Seite ohne Flackern startet; nach der Anmeldung gilt der Stand des Servers, und was nur der Browser
+kennt, wird einmal hochgeladen. Ohne Anmeldung bleibt alles im Browser. Nur Bedienzustand bleibt
+immer im Browser: gewählter Reiter, eingeklappte Bereiche, „Später“ bei der Theme-Erinnerung.
+Abwägung: [ADR 0006](docs/decisions/0006-persoenliche-vorlieben-folgen-der-person.md).
 
 | Feld | entspricht | Wirkung |
 |---|---|---|
@@ -356,8 +364,8 @@ Bei Jira Cloud nimmt der persönliche Token die Anmeldeadresse aus Keycloak als 
 ## Töne
 
 Das Rascheln von Questlog und Karte ist **aus**, bis jemand den Lautsprecher neben der Sprachwahl
-einschaltet. Der Browser merkt sich das unter `dashboard-sound` = `on`; ausschalten löscht den
-Eintrag wieder. Neue Klänge gehören hinter dieselbe Abfrage (`soundOn()` in `src/web/sound.ts`).
+einschaltet. Die Wahl folgt der angemeldeten Person (`user_settings.prefs.sound`); der Browser
+hält eine Kopie unter `dashboard-sound` = `on`, ausschalten löscht sie. Neue Klänge gehören hinter dieselbe Abfrage (`soundOn()` in `src/web/sound.ts`).
 
 ## Ampel neu laden
 
@@ -780,8 +788,8 @@ frischer Morgen mit vielen Wolken, rosa Kirschblüte und Blütenflug im Frühlin
 fast wolkenloser Mittag mit sattgrünen Bäumen, Sonnenstäubchen und Vögeln im Sommer, Abendrot mit
 orangem Laub, das fällt, im Herbst. Ein kleiner Schalter oben links im Profil zeigt die gewählte
 Jahreszeit der Stadt und klappt beim Klick die Auswahl auf: „Aktuell“ folgt der Jahreszeit des
-Dashboards, sonst bleibt die gewählte. Der Browser merkt sich die Wahl (`localStorage`,
-`profile-season`), und das Vorbauen im Leerlauf baut gleich die gewählte; Farben und Rahmen des
+Dashboards, sonst bleibt die gewählte. Die Wahl folgt der angemeldeten Person
+(`user_settings.prefs.backdrop`, Kopie im Browser unter `profile-season`), und das Vorbauen im Leerlauf baut gleich die gewählte; Farben und Rahmen des
 Dashboards ändert sie nicht.
 
 Die Figur bekommt ihr eigenes Licht im Shader, damit es die Stadt nicht mit anstrahlt, und einen

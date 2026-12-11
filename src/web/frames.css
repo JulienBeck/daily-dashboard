@@ -98,7 +98,7 @@ body {
   background-clip: padding-box;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
   color: #ffd100;
-  cursor: url('./assets/cursor/gauntlet.svg') 4 4, pointer;
+  cursor: url('./assets/cursor/gauntlet.svg') 2 2, pointer;
 }
 
 .metal-button:hover {
@@ -131,7 +131,7 @@ body {
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
   color: #ffd100;
   text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.85);
-  cursor: url('./assets/cursor/gauntlet.svg') 4 4, pointer;
+  cursor: url('./assets/cursor/gauntlet.svg') 2 2, pointer;
 }
 
 .red-button:hover:not(:disabled) {
@@ -147,7 +147,7 @@ body {
     url('./assets/questlog/lacquer.webp'),
     linear-gradient(180deg, #3a3835 0%, #5a5752 14%, #524f4a 40%, #474541 72%, #363431 100%);
   color: #8a867f;
-  cursor: url('./assets/cursor/gauntlet.svg') 4 4, default;
+  cursor: url('./assets/cursor/gauntlet.svg') 2 2, default;
 }
 
 .red-button:active:not(:disabled) {
@@ -221,7 +221,7 @@ body {
   letter-spacing: 0.04em;
   text-align: left;
   white-space: nowrap;
-  cursor: url('./assets/cursor/gauntlet.svg') 4 4, pointer;
+  cursor: url('./assets/cursor/gauntlet.svg') 2 2, pointer;
 }
 
 .side-tab:hover {

@@ -173,7 +173,7 @@ export function People({
                 aria-expanded={count === 0 ? undefined : expanded}
                 className={`flex w-full items-center gap-2.5 text-left ${
                   away ? 'text-muted' : 'text-ink-2'
-                } ${count > 0 ? 'hover:text-ink' : 'cursor-default'}`}
+                } ${count > 0 ? 'hover:text-ink' : 'cursor-gauntlet'}`}
               >
                 {member.avatar ? (
                   <img

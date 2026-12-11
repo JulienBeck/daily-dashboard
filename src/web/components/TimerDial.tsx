@@ -121,7 +121,7 @@ export function TimerDial({ initial, onApply, onCancel }: Props) {
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           width={SIZE}
           height={SIZE}
-          className="cursor-pointer touch-none select-none"
+          className="cursor-gauntlet touch-none select-none"
           onPointerDown={(event) => {
             dragging.current = true
             event.currentTarget.setPointerCapture?.(event.pointerId)

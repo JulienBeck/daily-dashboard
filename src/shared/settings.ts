@@ -53,6 +53,20 @@ export interface SettingsView {
   automatic: number[]
 }
 
+export interface Prefs {
+  lang?: 'de' | 'en'
+  sound?: boolean
+  backdrop?: string
+}
+
+export type PrefsUpdate = { [K in keyof Prefs]?: Prefs[K] | null } & { quiet?: boolean }
+
+export interface PrefsView {
+  canSave: boolean
+  prefs: Prefs
+  quiet: boolean
+}
+
 export type TokenChange = string | null | undefined
 
 export interface BoardDraft {

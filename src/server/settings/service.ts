@@ -6,6 +6,7 @@ import {
   FILE_BOARD,
   type JiraTeam,
   type JiraTeamMember,
+  type PrefsView,
   type SettingsView,
   type TokenChange,
 } from '../../shared/settings.js'
@@ -13,10 +14,12 @@ import type { ConfigMember, DashboardConfig } from '../config.js'
 import type { Db } from '../db.js'
 import type { JiraCredentials } from '../jira.js'
 import {
+  applyPrefs,
   applySettings,
   isViewer,
   parseBoardName,
   parseLinks,
+  parsePrefs,
   parseSettings,
   parseToken,
   readAs,
@@ -65,7 +68,7 @@ interface KnownBoard extends BoardTab {
 export const boardScope = (id: number) => `board:${id}:`
 export const userScope = (email: string) => `user:${email.trim().toLowerCase()}:`
 
-const NOBODY: StoredPerson = { gitlabToken: null, jiraToken: null, quiet: false }
+const NOBODY: StoredPerson = { gitlabToken: null, jiraToken: null, quiet: false, prefs: {} }
 
 function memo<K, V>(load: (key: K) => Promise<V>) {
   const entries = new Map<K, Promise<V>>()
@@ -305,6 +308,7 @@ export function createSettings({
         gitlabToken: sealed(gitlab, current.gitlabToken, email),
         jiraToken: sealed(jiraToken, current.jiraToken, email),
         quiet: quiet ?? current.quiet,
+        prefs: current.prefs,
       }
       people.forget(key(email))
       await storePerson(store, email, next)
@@ -340,6 +344,21 @@ export function createSettings({
     return { id, name, settings: parseSettings(raw.settings) }
   }
 
+  async function prefsOf(email: string | null): Promise<PrefsView> {
+    if (!db || !email) return { canSave: false, prefs: {}, quiet: false }
+    const row = (await people.get(key(email))) ?? NOBODY
+    return { canSave: true, prefs: row.prefs, quiet: row.quiet }
+  }
+
+  async function savePrefs(email: string, body: unknown): Promise<PrefsView> {
+    const store = requireDb()
+    const update = parsePrefs(body)
+    const current = (await people.get(key(email))) ?? NOBODY
+    people.forget(key(email))
+    await storePerson(store, email, { ...current, quiet: update.quiet ?? current.quiet, prefs: applyPrefs(current.prefs, update) })
+    return prefsOf(email)
+  }
+
   async function remove(email: string, id: number): Promise<SettingsView> {
     const store = requireDb()
     if (id === FILE_BOARD) throw new Error('Die Vorgabe kommt aus der Konfiguration und lässt sich nicht löschen')
@@ -352,5 +371,5 @@ export function createSettings({
     return view(email)
   }
 
-  return { contextFor, tabs, view, board, save, remove }
+  return { contextFor, tabs, view, board, save, remove, prefsOf, savePrefs }
 }

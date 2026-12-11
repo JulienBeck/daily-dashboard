@@ -38,6 +38,7 @@ import { type BoardContext, boardScope, createSettings, userScope } from './sett
 import { createSealer } from './settings/sealer.js'
 import { postgres, retry } from './db.js'
 import { currentThemeName, parseThemeName, storeThemeName } from './theme.js'
+import { FILE_BOARD } from '../shared/settings.js'
 import { migrate } from './rewards/schema.js'
 import { createPeople } from './rewards/people.js'
 import { createRewards, parseBody, parseEquip, parseIds, parseShares, questOn, type Rewards } from './rewards/service.js'
@@ -88,12 +89,15 @@ async function teamForBoard(ctx: BoardContext) {
   )
 }
 
-const themeName = () => currentThemeName(db, config.theme.name, (error) => app.log.warn(error))
+const themeName = (board: number) =>
+  currentThemeName(db, board, board === FILE_BOARD ? config.theme.name : null, (error) => app.log.warn(error))
 
 app.post<{ Body: { name?: unknown } }>('/api/theme', async (request) => {
   guard(db != null, 'DATABASE_URL ist nicht gesetzt')
-  await storeThemeName(db!, parseThemeName(request.body?.name))
-  return { themeName: await themeName() }
+  const name = parseThemeName(request.body?.name)
+  const { board } = await contextOf(request)
+  await storeThemeName(db!, board.id, name)
+  return { themeName: await themeName(board.id) }
 })
 
 const viewerFor = (request: FastifyRequest) => viewerOf(request.headers, config.team)
@@ -194,11 +198,16 @@ app.post<{ Params: { id: string } }>('/api/settings/boards/:id/delete', async (r
   const email = signedIn(request)
   const id = boardIdOf(request.params.id)
   const view = await settings.remove(email, id)
+  await storeThemeName(db!, id, null)
   cache.invalidatePrefix(boardScope(id))
   return view
 })
 
 app.get('/api/me', async (request) => ({ viewer: viewerFor(request) }))
+
+app.get('/api/settings/prefs', async (request) => settings.prefsOf(viewerFor(request)?.email ?? null))
+
+app.post('/api/settings/prefs', async (request) => settings.savePrefs(signedIn(request), request.body))
 
 app.get('/api/map', async () => config.map)
 
@@ -210,7 +219,7 @@ app.get('/api/board', async (request) => {
     team: await teamForBoard(ctx),
     refreshSeconds: config.refreshSeconds,
     reminderLeadMonths: config.theme.reminderLeadMonths,
-    themeName: await themeName(),
+    themeName: await themeName(ctx.board.id),
     weekComponents: ctx.config.jira.weekComponents,
   }
 })
