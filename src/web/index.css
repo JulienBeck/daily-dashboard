@@ -3,25 +3,25 @@
 @import './frames.css';
 @source not './questlog';
 
-/* Gauntlet pointer for the whole board; hotspot on the fingertip (2 2).
+/* Gauntlet pointer for the whole board; hotspot on the fingertip (7 2).
    In the base layer, so utilities such as cursor-grab on draggable cards still win. */
 /* Gauntlet variants for elements that set their own cursor; utilities beat the base layer,
    so plain cursor-pointer or cursor-grab would bring back the system hand. */
 @utility cursor-gauntlet {
-  cursor: url('./assets/cursor/gauntlet.svg') 2 2, pointer;
+  cursor: url('./assets/cursor/gauntlet.svg') 7 2, pointer;
 }
 
 @utility cursor-gauntlet-grab {
-  cursor: url('./assets/cursor/gauntlet-grab.svg') 8 8, grab;
+  cursor: url('./assets/cursor/gauntlet-grab.svg') 12 9, grab;
 }
 
 @utility cursor-gauntlet-grabbing {
-  cursor: url('./assets/cursor/gauntlet-grabbing.svg') 8 8, grabbing;
+  cursor: url('./assets/cursor/gauntlet-grabbing.svg') 12 9, grabbing;
 }
 
 @layer base {
   html {
-    cursor: url('./assets/cursor/gauntlet.svg') 2 2, auto;
+    cursor: url('./assets/cursor/gauntlet.svg') 7 2, auto;
   }
 
   a,
@@ -31,7 +31,7 @@
   label,
   [role='button'],
   [role='tab'] {
-    cursor: url('./assets/cursor/gauntlet.svg') 2 2, pointer;
+    cursor: url('./assets/cursor/gauntlet.svg') 7 2, pointer;
   }
 
   a:active,
@@ -39,11 +39,11 @@
   summary:active,
   [role='button']:active,
   [role='tab']:active {
-    cursor: url('./assets/cursor/gauntlet-press.svg') 6 6, pointer;
+    cursor: url('./assets/cursor/gauntlet-press.svg') 8 7, pointer;
   }
 
   button:disabled {
-    cursor: url('./assets/cursor/gauntlet.svg') 2 2, default;
+    cursor: url('./assets/cursor/gauntlet.svg') 7 2, default;
   }
 }
 
