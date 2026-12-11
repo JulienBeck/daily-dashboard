@@ -8,6 +8,7 @@ import {
   type SettingsView,
   type TokenChange,
 } from '../../shared/settings.js'
+import { savePref, storedPref, timerAsks } from '../prefs.js'
 import { deleteBoard, getBoardSettings, getJiraTeamMembers, getJiraTeams, getSettings, openTeamBoard, saveSettings } from '../api.js'
 import { useText } from '../i18n.js'
 import { Window } from './Window.js'
@@ -62,7 +63,7 @@ const TEXT = {
     tokensHint:
       'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
-    quiet: 'Einstellungen beim Start nicht automatisch öffnen (auf allen Geräten)',
+    timerAsk: 'Beim Laden fragen, ob der Timer starten soll (auf allen Geräten)',
     gitlabToken: 'GitLab-Token (read_api)',
     jiraToken: 'Jira-Token',
     stored: 'hinterlegt — leer lassen behält ihn',
@@ -121,7 +122,7 @@ const TEXT = {
     tokensHint:
       'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
-    quiet: "Don't open the settings automatically on start (all devices)",
+    timerAsk: 'Ask on load whether to start the timer (all devices)',
     gitlabToken: 'GitLab token (read_api)',
     jiraToken: 'Jira token',
     stored: 'stored — leave empty to keep it',
@@ -310,7 +311,7 @@ export function SettingsWindow({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [touched, setTouched] = useState(false)
   const [candidate, setCandidate] = useState('')
-  const [quiet, setQuiet] = useState(false)
+  const [timerAsk, setTimerAsk] = useState(() => timerAsks(storedPref('timerAsk')))
   const [jiraTeams, setJiraTeams] = useState<JiraTeam[]>([])
   const [gitlabToken, setGitlabToken] = useState(NO_TOKEN)
   const [jiraToken, setJiraToken] = useState(NO_TOKEN)
@@ -363,7 +364,6 @@ export function SettingsWindow({
         if (!live) return
         setView(loaded)
         setLinks(loaded.linked)
-        setQuiet(loaded.quiet)
         const shown = active ?? loaded.linked[0] ?? FILE_BOARD
         const board = loaded.boards.find((entry) => entry.id === shown) ?? loaded.boards[0]!
         const settings = await getBoardSettings(board.id)
@@ -445,14 +445,10 @@ export function SettingsWindow({
       fail(failure)
       return
     }
-    void run(() =>
-      saveSettings({
-        links,
-        board,
-        ...(quiet === view?.quiet ? {} : { quiet }),
-        tokens: { gitlab: tokenChange(gitlabToken), jira: tokenChange(jiraToken) },
-      }),
-    )
+    void run(async () => {
+      if (timerAsk !== timerAsks(storedPref('timerAsk'))) await savePref('timerAsk', timerAsk)
+      return saveSettings({ links, board, tokens: { gitlab: tokenChange(gitlabToken), jira: tokenChange(jiraToken) } })
+    })
   }
 
   const copyAsNew = (from: Draft) => {
@@ -478,11 +474,11 @@ export function SettingsWindow({
             <input
               type="checkbox"
               className={check}
-              checked={quiet}
+              checked={timerAsk}
               disabled={busy}
-              onChange={(event) => setQuiet(event.target.checked)}
+              onChange={(event) => setTimerAsk(event.target.checked)}
             />
-            {t.quiet}
+            {t.timerAsk}
           </label>
         ) : null}
 

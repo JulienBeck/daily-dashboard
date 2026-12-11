@@ -206,6 +206,13 @@ describe('Timer', () => {
     expect(screen.getByRole('dialog', { name: 'Daily-Timer starten?' })).toBeInTheDocument()
   })
 
+  it('drops the question once the person turns it off after load', () => {
+    const { rerender } = render(<Timer ask />)
+    rerender(<Timer ask={false} />)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('does not ask unless told to', () => {
     render(<Timer />)
 

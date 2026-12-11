@@ -2,7 +2,12 @@ import { useSyncExternalStore } from 'react'
 import type { Prefs, PrefsUpdate } from '../shared/settings.js'
 import { getPrefs, savePrefs } from './api.js'
 
-export const STORED = { lang: 'dashboard-lang', sound: 'dashboard-sound', backdrop: 'profile-season' } as const
+export const STORED = {
+  lang: 'dashboard-lang',
+  sound: 'dashboard-sound',
+  backdrop: 'profile-season',
+  timerAsk: 'dashboard-timer-ask',
+} as const
 
 type Key = keyof typeof STORED
 
@@ -41,18 +46,27 @@ const local: { [K in Key]: (value: NonNullable<Prefs[K]>) => string | null } = {
   lang: (value) => value,
   sound: (value) => (value ? 'on' : null),
   backdrop: (value) => value,
+  timerAsk: (value) => (value ? null : 'off'),
 }
 
 const fromLocal: { [K in Key]: (value: string | null) => Prefs[K] } = {
   lang: (value) => (value === 'de' || value === 'en' ? value : undefined),
   sound: (value) => (value === 'on' ? true : undefined),
   backdrop: (value) => value ?? undefined,
+  timerAsk: (value) => (value === 'off' ? false : undefined),
 }
 
 export function choosePref<K extends Key>(key: K, value: NonNullable<Prefs[K]>) {
   keep(key, local[key](value))
   if (remote) void savePrefs({ [key]: value }).catch(() => undefined)
 }
+
+export async function savePref<K extends Key>(key: K, value: NonNullable<Prefs[K]>) {
+  keep(key, local[key](value))
+  if (remote) await savePrefs({ [key]: value })
+}
+
+export const timerAsks = (stored: string | null) => stored !== 'off'
 
 export async function syncPrefs(): Promise<boolean> {
   const view = await getPrefs()

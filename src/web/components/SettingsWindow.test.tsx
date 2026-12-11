@@ -58,6 +58,7 @@ const view = (over: Partial<SettingsView> = {}): SettingsView => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
 })
 
 const open = async ({
@@ -141,7 +142,6 @@ describe('SettingsWindow', () => {
     save()
     const update = await saved()
     expect(update.board).toBeUndefined()
-    expect(update).not.toHaveProperty('quiet')
   })
 
   it('adds and reorders tabs', async () => {
@@ -318,22 +318,23 @@ describe('SettingsWindow', () => {
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0)
   })
 
-  it('stops opening on load once asked to, and sends the switch only when it changed', async () => {
+  it('turns the timer question on load off for the person', async () => {
     await open()
-    const box = screen.getByRole('checkbox', { name: /nicht automatisch öffnen/ })
-    expect(box).not.toBeChecked()
-    fireEvent.click(box)
-    save()
-    expect((await saved()).quiet).toBe(true)
-  })
-
-  it('shows a stored "do not open" and lets it be switched back', async () => {
-    await open({ value: view({ quiet: true }) })
-    const box = screen.getByRole('checkbox', { name: /nicht automatisch öffnen/ })
+    const box = screen.getByRole('checkbox', { name: /ob der Timer starten soll/ })
     expect(box).toBeChecked()
     fireEvent.click(box)
     save()
-    expect((await saved()).quiet).toBe(false)
+    await waitFor(() => expect(localStorage.getItem('dashboard-timer-ask')).toBe('off'))
+  })
+
+  it('shows a timer question turned off and lets it be switched back on', async () => {
+    localStorage.setItem('dashboard-timer-ask', 'off')
+    await open()
+    const box = screen.getByRole('checkbox', { name: /ob der Timer starten soll/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    save()
+    await waitFor(() => expect(localStorage.getItem('dashboard-timer-ask')).toBeNull())
   })
 
   it('names the Jira team of the board and offers all teams to pick from', async () => {

@@ -323,13 +323,16 @@ Abwägung: [ADR 0005](docs/decisions/0005-reiter-sind-die-insight-teams-der-pers
 | `jira.insight.emailAttribute` | `E-Mail` | Attribut der Person mit der Adresse |
 
 Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch keinen
-Reiter hat, bekommt sie beim ersten Besuch einmal von selbst. Schließen setzt das Häkchen
-„Einstellungen beim Laden nicht von selbst öffnen“ (`user_settings.quiet`), das für die Person auf
-jedem Gerät gilt. Gespeichert wird in Postgres (`board`, `user_board`, Tokens in `user_settings`).
+Reiter hat, bekommt sie beim ersten Besuch einmal von selbst; schließen merkt sich das für die
+Person auf jedem Gerät (`user_settings.quiet`). Das Häkchen „Beim Laden fragen, ob der Timer starten
+soll“ schaltet die Timer-Frage beim Start ab (`user_settings.prefs.timerAsk`).
+Gezeigt wird immer einer der eigenen Reiter: Fragt der Browser nach einem Board, das nicht darunter
+ist, gilt der erste Reiter. Gespeichert wird in Postgres (`board`, `user_board`, Tokens in `user_settings`).
 
 **Persönlich oder Board.** Was ein Board zeigt — Jira, GitLab, Team, Theme-Name — gilt für alle, die
-es als Reiter haben. Was eine Person wählt — Sprache, Ton, Jahreszeit im Profil, Reiter, Tokens,
-`quiet` — gehört ihr und folgt ihr auf jedes Gerät: Sprache, Ton und Jahreszeit liegen in
+es als Reiter haben. Was eine Person wählt — Sprache, Ton, Jahreszeit im Profil, Timer-Frage,
+Reiter, Tokens, `quiet` — gehört ihr und folgt ihr auf jedes Gerät: Sprache, Ton, Jahreszeit und
+Timer-Frage liegen in
 `user_settings.prefs` (`GET`/`POST /api/settings/prefs`). Der Browser hält eine Kopie, damit die
 Seite ohne Flackern startet; nach der Anmeldung gilt der Stand des Servers, und was nur der Browser
 kennt, wird einmal hochgeladen. Ohne Anmeldung bleibt alles im Browser. Nur Bedienzustand bleibt

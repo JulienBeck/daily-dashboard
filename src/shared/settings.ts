@@ -63,6 +63,7 @@ export interface Prefs {
   lang?: 'de' | 'en'
   sound?: boolean
   backdrop?: string
+  timerAsk?: boolean
 }
 
 export type PrefsUpdate = { [K in keyof Prefs]?: Prefs[K] | null } & { quiet?: boolean }

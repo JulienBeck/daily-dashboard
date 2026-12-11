@@ -29,7 +29,7 @@ import {
   moveIssue,
   moveIssueToWeek,
 } from './api.js'
-import { syncPrefs } from './prefs.js'
+import { syncPrefs, timerAsks, usePref } from './prefs.js'
 import { usePolled } from './usePolled.js'
 import { Ampel } from './components/Ampel.js'
 import { BoardTabs } from './components/BoardTabs.js'
@@ -81,6 +81,7 @@ export function App() {
   const [rewardKey, setRewardKey] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<'intro' | 'edit' | null>(null)
   const [boardId, setBoardId] = useState(storedBoard)
+  const timerAsk = timerAsks(usePref('timerAsk'))
   const [tabs, setTabs] = useState<BoardTab[]>([])
   const [mrsCollapsed, setMrsCollapsed] = useState(
     () => localStorage.getItem('mrs-collapsed') === 'true',
@@ -261,7 +262,7 @@ export function App() {
         onOpenSettings={openSettings}
       />
 
-      <Timer ask />
+      <Timer ask={timerAsk} />
 
       <main
         className="grid min-h-0 flex-1 gap-3"

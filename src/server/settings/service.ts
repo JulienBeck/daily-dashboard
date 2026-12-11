@@ -207,9 +207,10 @@ export function createSettings({
   }
 
   async function chosen(email: string, requested: number | null): Promise<KnownBoard> {
-    const asked = requested == null ? null : await find(requested)
-    if (asked) return asked
     const { tabs } = await visibleFor(email)
+    const allowed = tabs.length ? tabs : [FILE_BOARD]
+    const asked = requested != null && allowed.includes(requested) ? await find(requested) : null
+    if (asked) return asked
     return (tabs.length ? await find(tabs[0]!) : null) ?? fileBoard
   }
 

@@ -50,7 +50,8 @@ export function formatClock(seconds: number): string {
 
 export function Timer({ ask = false }: { ask?: boolean }) {
   const t = useText(TEXT)
-  const [asking, setAsking] = useState(ask)
+  const [unanswered, setAsking] = useState(ask)
+  const asking = unanswered && ask
   const [total, setTotal] = useState(DEFAULT_TOTAL)
   const [left, setLeft] = useState(DEFAULT_TOTAL)
   const [setting, setSetting] = useState(false)

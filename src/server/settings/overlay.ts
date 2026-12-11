@@ -91,6 +91,7 @@ const PREF_CHECKS: { [K in keyof Prefs]-?: (value: unknown) => boolean } = {
   lang: (value) => value === 'de' || value === 'en',
   sound: (value) => typeof value === 'boolean',
   backdrop: (value) => value === 'current' || SEASONS.some((season) => season.key === value),
+  timerAsk: (value) => typeof value === 'boolean',
 }
 
 export function parsePrefs(raw: unknown): PrefsUpdate {

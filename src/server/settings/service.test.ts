@@ -113,6 +113,16 @@ describe('settings service', () => {
     expect((await settings.contextFor('carla@acme.test')).board.id).toBe(FILE_BOARD)
   })
 
+  it('shows only a board that is among the tabs, whatever the browser asks for', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    await settings.save('dora@acme.test', { links: [id] })
+    await settings.save('carla@acme.test', { links: [FILE_BOARD] })
+    expect((await settings.contextFor('dora@acme.test', FILE_BOARD)).board.id).toBe(id)
+    expect((await settings.contextFor('carla@acme.test', id)).board.id).toBe(FILE_BOARD)
+    expect((await settings.contextFor('eve@acme.test', id)).board.id).toBe(FILE_BOARD)
+  })
+
   it('shows a board edit to everyone who has it as a tab', async () => {
     const settings = service()
     const id = await createClm(settings)
@@ -226,11 +236,11 @@ describe('settings service', () => {
   it('keeps the personal preferences across devices, changing only what is sent', async () => {
     const settings = service()
     expect(await settings.prefsOf('carla@acme.test')).toEqual({ canSave: true, prefs: {}, quiet: false })
-    await settings.savePrefs('carla@acme.test', { lang: 'en', sound: true })
+    await settings.savePrefs('carla@acme.test', { lang: 'en', sound: true, timerAsk: false })
     await settings.savePrefs('carla@acme.test', { backdrop: 'winter', sound: null, quiet: true })
     expect(await service().prefsOf('carla@acme.test')).toEqual({
       canSave: true,
-      prefs: { lang: 'en', backdrop: 'winter' },
+      prefs: { lang: 'en', backdrop: 'winter', timerAsk: false },
       quiet: true,
     })
     expect(await service().prefsOf('dora@acme.test')).toMatchObject({ prefs: {} })
@@ -252,6 +262,7 @@ describe('settings service', () => {
     await expect(settings.savePrefs('carla@acme.test', { lang: 'fr' })).rejects.toThrow('lang')
     await expect(settings.savePrefs('carla@acme.test', { backdrop: 'monsoon' })).rejects.toThrow('backdrop')
     await expect(settings.savePrefs('carla@acme.test', { sound: 'on' })).rejects.toThrow('sound')
+    await expect(settings.savePrefs('carla@acme.test', { timerAsk: 'no' })).rejects.toThrow('timerAsk')
     await expect(settings.savePrefs('carla@acme.test', { quiet: 1 })).rejects.toThrow('quiet')
     await expect(settings.savePrefs('carla@acme.test', [])).rejects.toThrow('Objekt')
     expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
