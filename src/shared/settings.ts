@@ -37,6 +37,12 @@ export interface BoardTab {
 export interface BoardSummary extends BoardTab {
   editable: boolean
   users: number
+  team: string | null
+}
+
+export interface TeamBoard {
+  id: number
+  boards: BoardSummary[]
 }
 
 export interface BoardView extends BoardSummary {

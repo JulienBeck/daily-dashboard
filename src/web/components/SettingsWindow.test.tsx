@@ -11,6 +11,7 @@ const fileBoard: BoardView = {
   name: 'KI',
   editable: false,
   users: 1,
+  team: null,
   settings: {
     gitlab: { groups: ['acme/base', 'acme/ops'], exclude: [] },
     jira: { boardId: 11, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'], team: null },
@@ -23,6 +24,7 @@ const clm: BoardView = {
   name: 'CLM',
   editable: true,
   users: 3,
+  team: 'ITSM-26486',
   settings: {
     gitlab: { groups: ['acme/clm'], exclude: [] },
     jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [], team: 'ITSM-26486' },
@@ -30,16 +32,25 @@ const clm: BoardView = {
   },
 }
 
-const ops: BoardView = { ...clm, id: 6, name: 'Ops', users: 0 }
+const ops: BoardView = {
+  ...clm,
+  id: 6,
+  name: 'Ops',
+  users: 0,
+  team: 'ITSM-30000',
+  settings: { ...clm.settings, jira: { ...clm.settings.jira, team: 'ITSM-30000' } },
+}
 
-const summary = ({ id, name, editable, users }: BoardView) => ({ id, name, editable, users })
+const personal: BoardView = { ...fileBoard, id: 7, name: 'carla', editable: true, users: 1 }
+
+const summary = ({ id, name, editable, users, team }: BoardView) => ({ id, name, editable, users, team })
 
 const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   canSave: true,
   canStoreTokens: true,
   tokens: { gitlab: false, jira: false },
   quiet: false,
-  boards: [fileBoard, clm, ops].map(summary),
+  boards: [fileBoard, clm, ops, personal].map(summary),
   linked: [0, 5],
   automatic: [],
   ...over,
@@ -136,7 +147,7 @@ describe('SettingsWindow', () => {
   it('adds and reorders tabs', async () => {
     await open()
     fireEvent.click(screen.getByRole('button', { name: 'CLM nach vorn' }))
-    fireEvent.change(screen.getByRole('combobox', { name: 'Vorhandenes Board' }), { target: { value: '6' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Team hinzufügen' }), { target: { value: 'board:6' } })
     fireEvent.click(screen.getByRole('button', { name: 'Als Reiter hinzufügen' }))
     await screen.findByDisplayValue('Ops')
     fireEvent.click(screen.getByRole('button', { name: 'KI nach hinten' }))
@@ -153,12 +164,36 @@ describe('SettingsWindow', () => {
     expect((await saved()).links).toEqual([5])
   })
 
-  it('offers only boards that are not a tab yet', async () => {
+  it('offers every team that is not a tab yet, and no board without a team', async () => {
     await open()
-    const offered = [...screen.getByRole('combobox', { name: 'Vorhandenes Board' }).querySelectorAll('option')]
+    const offered = [...screen.getByRole('combobox', { name: 'Team hinzufügen' }).querySelectorAll('option')]
       .map((option) => option.textContent)
       .filter(Boolean)
-    expect(offered).toEqual(['Ops · 0 Personen'])
+    expect(offered).toEqual(['DEV Team Application Layer', 'Ops · 0 Personen'])
+  })
+
+  it('opens the board of a team without one and adds it as a tab', async () => {
+    await open()
+    const opened = { ...ops, id: 8, name: 'DEV Team Application Layer', team: 'ITSM-23439' }
+    vi.mocked(api.openTeamBoard).mockResolvedValue({ id: 8, boards: [...view().boards, summary(opened)] })
+    vi.mocked(api.getBoardSettings).mockResolvedValue(opened)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Team hinzufügen' }), { target: { value: 'team:ITSM-23439' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Als Reiter hinzufügen' }))
+    await screen.findByDisplayValue('DEV Team Application Layer')
+    expect(api.openTeamBoard).toHaveBeenCalledWith('ITSM-23439')
+    expect(screen.getByRole('button', { name: 'DEV Team Application Layer als Reiter entfernen' })).toBeEnabled()
+    save()
+    expect((await saved()).links).toEqual([0, 5, 8])
+  })
+
+  it('says why a team cannot be added, and adds nothing', async () => {
+    await open()
+    vi.mocked(api.openTeamBoard).mockRejectedValue(new Error('Unbekanntes Jira-Team: ITSM-23439'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Team hinzufügen' }), { target: { value: 'team:ITSM-23439' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Als Reiter hinzufügen' }))
+    await screen.findByText('Unbekanntes Jira-Team: ITSM-23439')
+    save()
+    expect((await saved()).links).toEqual([0, 5])
   })
 
   it('switches the editor to another tab', async () => {
@@ -285,7 +320,7 @@ describe('SettingsWindow', () => {
 
   it('stops opening on load once asked to, and sends the switch only when it changed', async () => {
     await open()
-    const box = screen.getByRole('checkbox', { name: /nicht von selbst öffnen/ })
+    const box = screen.getByRole('checkbox', { name: /nicht automatisch öffnen/ })
     expect(box).not.toBeChecked()
     fireEvent.click(box)
     save()
@@ -294,7 +329,7 @@ describe('SettingsWindow', () => {
 
   it('shows a stored "do not open" and lets it be switched back', async () => {
     await open({ value: view({ quiet: true }) })
-    const box = screen.getByRole('checkbox', { name: /nicht von selbst öffnen/ })
+    const box = screen.getByRole('checkbox', { name: /nicht automatisch öffnen/ })
     expect(box).toBeChecked()
     fireEvent.click(box)
     save()

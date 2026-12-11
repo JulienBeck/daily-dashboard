@@ -8,6 +8,7 @@ import {
   type JiraTeamMember,
   type PrefsView,
   type SettingsView,
+  type TeamBoard,
   type TokenChange,
 } from '../../shared/settings.js'
 import type { ConfigMember, DashboardConfig } from '../config.js'
@@ -58,6 +59,7 @@ export interface SettingsDeps {
   warn: (message: string) => void
   members?: (team: string) => Promise<JiraTeamMember[] | null>
   teamsOf?: (email: string) => Promise<JiraTeam[] | null>
+  allTeams?: () => Promise<JiraTeam[] | null>
 }
 
 interface KnownBoard extends BoardTab {
@@ -93,6 +95,7 @@ export function createSettings({
   warn,
   members = () => Promise.resolve(null),
   teamsOf = () => Promise.resolve(null),
+  allTeams = () => Promise.resolve(null),
 }: SettingsDeps) {
   const fileBoard: KnownBoard = { id: FILE_BOARD, name: base.boardName, editable: false, config: base }
   const fileTab: BoardTab = { id: FILE_BOARD, name: base.boardName }
@@ -142,16 +145,32 @@ export function createSettings({
         })
       : null
     if (!teams?.length) return []
+    await openBoards(teams, email)
+    return teams.map((team) => team.key)
+  }
+
+  async function openBoards(teams: readonly JiraTeam[], email: string): Promise<Map<string, number>> {
     const boards = await all()
-    const missing = teams.filter((team) => !boards.some((board) => board.config.jira.team === team.key))
+    const ids = new Map<string, number>()
+    for (const board of boards) if (board.config.jira.team && !ids.has(board.config.jira.team)) ids.set(board.config.jira.team, board.id)
     const names = boards.map((board) => board.name.toLowerCase())
-    for (const team of missing) {
+    let opened = false
+    for (const team of teams.filter((entry) => !ids.has(entry.key))) {
       const name = names.includes(team.name.toLowerCase()) ? `${team.name} (${team.key})` : team.name
       names.push(name.toLowerCase())
-      await insertBoard(db!, name, teamBoard(team.key), email)
+      ids.set(team.key, await insertBoard(db!, name, teamBoard(team.key), email))
+      opened = true
     }
-    if (missing.length) stored.clear()
-    return teams.map((team) => team.key)
+    if (opened) stored.clear()
+    return ids
+  }
+
+  async function boardOfTeam(email: string, key: string): Promise<TeamBoard> {
+    requireDb()
+    const team = (await allTeams())?.find((entry) => entry.key === key)
+    if (!team) throw new Error(`Unbekanntes Jira-Team: ${key}`)
+    const id = (await openBoards([team], email)).get(key)!
+    return { id, boards: await catalog() }
   }
 
   const ensuring = new Map<string, Promise<string[]>>()
@@ -246,6 +265,7 @@ export function createSettings({
       name: board.name,
       editable: board.editable,
       users: users.get(board.id)?.size ?? 0,
+      team: board.config.jira.team,
     }))
   }
 
@@ -371,5 +391,5 @@ export function createSettings({
     return view(email)
   }
 
-  return { contextFor, tabs, view, board, save, remove, prefsOf, savePrefs }
+  return { contextFor, tabs, view, board, save, remove, prefsOf, savePrefs, boardOfTeam }
 }

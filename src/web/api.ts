@@ -22,6 +22,7 @@ import type {
   PrefsView,
   SettingsUpdate,
   SettingsView,
+  TeamBoard,
 } from '../shared/settings.js'
 import type { ProfilePayload } from '../shared/questlog/types.js'
 import type { InboxPayload, Person, RewardDraft, Weighted } from '../shared/rewards.js'
@@ -79,6 +80,7 @@ export const getJiraTeamMembers = (key: string) =>
   get<JiraTeamMember[]>(`/settings/teams/${encodeURIComponent(key)}/members`)
 export const saveSettings = (update: SettingsUpdate) => post<SettingsView>('/settings', update)
 export const deleteBoard = (id: number) => post<SettingsView>(`/settings/boards/${id}/delete`, {})
+export const openTeamBoard = (key: string) => post<TeamBoard>(`/settings/teams/${encodeURIComponent(key)}/board`, {})
 export const getPrefs = () => get<PrefsView>('/settings/prefs')
 export const savePrefs = (update: PrefsUpdate) => post<PrefsView>('/settings/prefs', update)
 export const getMap = () => get<MapPayload>('/map')

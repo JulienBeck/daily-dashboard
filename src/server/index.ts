@@ -167,10 +167,19 @@ const teamsOfViewer = async (email: string) => {
   }
 }
 
+const jiraTeams = async () =>
+  (await cache.get('insight:teams', INSIGHT_SECONDS, () => fetchTeams(config.jira, jiraCredentials, deps))).data
+
 app.get('/api/settings/teams', async () => {
   insightReady()
-  const payload = await cache.get('insight:teams', INSIGHT_SECONDS, () => fetchTeams(config.jira, jiraCredentials, deps))
-  return payload.data
+  return jiraTeams()
+})
+
+app.post<{ Params: { key: string } }>('/api/settings/teams/:key/board', async (request) => {
+  const email = signedIn(request)
+  insightReady()
+  guard(isTeamKey(request.params.key), `Kein gültiges Jira-Team: ${request.params.key}`)
+  return settings.boardOfTeam(email, request.params.key)
 })
 
 app.get<{ Params: { key: string } }>('/api/settings/teams/:key/members', async (request) => {
@@ -453,6 +462,7 @@ const settings = createSettings({
   warn: (message) => app.log.warn(message),
   members: teamMembers,
   teamsOf: teamsOfViewer,
+  allTeams: jiraTeams,
 })
 
 const rewards: Rewards | null = db

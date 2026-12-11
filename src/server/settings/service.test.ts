@@ -55,7 +55,7 @@ describe('settings service', () => {
     const settings = service()
     const view = await settings.view('eve@acme.test')
     expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, quiet: false, linked: [], automatic: [] })
-    expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 2 }])
+    expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 2, team: null }])
     expect(await settings.tabs('eve@acme.test')).toEqual([])
     expect(await settings.contextFor('eve@acme.test')).toMatchObject({
       scope: boardScope(FILE_BOARD),
@@ -399,6 +399,25 @@ describe('settings service', () => {
         })
         expect(await settings.tabs('alice@acme.test')).toEqual([tabs[1]])
         expect((await settings.view('alice@acme.test')).boards).toHaveLength(3)
+      })
+
+      it('opens the board of any team from Jira to add it as a tab, once, and names the team on it', async () => {
+        const settings = ofViewer({
+          allTeams: () =>
+            Promise.resolve([
+              { key: 'ITSM-26486', name: 'DEV nscale AI' },
+              { key: 'ITSM-24842', name: 'CONS ECM-SAP' },
+            ]),
+        })
+        const ai = await createAi(settings)
+        expect((await settings.boardOfTeam('eve@acme.test', 'ITSM-26486')).id).toBe(ai)
+        const opened = await settings.boardOfTeam('eve@acme.test', 'ITSM-24842')
+        expect(opened.boards.find((board) => board.id === opened.id)).toMatchObject({ name: 'CONS ECM-SAP', team: 'ITSM-24842' })
+        expect((await settings.boardOfTeam('dora@acme.test', 'ITSM-24842')).id).toBe(opened.id)
+        expect((await db.query('select 1 from board')).rows).toHaveLength(2)
+        expect(await settings.tabs('eve@acme.test')).toEqual([])
+        await expect(settings.boardOfTeam('eve@acme.test', 'ITSM-1')).rejects.toThrow('Unbekanntes Jira-Team: ITSM-1')
+        await expect(service().boardOfTeam('eve@acme.test', 'ITSM-24842')).rejects.toThrow('Unbekanntes Jira-Team')
       })
 
       it('keeps the file board for whoever Jira knows in no team', async () => {

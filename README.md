@@ -310,6 +310,9 @@ eines an: Name des Teams, GitLab-Gruppen und Wochen-Komponenten aus der Datei, *
 — Sprint und Epics bleiben leer, bis jemand die Board-Nummer einträgt. Hat die Person mindestens ein
 Insight-Team, entfällt der automatische Reiter der Vorgabe aus der Datei. GitLab-Benutzer und
 Abwesenheit holt sich ein Mitglied aus der Team-Liste der Datei, wenn Adresse oder Name passen.
+„Team hinzufügen“ in den Einstellungen bietet alle Insight-Teams an, auch fremde; fehlt einem Team
+das Board, legt `POST /api/settings/teams/:key/board` es auf dieselbe Weise an. Boards ohne
+Insight-Team (etwa die alten persönlichen) stehen dort nicht zur Wahl.
 Abwägung: [ADR 0005](docs/decisions/0005-reiter-sind-die-insight-teams-der-person.md).
 
 | Schlüssel | Vorgabe | Wirkung |

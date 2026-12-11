@@ -8,7 +8,7 @@ import {
   type SettingsView,
   type TokenChange,
 } from '../../shared/settings.js'
-import { deleteBoard, getBoardSettings, getJiraTeamMembers, getJiraTeams, getSettings, saveSettings } from '../api.js'
+import { deleteBoard, getBoardSettings, getJiraTeamMembers, getJiraTeams, getSettings, openTeamBoard, saveSettings } from '../api.js'
 import { useText } from '../i18n.js'
 import { Window } from './Window.js'
 
@@ -28,7 +28,7 @@ const TEXT = {
     down: (name: string) => `${name} nach hinten`,
     unlink: (name: string) => `${name} als Reiter entfernen`,
     edit: (name: string) => `${name} bearbeiten`,
-    pick: 'Vorhandenes Board',
+    pick: 'Team hinzufügen',
     link: 'Als Reiter hinzufügen',
     create: 'Neues Board anlegen',
     users: (count: number) => (count === 1 ? '1 Person' : `${count} Personen`),
@@ -62,7 +62,7 @@ const TEXT = {
     tokensHint:
       'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
-    quiet: 'Einstellungen beim Laden nicht von selbst öffnen — gilt auf jedem Gerät',
+    quiet: 'Einstellungen beim Start nicht automatisch öffnen (auf allen Geräten)',
     gitlabToken: 'GitLab-Token (read_api)',
     jiraToken: 'Jira-Token',
     stored: 'hinterlegt — leer lassen behält ihn',
@@ -87,7 +87,7 @@ const TEXT = {
     down: (name: string) => `Move ${name} back`,
     unlink: (name: string) => `Remove ${name} from the tabs`,
     edit: (name: string) => `Edit ${name}`,
-    pick: 'Existing board',
+    pick: 'Add a team',
     link: 'Add as tab',
     create: 'Create a new board',
     users: (count: number) => (count === 1 ? '1 person' : `${count} people`),
@@ -121,7 +121,7 @@ const TEXT = {
     tokensHint:
       'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
-    quiet: 'Do not open the settings on their own when the board loads — on every device',
+    quiet: "Don't open the settings automatically on start (all devices)",
     gitlabToken: 'GitLab token (read_api)',
     jiraToken: 'Jira token',
     stored: 'stored — leave empty to keep it',
@@ -390,7 +390,36 @@ export function SettingsWindow({
     change({ team: draft!.team.map((member, at) => (at === index ? { ...member, ...update } : member)) })
 
   const named = (id: number) => view?.boards.find((board) => board.id === id)
-  const unlinked = view?.boards.filter((board) => !links.includes(board.id)) ?? []
+  const withBoard = new Set(view?.boards.map((board) => board.team) ?? [])
+  const offered = [
+    ...(view?.boards ?? [])
+      .filter((board) => board.team != null && !links.includes(board.id))
+      .map((board) => ({ value: `board:${board.id}`, label: `${board.name} · ${t.users(board.users)}` })),
+    ...jiraTeams.filter((team) => !withBoard.has(team.key)).map((team) => ({ value: `team:${team.key}`, label: team.name })),
+  ].sort((a, b) => a.label.localeCompare(b.label, 'de'))
+
+  const addCandidate = async () => {
+    const [kind, value] = candidate.split(/:(.*)/) as [string, string]
+    setCandidate('')
+    let id = Number(value)
+    let boards = view!.boards
+    if (kind === 'team') {
+      setBusy(true)
+      setError(null)
+      try {
+        ;({ id, boards } = await openTeamBoard(value))
+        setView((current) => (current ? { ...current, boards } : current))
+      } catch (failure) {
+        fail(failure)
+        return
+      } finally {
+        setBusy(false)
+      }
+    }
+    setLinks((current) => [...current, id])
+    const board = boards.find((entry) => entry.id === id)
+    if (board && !touched) void edit(board)
+  }
 
   async function run(work: () => Promise<SettingsView>) {
     setBusy(true)
@@ -513,7 +542,7 @@ export function SettingsWindow({
               })}
             </ol>
             <div className="flex items-end gap-2">
-              {unlinked.length ? (
+              {offered.length ? (
                 <>
                   <label className={`${label} min-w-56`}>
                     {t.pick}
@@ -524,9 +553,9 @@ export function SettingsWindow({
                       onChange={(event) => setCandidate(event.target.value)}
                     >
                       <option value="" />
-                      {unlinked.map((board) => (
-                        <option key={board.id} value={board.id}>
-                          {board.name} · {t.users(board.users)}
+                      {offered.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
                         </option>
                       ))}
                     </select>
@@ -534,13 +563,7 @@ export function SettingsWindow({
                   <button
                     type="button"
                     disabled={busy || !candidate}
-                    onClick={() => {
-                      const id = Number(candidate)
-                      setLinks([...links, id])
-                      setCandidate('')
-                      const board = named(id)
-                      if (board && !touched) void edit(board)
-                    }}
+                    onClick={() => void addCandidate()}
                     className={small}
                   >
                     {t.link}
