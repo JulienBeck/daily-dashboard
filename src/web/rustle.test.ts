@@ -36,7 +36,7 @@ function lows(samples: Float32Array) {
 
 describe('rustleSamples', () => {
   it('lasts as long as a page is opened or a chart unrolled', () => {
-    expect(rustleSamples('page', RATE, seeded(1))).toHaveLength(34200)
+    expect(rustleSamples('page', RATE, seeded(1))).toHaveLength(28800)
     expect(rustleSamples('parchment', RATE, seeded(1))).toHaveLength(28800)
   })
 
@@ -55,6 +55,20 @@ describe('rustleSamples', () => {
     for (const seed of [3, 4, 5]) {
       expect(kurtosis(rustleSamples('page', RATE, seeded(seed)))).toBeGreaterThan(14)
       expect(kurtosis(rustleSamples('parchment', RATE, seeded(seed)))).toBeGreaterThan(14)
+    }
+  })
+
+  it('crackles grain by grain while it rustles, not as an even hiss', () => {
+    const onsets = (samples: Float32Array) => {
+      const width = Math.round(0.002 * RATE)
+      const energy = Array.from({ length: Math.floor(samples.length / width) }, (_, i) => rms(samples, (i * width) / samples.length, ((i + 1) * width) / samples.length))
+      return energy.filter((value, i) => i >= 3 && value > 0.01 && value > ((energy[i - 1]! + energy[i - 2]! + energy[i - 3]!) / 3) * 3).length
+    }
+    for (const seed of [3, 4, 5, 6, 7]) {
+      for (const kind of ['page', 'parchment'] as const) {
+        const samples = rustleSamples(kind, RATE, seeded(seed))
+        expect(onsets(samples.slice(Math.round(0.05 * samples.length), Math.round(0.75 * samples.length)))).toBeGreaterThanOrEqual(4)
+      }
     }
   })
 
@@ -86,23 +100,31 @@ describe('rustleSamples', () => {
     }
   })
 
-  it('crackles low enough to sound like paper instead of static', () => {
+  it('crackles in the bright band of real paper, without the ring of a tuned click or a boom below', () => {
     const pitchOf = (samples: Float32Array) => {
       const slope = samples.reduce((sum, value, i) => (i > 0 ? sum + (value - samples[i - 1]) ** 2 : sum), 0)
       const energy = samples.reduce((sum, value) => sum + value ** 2, 0)
       return (Math.sqrt(slope / energy) * RATE) / (2 * Math.PI)
     }
     for (const seed of [3, 4, 5, 6, 7, 8]) {
-      expect(pitchOf(rustleSamples('page', RATE, seeded(seed)))).toBeLessThan(1900)
-      expect(pitchOf(rustleSamples('parchment', RATE, seeded(seed)))).toBeLessThan(1100)
+      const page = rustleSamples('page', RATE, seeded(seed))
+      const parchment = rustleSamples('parchment', RATE, seeded(seed))
+
+      expect(pitchOf(page)).toBeGreaterThan(3500)
+      expect(pitchOf(page)).toBeLessThan(6500)
+      expect(pitchOf(parchment)).toBeGreaterThan(2000)
+      expect(pitchOf(parchment)).toBeLessThan(4500)
+      for (const samples of [page, parchment]) expect(rms(lows(lows(samples)), 0, 1)).toBeLessThan(rms(samples, 0, 1) * 0.05)
     }
   })
 
-  it('lands the opened newspaper with a soft thump', () => {
+  it('snaps open just before it ends, louder than the rustling before', () => {
     for (const seed of [9, 10, 11]) {
-      const low = lows(lows(rustleSamples('page', RATE, seeded(seed))))
+      for (const kind of ['page', 'parchment'] as const) {
+        const samples = rustleSamples(kind, RATE, seeded(seed))
 
-      expect(rms(low, 0.68, 0.72)).toBeGreaterThan(rms(low, 0.3, 0.5) * 2.5)
+        expect(rms(samples, 0.79, 0.84)).toBeGreaterThan(rms(samples, 0.05, 0.75) * 2.5)
+      }
     }
   })
 })
@@ -151,7 +173,7 @@ describe('rustle', () => {
 
     expect(start).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledTimes(1)
-    expect(copied.map((samples) => samples.length)).toEqual([5700])
+    expect(copied.map((samples) => samples.length)).toEqual([4800])
     expect(routed.at(-1)).toBe(destination)
   })
 
