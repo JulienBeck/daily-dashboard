@@ -9,6 +9,7 @@ import { fetchMergeRequests, fetchPipelines } from './gitlab.js'
 import type { FastifyRequest } from 'fastify'
 import type { QuestDraftInput } from '../shared/questlog/types.js'
 import { viewerOf } from './identity.js'
+import { fetchMembers, fetchTeams, isTeamKey } from './insight.js'
 import {
   fetchAvatar,
   fetchEpics,
@@ -119,6 +120,45 @@ const boardIdOf = (raw: string) => {
 }
 
 app.get('/api/settings', async (request) => settings.view(viewerFor(request)?.email ?? null))
+
+const INSIGHT_SECONDS = 3600
+
+const insightReady = () => {
+  guard(Boolean(jiraCredentials.token), 'JIRA_TOKEN ist nicht gesetzt')
+  guard(Boolean(config.jira.baseUrl), 'Keine Jira-Adresse konfiguriert')
+}
+
+const INSIGHT_RETRY_MS = 60_000
+const insightFailed = new Map<string, number>()
+
+const teamMembers = async (team: string) => {
+  if (!jiraCredentials.token || !config.jira.baseUrl || !isTeamKey(team)) return null
+  if (Date.now() - (insightFailed.get(team) ?? 0) < INSIGHT_RETRY_MS) return null
+  try {
+    const payload = await cache.get(`insight:members:${team}`, INSIGHT_SECONDS, () =>
+      fetchMembers(config.jira, jiraCredentials, deps, team),
+    )
+    return payload.data
+  } catch (error) {
+    insightFailed.set(team, Date.now())
+    app.log.warn(`Jira-Team ${team} nicht lesbar, es gilt die eingetragene Team-Liste: ${String(error)}`)
+    return null
+  }
+}
+
+app.get('/api/settings/teams', async () => {
+  insightReady()
+  const payload = await cache.get('insight:teams', INSIGHT_SECONDS, () => fetchTeams(config.jira, jiraCredentials, deps))
+  return payload.data
+})
+
+app.get<{ Params: { key: string } }>('/api/settings/teams/:key/members', async (request) => {
+  insightReady()
+  guard(isTeamKey(request.params.key), `Kein gültiges Jira-Team: ${request.params.key}`)
+  const signed = viewerFor(request) != null
+  const found = (await teamMembers(request.params.key)) ?? []
+  return found.map((member) => ({ name: member.name, email: signed ? member.email : null }))
+})
 
 app.get<{ Params: { id: string } }>('/api/settings/boards/:id', async (request) =>
   settings.board(viewerFor(request)?.email ?? null, boardIdOf(request.params.id)),
@@ -385,6 +425,7 @@ const settings = createSettings({
   gitlabToken,
   jira: jiraCredentials,
   warn: (message) => app.log.warn(message),
+  members: teamMembers,
 })
 
 const rewards: Rewards | null = db

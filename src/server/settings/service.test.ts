@@ -51,16 +51,16 @@ const createClm = async (settings = service(), email = 'carla@acme.test', links:
 }
 
 describe('settings service', () => {
-  it('shows the file board to someone who linked nothing, read with the shared tokens', async () => {
+  it('shows the file board to someone in no team, read with the shared tokens', async () => {
     const settings = service()
-    const view = await settings.view('carla@acme.test')
-    expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, quiet: false, linked: [] })
-    expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 0 }])
-    expect(await settings.tabs('carla@acme.test')).toEqual([])
-    expect(await settings.contextFor('carla@acme.test')).toMatchObject({
+    const view = await settings.view('eve@acme.test')
+    expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, quiet: false, linked: [], automatic: [] })
+    expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 2 }])
+    expect(await settings.tabs('eve@acme.test')).toEqual([])
+    expect(await settings.contextFor('eve@acme.test')).toMatchObject({
       scope: boardScope(FILE_BOARD),
       board: { id: FILE_BOARD, name: 'KI' },
-      config: base,
+      config: { ...base, team: base.team },
       gitlabToken: 'shared-gitlab',
       jira: shared.jira,
     })
@@ -250,8 +250,97 @@ describe('settings service', () => {
   it('works without a database: everyone sees the file board and nothing can be saved', async () => {
     const settings = service({ db: null })
     expect(await settings.view('carla@acme.test')).toMatchObject({ canSave: false, linked: [] })
-    expect((await settings.contextFor('carla@acme.test')).config).toBe(base)
+    expect((await settings.contextFor('carla@acme.test')).config).toEqual(base)
     expect(await settings.tabs('carla@acme.test')).toEqual([])
     await expect(settings.save('carla@acme.test', { links: [] })).rejects.toThrow('DATABASE_URL')
+  })
+
+  describe('with a team from Jira', () => {
+    const ai = {
+      ...clm,
+      jira: { ...clm.jira, team: 'ITSM-26486' },
+      team: [{ name: 'Daniel', gitlabUser: 'ddietrich', email: 'd.dietrich' }],
+    }
+    let jiraTeam = [
+      { name: 'Daniel Dietrich', email: 'D.Dietrich@acme.test' },
+      { name: 'Saverio Mancuso', email: 'S.Mancuso@acme.test' },
+    ] as { name: string; email: string | null }[] | null
+    const withJira = () => service({ members: (team) => Promise.resolve(team === 'ITSM-26486' ? jiraTeam : null) })
+    const createAi = async (settings: ReturnType<typeof service>) => {
+      const view = await settings.save('carla@acme.test', { links: [], board: { id: null, name: 'AI', settings: ai } })
+      return view.boards.find((board) => board.name === 'AI')!.id
+    }
+
+    beforeEach(() => {
+      jiraTeam = [
+        { name: 'Daniel Dietrich', email: 'D.Dietrich@acme.test' },
+        { name: 'Saverio Mancuso', email: 'S.Mancuso@acme.test' },
+      ]
+    })
+
+    it('gives every member the tab without any setup, and reads the team from Jira', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      expect(await settings.tabs('s.mancuso@acme.test')).toEqual([{ id, name: 'AI' }])
+      expect(await settings.view('s.mancuso@acme.test')).toMatchObject({ linked: [id], automatic: [id] })
+      const context = await settings.contextFor('s.mancuso@acme.test')
+      expect(context.board.id).toBe(id)
+      expect(context.config.team.map((member) => [member.name, member.gitlabUser])).toEqual([
+        ['Daniel', 'ddietrich'],
+        ['Saverio Mancuso', null],
+      ])
+      expect(await settings.tabs('eve@acme.test')).toEqual([])
+    })
+
+    it('counts the members as people on the board and will not delete it under them', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      expect((await settings.view('carla@acme.test')).boards.find((board) => board.id === id)?.users).toBe(3)
+      await expect(settings.remove('carla@acme.test', id)).rejects.toThrow('2 weiteren')
+    })
+
+    it('hides a team tab on request and shows it again when it is added back', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      await settings.save('s.mancuso@acme.test', { links: [] })
+      expect(await settings.tabs('s.mancuso@acme.test')).toEqual([])
+      expect((await settings.view('carla@acme.test')).boards.find((board) => board.id === id)?.users).toBe(2)
+      await settings.save('s.mancuso@acme.test', { links: [id] })
+      expect(await settings.tabs('s.mancuso@acme.test')).toEqual([{ id, name: 'AI' }])
+    })
+
+    it('drops the tab of someone who left the team, but keeps one added by hand', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      await settings.save('s.mancuso@acme.test', { links: [FILE_BOARD, id] })
+      await settings.save('d.dietrich@acme.test', { links: [id] })
+      jiraTeam = []
+      const fresh = withJira()
+      expect(await fresh.tabs('s.mancuso@acme.test')).toEqual([{ id: FILE_BOARD, name: 'KI' }])
+      expect(await fresh.tabs('d.dietrich@acme.test')).toEqual([{ id, name: 'AI' }])
+    })
+
+    it('stores the order of a team tab without pinning it', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      await settings.save('s.mancuso@acme.test', { links: [FILE_BOARD, id] })
+      const { rows } = await db.query<{ board_id: string; manual: boolean; hidden: boolean }>(
+        'select board_id, manual, hidden from user_board where email = $1 order by position',
+        ['s.mancuso@acme.test'],
+      )
+      expect(rows.map((row) => [Number(row.board_id), row.manual, row.hidden])).toEqual([
+        [FILE_BOARD, true, false],
+        [id, false, false],
+      ])
+    })
+
+    it('falls back to the team rows of the board while Jira cannot be read', async () => {
+      const settings = withJira()
+      const id = await createAi(settings)
+      jiraTeam = null
+      const fresh = withJira()
+      expect((await fresh.contextFor('carla@acme.test', id)).config.team.map((member) => member.name)).toEqual(['Daniel'])
+      expect(await fresh.tabs('s.mancuso@acme.test')).toEqual([])
+    })
   })
 })

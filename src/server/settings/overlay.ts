@@ -1,5 +1,6 @@
-import type { BoardSettings, SettingsMember, TokenChange } from '../../shared/settings.js'
+import type { BoardSettings, JiraTeamMember, SettingsMember, TokenChange } from '../../shared/settings.js'
 import { initials, type ConfigMember, type DashboardConfig } from '../config.js'
+import { isTeamKey } from '../insight.js'
 
 export const LIMITS = { list: 50, text: 200, jql: 2000, team: 30, name: 60, token: 500, links: 20 } as const
 
@@ -60,9 +61,16 @@ export function parseSettings(raw: unknown): BoardSettings {
       epicsBoardId: boardId(jira.epicsBoardId, 'Die Epic-Board-Nummer'),
       epicsJql: text(jira.epicsJql, 'Die Epic-Abfrage', LIMITS.jql),
       weekComponents: list(jira.weekComponents, 'Wochen-Komponente'),
+      team: teamKey(jira.team),
     },
     team,
   }
+}
+
+function teamKey(raw: unknown): string | null {
+  const value = text(raw, 'Das Jira-Team', LIMITS.text)
+  if (value != null && !isTeamKey(value)) fail(`Das Jira-Team „${value}“ ist kein Schlüssel wie ITSM-26486`)
+  return value
 }
 
 export const parseBoardName = (raw: unknown): string =>
@@ -93,6 +101,7 @@ export function settingsOf(config: DashboardConfig, withAddresses: boolean): Boa
       epicsBoardId: config.jira.epicsBoardId,
       epicsJql: config.jira.epicsJql,
       weekComponents: [...config.jira.weekComponents],
+      team: config.jira.team,
     },
     team: config.team.map((entry) => ({
       name: entry.name,
@@ -102,7 +111,7 @@ export function settingsOf(config: DashboardConfig, withAddresses: boolean): Boa
   }
 }
 
-const isViewer = (address: string | null, viewer: string) => {
+export const isViewer = (address: string | null, viewer: string) => {
   const value = address?.trim().toLowerCase()
   const email = viewer.trim().toLowerCase()
   return value != null && (value === email || value === email.split('@')[0])
@@ -128,7 +137,35 @@ export function applySettings(base: DashboardConfig, settings: BoardSettings): D
   return {
     ...base,
     gitlab: { ...base.gitlab, groups: settings.gitlab.groups, exclude: settings.gitlab.exclude },
-    jira: { ...base.jira, ...settings.jira },
+    jira: { ...base.jira, ...settings.jira, team: settings.jira.team ?? null },
     team,
   }
+}
+
+export function withMembers(team: readonly ConfigMember[], members: readonly JiraTeamMember[]): ConfigMember[] {
+  const used = new Set<ConfigMember>()
+  const matching = (member: JiraTeamMember) =>
+    team.find(
+      (entry) =>
+        !used.has(entry) &&
+        ((member.email != null && isViewer(entry.email, member.email)) ||
+          entry.name.toLowerCase() === member.name.toLowerCase()),
+    )
+  const fromJira = members.map((member): ConfigMember => {
+    const known = matching(member)
+    if (known) {
+      used.add(known)
+      return { ...known, email: member.email ?? known.email }
+    }
+    return {
+      name: member.name,
+      initials: initials(member.name),
+      away: null,
+      gitlabUser: null,
+      self: false,
+      email: member.email,
+      avatar: null,
+    }
+  })
+  return [...fromJira, ...team.filter((entry) => !used.has(entry))]
 }

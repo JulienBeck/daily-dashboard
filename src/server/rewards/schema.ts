@@ -116,6 +116,14 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'quiet settings',
     statements: [`alter table user_settings add column if not exists quiet boolean not null default false`],
   },
+  {
+    version: 6,
+    name: 'automatic tabs',
+    statements: [
+      `alter table user_board add column if not exists manual boolean not null default true`,
+      `alter table user_board add column if not exists hidden boolean not null default false`,
+    ],
+  },
 ]
 
 const LOCK = 7_420_001

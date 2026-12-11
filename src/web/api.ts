@@ -13,7 +13,7 @@ import type {
   Viewer,
 } from '../shared/types.js'
 import type { Body, EquipmentPayload } from '../shared/avatar.js'
-import type { BoardTab, BoardView, SettingsUpdate, SettingsView } from '../shared/settings.js'
+import type { BoardTab, BoardView, JiraTeam, JiraTeamMember, SettingsUpdate, SettingsView } from '../shared/settings.js'
 import type { ProfilePayload } from '../shared/questlog/types.js'
 import type { InboxPayload, Person, RewardDraft, Weighted } from '../shared/rewards.js'
 
@@ -65,6 +65,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 export const getBoard = () => get<BoardConfig>('/board')
 export const getSettings = () => get<SettingsView>('/settings')
 export const getBoardSettings = (id: number) => get<BoardView>(`/settings/boards/${id}`)
+export const getJiraTeams = () => get<JiraTeam[]>('/settings/teams')
+export const getJiraTeamMembers = (key: string) =>
+  get<JiraTeamMember[]>(`/settings/teams/${encodeURIComponent(key)}/members`)
 export const saveSettings = (update: SettingsUpdate) => post<SettingsView>('/settings', update)
 export const deleteBoard = (id: number) => post<SettingsView>(`/settings/boards/${id}/delete`, {})
 export const getMap = () => get<MapPayload>('/map')

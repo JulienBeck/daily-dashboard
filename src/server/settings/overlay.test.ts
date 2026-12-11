@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../config.js'
-import { applySettings, LIMITS, parseBoardName, parseLinks, parseSettings, parseToken, readAs, settingsOf } from './overlay.js'
+import { applySettings, LIMITS, parseBoardName, parseLinks, parseSettings, parseToken, readAs, settingsOf, withMembers } from './overlay.js'
 
 const base = parseConfig({
   gitlab: { baseUrl: 'https://gitlab.test', groups: ['acme/base'], exclude: ['acme/base/old*'], staleAfterDays: 7 },
@@ -24,7 +24,7 @@ describe('parseSettings', () => {
   it('trims, drops empty entries and duplicates, reads board numbers given as text', () => {
     expect(parseSettings(input)).toEqual({
       gitlab: { groups: ['acme/team', 'acme/other'], exclude: [] },
-      jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
+      jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'], team: null },
       team: [
         { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
         { name: 'Alice', gitlabUser: null, email: null },
@@ -52,6 +52,54 @@ describe('parseSettings', () => {
       String(LIMITS.team),
     )
     expect(() => parseSettings({ team: 'Alice' })).toThrow('Liste')
+  })
+})
+
+describe('the Jira team of a board', () => {
+  it('takes an object key and refuses anything else', () => {
+    expect(parseSettings({ jira: { team: ' ITSM-26486 ' } }).jira.team).toBe('ITSM-26486')
+    expect(parseSettings({ jira: { team: '' } }).jira.team).toBeNull()
+    expect(() => parseSettings({ jira: { team: 'DEV nscale AI' } })).toThrow('kein Schlüssel wie ITSM-26486')
+  })
+
+  it('belongs to the board alone, so a board without one does not inherit the file team', () => {
+    const file = parseConfig({ jira: { team: 'ITSM-1' } })
+    expect(file.jira.team).toBe('ITSM-1')
+    expect(applySettings(file, parseSettings({})).jira.team).toBeNull()
+    expect(applySettings(file, { ...parseSettings({}), jira: { ...parseSettings({}).jira, team: undefined as never } }).jira.team).toBeNull()
+  })
+})
+
+describe('withMembers', () => {
+  const team = parseConfig({
+    team: [
+      { name: 'Daniel', gitlabUser: 'ddietrich', email: 'd.dietrich' },
+      { name: 'Julien Beck', gitlabUser: 'jbeck' },
+      { name: 'Gast', gitlabUser: 'gast', email: 'gast@acme.test' },
+    ],
+  }).team
+
+  it('takes the members from Jira and the GitLab user from the matching row, by address or by name', () => {
+    const merged = withMembers(team, [
+      { name: 'Saverio Mancuso', email: 'S.Mancuso@acme.test' },
+      { name: 'Daniel Dietrich', email: 'D.Dietrich@acme.test' },
+      { name: 'julien beck', email: null },
+    ])
+    expect(merged.map((member) => [member.name, member.gitlabUser, member.email])).toEqual([
+      ['Saverio Mancuso', null, 'S.Mancuso@acme.test'],
+      ['Daniel', 'ddietrich', 'D.Dietrich@acme.test'],
+      ['Julien Beck', 'jbeck', null],
+      ['Gast', 'gast', 'gast@acme.test'],
+    ])
+    expect(merged[0]!.initials).toBe('SM')
+  })
+
+  it('uses a row only once, even when two members look alike', () => {
+    const merged = withMembers([team[0]!], [
+      { name: 'Daniel', email: null },
+      { name: 'Daniel', email: null },
+    ])
+    expect(merged.map((member) => member.gitlabUser)).toEqual(['ddietrich', null])
   })
 })
 
@@ -113,7 +161,7 @@ describe('settingsOf', () => {
   it('shows the values in effect and hands out addresses only when asked to', () => {
     expect(settingsOf(base, true)).toEqual({
       gitlab: { groups: ['acme/base'], exclude: ['acme/base/old*'] },
-      jira: { boardId: 11, jql: null, epicsBoardId: 12, epicsJql: null, weekComponents: ['W1'] },
+      jira: { boardId: 11, jql: null, epicsBoardId: 12, epicsJql: null, weekComponents: ['W1'], team: null },
       team: [
         { name: 'Alice', gitlabUser: null, email: 'alice@acme.test' },
         { name: 'Bob', gitlabUser: 'bob', email: null },

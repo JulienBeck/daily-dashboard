@@ -295,6 +295,22 @@ heißt nach `boardName` (Vorgabe `Team`), ist ein Board wie jedes andere, aber n
 neues Board übernehmen“ macht eine bearbeitbare Kopie. Löschen geht nur, solange niemand sonst das
 Board als Reiter hat.
 
+**Teams aus Jira.** Ein Board kann sein Team aus Jira Insight beziehen: Feld „Team aus Jira“, der
+Schlüssel des Objekts vom Typ „Service Team“, etwa `ITSM-26486`. Der Proxy liest dessen `Member`
+und deren `E-Mail`, hält das eine Stunde und behält bei einem Fehler den letzten Stand. Wer im
+Team steht, hat den Reiter **automatisch**; entfernen blendet ihn nur für diese Person aus, und
+von Hand hinzugefügte Reiter bleiben auch nach dem Austritt. Die Team-Liste des Boards ergänzt den
+GitLab-Benutzer (über Adresse oder Namen zugeordnet) und Gäste; „Mitglieder aus Jira übernehmen“
+legt die fehlenden Zeilen dafür an. Auch ohne Insight-Team gibt jede Adresse in der Team-Liste
+ihrer Person den Reiter. Abwägung: [ADR 0004](docs/decisions/0004-teams-aus-jira-insight-reiter-folgen-der-mitgliedschaft.md).
+
+| Schlüssel | Vorgabe | Wirkung |
+|---|---|---|
+| `jira.team` | — | Insight-Team der Vorgabe aus der Datei |
+| `jira.insight.teamType` | `47` | Objekttyp der Teams |
+| `jira.insight.memberAttribute` | `Member` | Attribut mit den Verweisen auf die Personen |
+| `jira.insight.emailAttribute` | `E-Mail` | Attribut der Person mit der Adresse |
+
 Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch keinen
 Reiter hat, bekommt sie beim ersten Besuch einmal von selbst. „Später“ merkt sich nur der Browser
 (`settings-intro-seen`); das Häkchen „Einstellungen beim Laden nicht von selbst öffnen“ gilt für

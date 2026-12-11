@@ -14,8 +14,19 @@ export interface BoardSettings {
     epicsBoardId: number | null
     epicsJql: string | null
     weekComponents: string[]
+    team: string | null
   }
   team: SettingsMember[]
+}
+
+export interface JiraTeam {
+  key: string
+  name: string
+}
+
+export interface JiraTeamMember {
+  name: string
+  email: string | null
 }
 
 export interface BoardTab {
@@ -39,6 +50,7 @@ export interface SettingsView {
   quiet: boolean
   boards: BoardSummary[]
   linked: number[]
+  automatic: number[]
 }
 
 export type TokenChange = string | null | undefined

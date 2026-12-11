@@ -80,6 +80,16 @@ describe('migrate', { timeout: 20_000 }, () => {
     ])
   })
 
+  it('keeps every tab chosen before the team tabs as one picked by hand', async () => {
+    const db = emptyDb()
+    await migrate(db, MIGRATIONS.filter((migration) => migration.version <= 5))
+    await db.query(`insert into user_board (email, board_id, position) values ('carla@acme.test', 5, 0)`)
+
+    await migrate(db)
+
+    expect((await db.query('select manual, hidden from user_board')).rows).toEqual([{ manual: true, hidden: false }])
+  })
+
   it('accepts only the two body types', async () => {
     const db = emptyDb()
     await migrate(db)

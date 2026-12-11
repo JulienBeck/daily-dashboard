@@ -41,30 +41,11 @@ export async function storePerson(db: Sql, email: string, person: StoredPerson):
   )
 }
 
-export async function listBoards(db: Sql): Promise<{ id: number; name: string; users: number }[]> {
-  const { rows } = await db.query<{ id: string; name: string; users: string }>(
-    `select b.id, b.name, count(u.email) as users
-       from board b left join user_board u on u.board_id = b.id
-      group by b.id, b.name
-      order by lower(b.name), b.id`,
-  )
-  return rows.map((row) => ({ id: Number(row.id), name: row.name, users: Number(row.users) }))
-}
-
-export async function usersOfFileBoard(db: Sql, fileBoard: number): Promise<number> {
-  const { rows } = await db.query<{ users: string }>('select count(*) as users from user_board where board_id = $1', [
-    fileBoard,
-  ])
-  return Number(rows[0]?.users ?? 0)
-}
-
-export async function loadBoard(db: Sql, id: number): Promise<StoredBoard | null> {
+export async function loadBoards(db: Sql): Promise<StoredBoard[]> {
   const { rows } = await db.query<{ id: string; name: string; settings: BoardSettings }>(
-    'select id, name, settings from board where id = $1',
-    [id],
+    'select id, name, settings from board order by lower(name), id',
   )
-  const row = rows[0]
-  return row ? { id: Number(row.id), name: row.name, settings: row.settings } : null
+  return rows.map((row) => ({ id: Number(row.id), name: row.name, settings: row.settings }))
 }
 
 export async function insertBoard(db: Sql, name: string, settings: BoardSettings, email: string): Promise<number> {
@@ -89,27 +70,38 @@ export async function deleteBoard(db: Db, id: number): Promise<void> {
   })
 }
 
-export async function othersOn(db: Sql, id: number, email: string): Promise<number> {
-  const { rows } = await db.query<{ users: string }>(
-    'select count(*) as users from user_board where board_id = $1 and email <> $2',
-    [id, owner(email)],
-  )
-  return Number(rows[0]?.users ?? 0)
+export interface LinkRow {
+  boardId: number
+  manual: boolean
+  hidden: boolean
 }
 
-export async function loadLinks(db: Sql, email: string): Promise<number[]> {
-  const { rows } = await db.query<{ board_id: string }>(
-    'select board_id from user_board where email = $1 order by position',
+export async function loadLinks(db: Sql, email: string): Promise<LinkRow[]> {
+  const { rows } = await db.query<{ board_id: string; manual: boolean; hidden: boolean }>(
+    'select board_id, manual, hidden from user_board where email = $1 order by position',
     [owner(email)],
   )
-  return rows.map((row) => Number(row.board_id))
+  return rows.map((row) => ({ boardId: Number(row.board_id), manual: row.manual, hidden: row.hidden }))
 }
 
-export async function storeLinks(db: Db, email: string, ids: readonly number[]): Promise<void> {
+export async function loadAllLinks(db: Sql): Promise<(LinkRow & { email: string })[]> {
+  const { rows } = await db.query<{ email: string; board_id: string; manual: boolean; hidden: boolean }>(
+    'select email, board_id, manual, hidden from user_board',
+  )
+  return rows.map((row) => ({ email: row.email, boardId: Number(row.board_id), manual: row.manual, hidden: row.hidden }))
+}
+
+export async function storeLinks(db: Db, email: string, links: readonly LinkRow[]): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query('delete from user_board where email = $1', [owner(email)])
-    for (const [position, id] of ids.entries()) {
-      await tx.query('insert into user_board (email, board_id, position) values ($1, $2, $3)', [owner(email), id, position])
+    for (const [position, link] of links.entries()) {
+      await tx.query('insert into user_board (email, board_id, position, manual, hidden) values ($1, $2, $3, $4, $5)', [
+        owner(email),
+        link.boardId,
+        position,
+        link.manual,
+        link.hidden,
+      ])
     }
   })
 }

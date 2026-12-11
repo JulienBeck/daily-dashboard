@@ -3,11 +3,12 @@ import {
   type BoardSettings,
   type BoardSummary,
   FILE_BOARD,
+  type JiraTeam,
   type SettingsMember,
   type SettingsView,
   type TokenChange,
 } from '../../shared/settings.js'
-import { deleteBoard, getBoardSettings, getSettings, saveSettings } from '../api.js'
+import { deleteBoard, getBoardSettings, getJiraTeamMembers, getJiraTeams, getSettings, saveSettings } from '../api.js'
 import { useText } from '../i18n.js'
 import { Window } from './Window.js'
 
@@ -19,7 +20,9 @@ const TEXT = {
     readOnly: 'Speichern geht nur angemeldet und mit Datenbank — du siehst die wirksamen Werte.',
     loading: 'Lade …',
     tabs: 'Deine Reiter',
-    tabsHint: 'Ab zwei Reitern erscheint oben die Leiste zum Wechseln. Der erste ist der, mit dem das Board startet.',
+    tabsHint:
+      'Ab zwei Reitern erscheint oben die Leiste zum Wechseln. Der erste ist der, mit dem das Board startet. Boards deines Jira-Teams kommen von selbst dazu; entfernen blendet sie nur für dich aus.',
+    automatic: 'aus deinem Jira-Team',
     noTabs: 'Noch kein Reiter — es gilt die Vorgabe.',
     up: (name: string) => `${name} nach vorn`,
     down: (name: string) => `${name} nach hinten`,
@@ -47,6 +50,9 @@ const TEXT = {
     epicsJql: 'Oder Epic-Abfrage — schlägt das Epic-Board',
     weeks: 'Wochen-Komponenten, je Zeile eine — leer lassen, wenn das Team ohne Wochen plant',
     team: 'Team — linke Spalte mit Commits',
+    jiraTeam: 'Team aus Jira (Insight-Schlüssel wie ITSM-26486) — wer drinsteht, gehört zum Board und hat den Reiter',
+    jiraTeamHint: 'Die Mitglieder kommen aus Jira. Hier nur GitLab-Benutzer ergänzen oder Gäste eintragen.',
+    takeMembers: 'Mitglieder aus Jira übernehmen',
     name: 'Name',
     gitlabUser: 'GitLab-Benutzer',
     email: 'Adresse oder Jira-Benutzer',
@@ -73,7 +79,9 @@ const TEXT = {
     readOnly: 'Saving needs a sign-in and a database — these are the values in effect.',
     loading: 'Loading …',
     tabs: 'Your tabs',
-    tabsHint: 'From two tabs on, a bar to switch appears at the top. The first one is where the board starts.',
+    tabsHint:
+      'From two tabs on, a bar to switch appears at the top. The first one is where the board starts. Boards of your Jira team are added on their own; removing one hides it for you only.',
+    automatic: 'from your Jira team',
     noTabs: 'No tab yet — the defaults apply.',
     up: (name: string) => `Move ${name} forward`,
     down: (name: string) => `Move ${name} back`,
@@ -101,6 +109,9 @@ const TEXT = {
     epicsJql: 'Or an epic query — beats the epic board',
     weeks: 'Week components, one per line — leave empty when the team plans without weeks',
     team: 'Team — left column with commits',
+    jiraTeam: 'Team from Jira (Insight key such as ITSM-26486) — whoever is in it belongs to the board and gets the tab',
+    jiraTeamHint: 'The members come from Jira. Only add GitLab users or guests here.',
+    takeMembers: 'Take over the members from Jira',
     name: 'Name',
     gitlabUser: 'GitLab user',
     email: 'Address or Jira user',
@@ -134,6 +145,7 @@ interface Draft {
   epicsBoardId: string
   epicsJql: string
   weeks: string
+  jiraTeam: string
   team: SettingsMember[]
 }
 
@@ -162,12 +174,13 @@ const draftOf = (board: BoardSummary | null, name: string, settings: BoardSettin
   epicsBoardId: settings.jira.epicsBoardId == null ? '' : String(settings.jira.epicsBoardId),
   epicsJql: settings.jira.epicsJql ?? '',
   weeks: settings.jira.weekComponents.join('\n'),
+  jiraTeam: settings.jira.team ?? '',
   team: settings.team.map((member) => ({ ...member })),
 })
 
 const EMPTY: BoardSettings = {
   gitlab: { groups: [], exclude: [] },
-  jira: { boardId: null, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+  jira: { boardId: null, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [], team: null },
   team: [],
 }
 
@@ -188,6 +201,7 @@ const settingsOfDraft = (draft: Draft, t: (typeof TEXT)['de']): BoardSettings =>
     epicsBoardId: number(draft.epicsBoardId, t.notNumber(t.epicsBoardId)),
     epicsJql: blank(draft.epicsJql),
     weekComponents: lines(draft.weeks),
+    team: blank(draft.jiraTeam),
   },
   team: draft.team
     .map((member) => ({
@@ -297,6 +311,7 @@ export function SettingsWindow({
   const [touched, setTouched] = useState(false)
   const [candidate, setCandidate] = useState('')
   const [quiet, setQuiet] = useState(false)
+  const [jiraTeams, setJiraTeams] = useState<JiraTeam[]>([])
   const [gitlabToken, setGitlabToken] = useState(NO_TOKEN)
   const [jiraToken, setJiraToken] = useState(NO_TOKEN)
   const [busy, setBusy] = useState(false)
@@ -310,6 +325,32 @@ export function SettingsWindow({
       const loaded = await getBoardSettings(board.id)
       setDraft(draftOf(loaded, loaded.name, loaded.settings))
       setTouched(false)
+    } catch (failure) {
+      fail(failure)
+    }
+  }
+
+  useEffect(() => {
+    let live = true
+    getJiraTeams()
+      .then((teams) => live && setJiraTeams(teams))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const takeMembers = async (from: Draft) => {
+    setError(null)
+    try {
+      const members = await getJiraTeamMembers(from.jiraTeam.trim())
+      const same = (row: SettingsMember, member: { name: string; email: string | null }) =>
+        row.name.toLowerCase() === member.name.toLowerCase() ||
+        (member.email != null && row.email != null && row.email.toLowerCase() === member.email.toLowerCase())
+      const added = members
+        .filter((member) => !from.team.some((row) => same(row, member)))
+        .map((member) => ({ name: member.name, gitlabUser: null, email: member.email }))
+      change({ team: [...from.team, ...added] })
     } catch (failure) {
       fail(failure)
     }
@@ -436,6 +477,9 @@ export function SettingsWindow({
                       {board.name}
                     </button>
                     <span className="text-[11px] text-muted">{t.users(board.users)}</span>
+                    {view.automatic.includes(id) ? (
+                      <span className="rounded bg-accent/15 px-1.5 text-[10px] text-ink-2">{t.automatic}</span>
+                    ) : null}
                     <span className="flex-1" />
                     <button
                       type="button"
@@ -580,6 +624,33 @@ export function SettingsWindow({
             </Section>
 
             <Section title={t.team}>
+              <label className={label}>
+                {t.jiraTeam}
+                <span className="flex items-center gap-2">
+                  <input list="jira-teams" className={input} {...field('jiraTeam')} />
+                  <span className="shrink-0 text-[12px] text-ink-2">
+                    {jiraTeams.find((team) => team.key === draft.jiraTeam.trim())?.name ?? ''}
+                  </span>
+                </span>
+                <datalist id="jira-teams">
+                  {jiraTeams.map((team) => (
+                    <option key={team.key} value={team.key} label={team.name} />
+                  ))}
+                </datalist>
+              </label>
+              {draft.jiraTeam.trim() ? (
+                <p className="flex items-center gap-3 text-[11px] text-muted">
+                  {t.jiraTeamHint}
+                  <button
+                    type="button"
+                    disabled={boardLocked}
+                    onClick={() => void takeMembers(draft)}
+                    className={small}
+                  >
+                    {t.takeMembers}
+                  </button>
+                </p>
+              ) : null}
               <div className="grid grid-cols-[1fr_1fr_1.4fr_auto] items-center gap-x-2 gap-y-1.5 text-[11px] text-muted">
                 <span>{t.name}</span>
                 <span>{t.gitlabUser}</span>

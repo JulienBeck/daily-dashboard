@@ -13,7 +13,7 @@ const fileBoard: BoardView = {
   users: 1,
   settings: {
     gitlab: { groups: ['acme/base', 'acme/ops'], exclude: [] },
-    jira: { boardId: 11, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
+    jira: { boardId: 11, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'], team: null },
     team: [{ name: 'Alice', gitlabUser: 'alice', email: 'alice@acme.test' }],
   },
 }
@@ -25,7 +25,7 @@ const clm: BoardView = {
   users: 3,
   settings: {
     gitlab: { groups: ['acme/clm'], exclude: [] },
-    jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+    jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [], team: 'ITSM-26486' },
     team: [{ name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' }],
   },
 }
@@ -41,6 +41,7 @@ const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   quiet: false,
   boards: [fileBoard, clm, ops].map(summary),
   linked: [0, 5],
+  automatic: [],
   ...over,
 })
 
@@ -60,6 +61,14 @@ const open = async ({
   )
   vi.mocked(api.saveSettings).mockResolvedValue(value)
   vi.mocked(api.deleteBoard).mockResolvedValue(value)
+  vi.mocked(api.getJiraTeams).mockResolvedValue([
+    { key: 'ITSM-26486', name: 'DEV nscale AI' },
+    { key: 'ITSM-23439', name: 'DEV Team Application Layer' },
+  ])
+  vi.mocked(api.getJiraTeamMembers).mockResolvedValue([
+    { name: 'Carla', email: 'carla@acme.test' },
+    { name: 'Saverio Mancuso', email: 'S.Mancuso@acme.test' },
+  ])
   const handlers = { onClose: vi.fn(), onSaved: vi.fn() }
   render(<SettingsWindow intro={intro} active={active} {...handlers} />)
   await screen.findByDisplayValue(shows)
@@ -104,7 +113,7 @@ describe('SettingsWindow', () => {
         name: 'CLM',
         settings: {
           gitlab: { groups: ['acme/clm', 'acme/new'], exclude: [] },
-          jira: { boardId: 43, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+          jira: { boardId: 43, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [], team: 'ITSM-26486' },
           team: [
             { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
             { name: 'Dora', gitlabUser: null, email: null },
@@ -290,6 +299,50 @@ describe('SettingsWindow', () => {
     fireEvent.click(box)
     save()
     expect((await saved()).quiet).toBe(false)
+  })
+
+  it('names the Jira team of the board and offers all teams to pick from', async () => {
+    await open()
+    expect(screen.getByRole('combobox', { name: /^Team aus Jira/ })).toHaveValue('ITSM-26486')
+    expect(await screen.findByText('DEV nscale AI')).toBeInTheDocument()
+    const offered = [...document.querySelectorAll('#jira-teams option')].map((option) => option.getAttribute('value'))
+    expect(offered).toEqual(['ITSM-26486', 'ITSM-23439'])
+  })
+
+  it('saves a chosen Jira team with the board', async () => {
+    await open()
+    fireEvent.change(screen.getByRole('combobox', { name: /^Team aus Jira/ }), { target: { value: ' ITSM-23439 ' } })
+    save()
+    expect((await saved()).board?.settings.jira.team).toBe('ITSM-23439')
+  })
+
+  it('takes over the Jira members who are not in the list yet, ready for their GitLab user', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Mitglieder aus Jira übernehmen' }))
+    expect(await screen.findByDisplayValue('Saverio Mancuso')).toBeInTheDocument()
+    expect(api.getJiraTeamMembers).toHaveBeenCalledWith('ITSM-26486')
+    save()
+    expect((await saved()).board?.settings.team.map((member) => member.name)).toEqual(['Carla', 'Saverio Mancuso'])
+  })
+
+  it('offers no takeover while the board has no Jira team', async () => {
+    await open({ active: 0, shows: 'KI' })
+    expect(screen.queryByRole('button', { name: 'Mitglieder aus Jira übernehmen' })).toBeNull()
+  })
+
+  it('still works when the Jira teams cannot be listed', async () => {
+    vi.mocked(api.getJiraTeams).mockRejectedValue(new Error('JIRA_TOKEN ist nicht gesetzt'))
+    await open()
+    expect(screen.getByRole('combobox', { name: /^Team aus Jira/ })).toHaveValue('ITSM-26486')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('marks the tabs that come from the Jira team', async () => {
+    await open({ value: view({ automatic: [5] }) })
+    const row = screen.getByRole('button', { name: 'CLM bearbeiten' }).closest('li')!
+    expect(row).toHaveTextContent('aus deinem Jira-Team')
+    const other = screen.getByRole('button', { name: 'KI bearbeiten' }).closest('li')!
+    expect(other).not.toHaveTextContent('aus deinem Jira-Team')
   })
 
   it('says so when the server cannot keep tokens', async () => {

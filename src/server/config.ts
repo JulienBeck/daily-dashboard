@@ -31,6 +31,14 @@ export interface JiraConfig {
   epicsStatusCategories: string[]
   epicsLimit: number
   laneStatus: Record<'todo' | 'doing' | 'done', string[]>
+  team: string | null
+  insight: InsightConfig
+}
+
+export interface InsightConfig {
+  teamType: number
+  memberAttribute: string
+  emailAttribute: string
 }
 
 export interface CalendarSource {
@@ -138,6 +146,12 @@ export function parseConfig(raw: unknown): DashboardConfig {
         todo: names(jira.laneStatus?.todo),
         doing: names(jira.laneStatus?.doing),
         done: names(jira.laneStatus?.done),
+      },
+      team: typeof jira.team === 'string' && jira.team.trim() ? jira.team.trim() : null,
+      insight: {
+        teamType: Number(jira.insight?.teamType ?? 47),
+        memberAttribute: String(jira.insight?.memberAttribute ?? 'Member'),
+        emailAttribute: String(jira.insight?.emailAttribute ?? 'E-Mail'),
       },
     },
     theme: {
