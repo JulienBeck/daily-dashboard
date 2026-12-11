@@ -123,6 +123,13 @@ describe('Epics', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
   })
 
+  it('keeps a lone epic as wide as one of four, centred under the headline', () => {
+    render(<Epics headline={null} rows={[epic()]} jql={null} error={null} />)
+    expect(screen.getByRole('listitem').className).toContain('max-w-[calc((100%-1.5rem)/4)]')
+    expect(screen.getByRole('list').className).toContain('justify-center')
+    expect(screen.getByRole('list').className).toContain('gap-2')
+  })
+
   it('gives every epic its own box with a link', () => {
     render(<Epics headline={null} rows={[epic(), epic({ key: 'KI-101' })]} jql={null} error={null} />)
     for (const link of screen.getAllByRole('link')) {

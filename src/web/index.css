@@ -3,6 +3,28 @@
 @import './frames.css';
 @source not './questlog';
 
+/* Gauntlet pointer for the whole board; hotspot on the fingertip (11 1).
+   In the base layer, so utilities such as cursor-grab on draggable cards still win. */
+@layer base {
+  html {
+    cursor: url('./assets/cursor/gauntlet.svg') 11 1, auto;
+  }
+
+  a,
+  button,
+  summary,
+  select,
+  label,
+  [role='button'],
+  [role='tab'] {
+    cursor: url('./assets/cursor/gauntlet.svg') 11 1, pointer;
+  }
+
+  button:disabled {
+    cursor: url('./assets/cursor/gauntlet.svg') 11 1, default;
+  }
+}
+
 :root {
   color-scheme: dark;
 
