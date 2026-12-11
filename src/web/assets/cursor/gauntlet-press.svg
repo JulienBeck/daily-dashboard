@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0f0f0"/>
+      <stop offset="0.4" stop-color="#8995a5"/>
+      <stop offset="0.7" stop-color="#46515e"/>
+      <stop offset="1" stop-color="#c5cbd2"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0b0"/>
+      <stop offset="0.5" stop-color="#b58a43"/>
+      <stop offset="1" stop-color="#745024"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#252932" stroke-width="2" stroke-linejoin="round">
+    <path d="M9 5 L20 9 L32 19 L25 27 L14 16 Z" fill="url(#steel)"/>
+    <path d="M20 9 L25 13 L22 18 L14 16 Z" fill="url(#gold)"/>
+    <path d="M25 19 L39 27 L34 39 L21 31 Z" fill="url(#steel)"/>
+    <path d="M20 29 L33 36 L42 47 L30 55 L18 43 Z" fill="url(#steel)"/>
+    <path d="M30 36 L43 42 L51 54 L40 61 L30 55 Z" fill="url(#steel)"/>
+    <path d="M38 43 L49 47 L57 57 L45 62 L40 61 Z" fill="url(#gold)"/>
+    <path d="M17 25 L23 29 L20 35 L14 31 Z" fill="url(#steel)"/>
+    <path d="M25 32 L34 37 L30 43 L21 39 Z" fill="url(#gold)"/>
+    <path d="M30 55 L40 61 L45 62 L35 53 Z" fill="#353c46"/>
+  </g>
+</svg>

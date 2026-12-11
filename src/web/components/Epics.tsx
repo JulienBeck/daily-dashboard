@@ -127,7 +127,7 @@ export function Epics({ headline, onSaveHeadline, rows, jql, error, onOpen }: Pr
       ) : rows.length === 0 ? (
         <p className="text-[11px] text-muted">{t.noEpics}</p>
       ) : (
-        <ul className="flex flex-wrap items-stretch justify-center gap-2" role="list">
+        <ul className="flex flex-wrap items-stretch justify-start gap-2" role="list">
           {rows.map((epic) => (
             <li key={epic.key} className="min-w-0 max-w-[calc((100%-1.5rem)/4)] flex-1 basis-0">
               <a

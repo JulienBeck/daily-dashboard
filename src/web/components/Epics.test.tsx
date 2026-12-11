@@ -123,10 +123,10 @@ describe('Epics', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
   })
 
-  it('keeps a lone epic as wide as one of four, centred under the headline', () => {
+  it('keeps a lone epic as wide as one of four, aligned to the left', () => {
     render(<Epics headline={null} rows={[epic()]} jql={null} error={null} />)
     expect(screen.getByRole('listitem').className).toContain('max-w-[calc((100%-1.5rem)/4)]')
-    expect(screen.getByRole('list').className).toContain('justify-center')
+    expect(screen.getByRole('list').className).toContain('justify-start')
     expect(screen.getByRole('list').className).toContain('gap-2')
   })
 
