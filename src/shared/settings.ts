@@ -64,6 +64,7 @@ export interface Prefs {
   sound?: boolean
   backdrop?: string
   timerAsk?: boolean
+  hideCommits?: boolean
 }
 
 export type PrefsUpdate = { [K in keyof Prefs]?: Prefs[K] | null } & { quiet?: boolean }

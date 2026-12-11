@@ -26,6 +26,7 @@ import {
   readAs,
   settingsOf,
   withMembers,
+  withoutCommits,
 } from './overlay.js'
 import type { Sealer } from './sealer.js'
 import {
@@ -34,6 +35,7 @@ import {
   type LinkRow,
   loadAllLinks,
   loadBoards,
+  loadHiddenCommits,
   loadLinks,
   loadPerson,
   type StoredPerson,
@@ -108,6 +110,14 @@ export function createSettings({
       (board): KnownBoard => ({ id: board.id, name: board.name, editable: true, config: applySettings(base, board.settings) }),
     ),
   )
+  const hidden = memo<'all', string[]>(() => loadHiddenCommits(db!))
+  const shown = async (config: DashboardConfig): Promise<DashboardConfig> =>
+    db ? { ...config, team: withoutCommits(config.team, await hiddenEmails()) } : config
+  const hiddenEmails = () =>
+    hidden.get('all').catch((error: unknown) => {
+      warn(`Wer seine Commits verbirgt, ist nicht lesbar: ${String(error)}`)
+      return []
+    })
   const all = async () => (db ? [fileBoard, ...(await stored.get('all'))] : [fileBoard])
   const find = async (id: number) => (await all()).find((board) => board.id === id) ?? null
 
@@ -215,7 +225,7 @@ export function createSettings({
   }
 
   async function contextFor(email: string | null, requested: number | null = null): Promise<BoardContext> {
-    if (!db || !email) return { ...shared, config: { ...base, team: await teamOf(base) } }
+    if (!db || !email) return { ...shared, config: await shown({ ...base, team: await teamOf(base) }) }
     const loaded = await Promise.all([people.get(key(email)), chosen(email, requested)]).catch((error: unknown) => {
       warn(`Einstellungen von ${email} nicht lesbar: ${String(error)}`)
       return null
@@ -228,7 +238,7 @@ export function createSettings({
     return {
       scope: personalGitlab || personalJira ? `${boardScope(board.id)}${userScope(email)}` : boardScope(board.id),
       board: { id: board.id, name: board.name },
-      config: personalGitlab ? readAs(config, email) : config,
+      config: await shown(personalGitlab ? readAs(config, email) : config),
       gitlabToken: personalGitlab ?? gitlabToken,
       jira: personalJira ? { token: personalJira, email } : jira,
     }
@@ -377,6 +387,7 @@ export function createSettings({
     const current = (await people.get(key(email))) ?? NOBODY
     people.forget(key(email))
     await storePerson(store, email, { ...current, quiet: update.quiet ?? current.quiet, prefs: applyPrefs(current.prefs, update) })
+    hidden.clear()
     return prefsOf(email)
   }
 

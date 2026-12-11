@@ -216,7 +216,11 @@ app.get('/api/me', async (request) => ({ viewer: viewerFor(request) }))
 
 app.get('/api/settings/prefs', async (request) => settings.prefsOf(viewerFor(request)?.email ?? null))
 
-app.post('/api/settings/prefs', async (request) => settings.savePrefs(signedIn(request), request.body))
+app.post<{ Body: { hideCommits?: unknown } }>('/api/settings/prefs', async (request) => {
+  const view = await settings.savePrefs(signedIn(request), request.body)
+  if (request.body?.hideCommits !== undefined) cache.invalidateContaining('commits')
+  return view
+})
 
 app.get('/api/map', async () => config.map)
 

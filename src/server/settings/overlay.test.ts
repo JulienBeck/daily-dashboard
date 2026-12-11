@@ -107,6 +107,15 @@ describe('withMembers', () => {
     ])
   })
 
+  it('lets the owner of the shared GitLab token keep reading their own commits on a team from Jira', () => {
+    const directory = parseConfig({ team: [{ name: 'Julien Beck', gitlabUser: true, email: 'j.beck@acme.test' }] }).team
+    const merged = withMembers([], [{ name: 'Julien Beck', email: 'J.Beck@acme.test' }, { name: 'Eve', email: null }], directory)
+    expect(merged.map((member) => [member.name, member.self])).toEqual([
+      ['Julien Beck', true],
+      ['Eve', false],
+    ])
+  })
+
   it('uses a row only once, even when two members look alike', () => {
     const merged = withMembers([team[0]!], [
       { name: 'Daniel', email: null },

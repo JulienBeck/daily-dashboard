@@ -7,6 +7,7 @@ export const STORED = {
   sound: 'dashboard-sound',
   backdrop: 'profile-season',
   timerAsk: 'dashboard-timer-ask',
+  hideCommits: 'dashboard-hide-commits',
 } as const
 
 type Key = keyof typeof STORED
@@ -47,6 +48,7 @@ const local: { [K in Key]: (value: NonNullable<Prefs[K]>) => string | null } = {
   sound: (value) => (value ? 'on' : null),
   backdrop: (value) => value,
   timerAsk: (value) => (value ? null : 'off'),
+  hideCommits: (value) => (value ? 'on' : null),
 }
 
 const fromLocal: { [K in Key]: (value: string | null) => Prefs[K] } = {
@@ -54,6 +56,7 @@ const fromLocal: { [K in Key]: (value: string | null) => Prefs[K] } = {
   sound: (value) => (value === 'on' ? true : undefined),
   backdrop: (value) => value ?? undefined,
   timerAsk: (value) => (value === 'off' ? false : undefined),
+  hideCommits: (value) => (value === 'on' ? true : undefined),
 }
 
 export function choosePref<K extends Key>(key: K, value: NonNullable<Prefs[K]>) {

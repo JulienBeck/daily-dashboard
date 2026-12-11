@@ -326,6 +326,10 @@ Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist u
 Reiter hat, bekommt sie beim ersten Besuch einmal von selbst; schließen merkt sich das für die
 Person auf jedem Gerät (`user_settings.quiet`). Das Häkchen „Beim Laden fragen, ob der Timer starten
 soll“ schaltet die Timer-Frage beim Start ab (`user_settings.prefs.timerAsk`).
+„Meine Commits nicht zeigen“ (`user_settings.prefs.hideCommits`) gilt für alle, die das Board
+ansehen, und auf jedem Board: Für die Person fragt das Board GitLab nicht mehr, ihre Spalte bleibt
+leer, auch wenn ein GitLab-Benutzer eingetragen ist oder ihr der Token gehört. Zuordnung über die
+Adresse der Team-Zeile; eine Zeile ohne Adresse lässt sich so nicht verbergen.
 Gezeigt wird immer einer der eigenen Reiter: Fragt der Browser nach einem Board, das nicht darunter
 ist, gilt der erste Reiter. Gespeichert wird in Postgres (`board`, `user_board`, Tokens in `user_settings`).
 

@@ -20,6 +20,12 @@ const TEXT = {
       'Das Board zeigt bisher die Vorgaben. Leg das Board deines Teams an oder nimm eins, das schon jemand angelegt hat — ab zwei Boards wechselst du oben über Reiter.',
     readOnly: 'Speichern geht nur angemeldet und mit Datenbank — du siehst die wirksamen Werte.',
     loading: 'Lade …',
+    personal: 'Persönlich',
+    personalHint:
+      'Gilt nur für dich, auf jedem Gerät. Sprache und Ton stellst du oben neben dem Zahnrad ein, die Jahreszeit im Profil.',
+    display: 'Anzeige',
+    boardGroup: 'Board',
+    boardHint: 'Gilt für alle, die dieses Board als Reiter haben.',
     tabs: 'Deine Reiter',
     tabsHint:
       'Ab zwei Reitern erscheint oben die Leiste zum Wechseln. Der erste ist der, mit dem das Board startet. Boards deines Jira-Teams kommen von selbst dazu; entfernen blendet sie nur für dich aus.',
@@ -64,6 +70,7 @@ const TEXT = {
       'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
     timerAsk: 'Beim Laden fragen, ob der Timer starten soll (auf allen Geräten)',
+    hideCommits: 'Meine Commits nicht zeigen (auf allen Boards)',
     gitlabToken: 'GitLab-Token (read_api)',
     jiraToken: 'Jira-Token',
     stored: 'hinterlegt — leer lassen behält ihn',
@@ -79,6 +86,11 @@ const TEXT = {
       "The board shows the defaults so far. Set up your team's board or take one someone already created — with two boards or more you switch between them with tabs at the top.",
     readOnly: 'Saving needs a sign-in and a database — these are the values in effect.',
     loading: 'Loading …',
+    personal: 'Personal',
+    personalHint: 'Only for you, on every device. Language and sound sit next to the gear at the top, the season in the profile.',
+    display: 'Display',
+    boardGroup: 'Board',
+    boardHint: 'For everyone who has this board as a tab.',
     tabs: 'Your tabs',
     tabsHint:
       'From two tabs on, a bar to switch appears at the top. The first one is where the board starts. Boards of your Jira team are added on their own; removing one hides it for you only.',
@@ -123,6 +135,7 @@ const TEXT = {
       'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
     timerAsk: 'Ask on load whether to start the timer (all devices)',
+    hideCommits: 'Do not show my commits (on all boards)',
     gitlabToken: 'GitLab token (read_api)',
     jiraToken: 'Jira token',
     stored: 'stored — leave empty to keep it',
@@ -235,6 +248,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function Group({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="grid gap-3 rounded-md border border-rule p-3">
+      <header className="grid gap-0.5">
+        <h3 className="text-[13px] font-semibold">{title}</h3>
+        <p className="text-[11px] text-muted">{hint}</p>
+      </header>
+      {children}
+    </section>
+  )
+}
+
 function TokenField({
   title,
   stored,
@@ -312,6 +337,7 @@ export function SettingsWindow({
   const [touched, setTouched] = useState(false)
   const [candidate, setCandidate] = useState('')
   const [timerAsk, setTimerAsk] = useState(() => timerAsks(storedPref('timerAsk')))
+  const [hideCommits, setHideCommits] = useState(() => storedPref('hideCommits') === 'on')
   const [jiraTeams, setJiraTeams] = useState<JiraTeam[]>([])
   const [gitlabToken, setGitlabToken] = useState(NO_TOKEN)
   const [jiraToken, setJiraToken] = useState(NO_TOKEN)
@@ -447,6 +473,7 @@ export function SettingsWindow({
     }
     void run(async () => {
       if (timerAsk !== timerAsks(storedPref('timerAsk'))) await savePref('timerAsk', timerAsk)
+      if (hideCommits !== (storedPref('hideCommits') === 'on')) await savePref('hideCommits', hideCommits)
       return saveSettings({ links, board, tokens: { gitlab: tokenChange(gitlabToken), jira: tokenChange(jiraToken) } })
     })
   }
@@ -470,119 +497,153 @@ export function SettingsWindow({
         {!draft && !error ? <p className="text-[12px] text-muted">{t.loading}</p> : null}
 
         {view?.canSave ? (
-          <label className="flex items-center gap-2 text-[12px] text-ink-2">
-            <input
-              type="checkbox"
-              className={check}
-              checked={timerAsk}
-              disabled={busy}
-              onChange={(event) => setTimerAsk(event.target.checked)}
-            />
-            {t.timerAsk}
-          </label>
-        ) : null}
-
-        {view?.canSave ? (
-          <Section title={t.tabs}>
-            <p className="text-[11px] text-muted">{links.length ? t.tabsHint : t.noTabs}</p>
-            <ol className="grid gap-1">
-              {links.map((id, index) => {
-                const board = named(id)
-                if (!board) return null
-                return (
-                  <li key={id} className="flex items-center gap-2 text-[12px]">
-                    <span className="num w-5 text-muted">{index + 1}.</span>
+          <Group title={t.personal} hint={t.personalHint}>
+            <Section title={t.display}>
+              <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                <input
+                  type="checkbox"
+                  className={check}
+                  checked={timerAsk}
+                  disabled={busy}
+                  onChange={(event) => setTimerAsk(event.target.checked)}
+                />
+                {t.timerAsk}
+              </label>
+              <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                <input
+                  type="checkbox"
+                  className={check}
+                  checked={hideCommits}
+                  disabled={busy}
+                  onChange={(event) => setHideCommits(event.target.checked)}
+                />
+                {t.hideCommits}
+              </label>
+            </Section>
+            <Section title={t.tabs}>
+              <p className="text-[11px] text-muted">{links.length ? t.tabsHint : t.noTabs}</p>
+              <ol className="grid gap-1">
+                {links.map((id, index) => {
+                  const board = named(id)
+                  if (!board) return null
+                  return (
+                    <li key={id} className="flex items-center gap-2 text-[12px]">
+                      <span className="num w-5 text-muted">{index + 1}.</span>
+                      <button
+                        type="button"
+                        aria-label={t.edit(board.name)}
+                        disabled={busy}
+                        onClick={() => void edit(board)}
+                        className={`text-left hover:text-ink ${draft?.id === id ? 'font-semibold text-ink' : 'text-ink-2'}`}
+                      >
+                        {board.name}
+                      </button>
+                      <span className="text-[11px] text-muted">{t.users(board.users)}</span>
+                      {view.automatic.includes(id) ? (
+                        <span className="rounded bg-accent/15 px-1.5 text-[10px] text-ink-2">{t.automatic}</span>
+                      ) : null}
+                      <span className="flex-1" />
+                      <button
+                        type="button"
+                        aria-label={t.up(board.name)}
+                        disabled={busy || index === 0}
+                        onClick={() => setLinks(move(links, index, index - 1))}
+                        className={icon}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.down(board.name)}
+                        disabled={busy || index === links.length - 1}
+                        onClick={() => setLinks(move(links, index, index + 1))}
+                        className={icon}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.unlink(board.name)}
+                        disabled={busy}
+                        onClick={() => setLinks(links.filter((entry) => entry !== id))}
+                        className={icon}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+              <div className="flex items-end gap-2">
+                {offered.length ? (
+                  <>
+                    <label className={`${label} min-w-56`}>
+                      {t.pick}
+                      <select
+                        className={input}
+                        value={candidate}
+                        disabled={busy}
+                        onChange={(event) => setCandidate(event.target.value)}
+                      >
+                        <option value="" />
+                        {offered.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <button
                       type="button"
-                      aria-label={t.edit(board.name)}
-                      disabled={busy}
-                      onClick={() => void edit(board)}
-                      className={`text-left hover:text-ink ${draft?.id === id ? 'font-semibold text-ink' : 'text-ink-2'}`}
+                      disabled={busy || !candidate}
+                      onClick={() => void addCandidate()}
+                      className={small}
                     >
-                      {board.name}
+                      {t.link}
                     </button>
-                    <span className="text-[11px] text-muted">{t.users(board.users)}</span>
-                    {view.automatic.includes(id) ? (
-                      <span className="rounded bg-accent/15 px-1.5 text-[10px] text-ink-2">{t.automatic}</span>
-                    ) : null}
-                    <span className="flex-1" />
-                    <button
-                      type="button"
-                      aria-label={t.up(board.name)}
-                      disabled={busy || index === 0}
-                      onClick={() => setLinks(move(links, index, index - 1))}
-                      className={icon}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t.down(board.name)}
-                      disabled={busy || index === links.length - 1}
-                      onClick={() => setLinks(move(links, index, index + 1))}
-                      className={icon}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t.unlink(board.name)}
-                      disabled={busy}
-                      onClick={() => setLinks(links.filter((entry) => entry !== id))}
-                      className={icon}
-                    >
-                      ×
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
-            <div className="flex items-end gap-2">
-              {offered.length ? (
-                <>
-                  <label className={`${label} min-w-56`}>
-                    {t.pick}
-                    <select
-                      className={input}
-                      value={candidate}
-                      disabled={busy}
-                      onChange={(event) => setCandidate(event.target.value)}
-                    >
-                      <option value="" />
-                      {offered.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={busy || !candidate}
-                    onClick={() => void addCandidate()}
-                    className={small}
-                  >
-                    {t.link}
-                  </button>
-                </>
-              ) : null}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setDraft(draftOf(null, '', EMPTY))
-                  setTouched(true)
-                }}
-                className={`${small} ml-auto`}
-              >
-                {t.create}
-              </button>
-            </div>
-          </Section>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setDraft(draftOf(null, '', EMPTY))
+                    setTouched(true)
+                  }}
+                  className={`${small} ml-auto`}
+                >
+                  {t.create}
+                </button>
+              </div>
+            </Section>
+            <Section title={t.tokens}>
+              <p className="text-[11px] text-muted">{view.canStoreTokens ? t.tokensHint : t.tokensOff}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <TokenField
+                  title={t.gitlabToken}
+                  stored={view.tokens.gitlab}
+                  token={gitlabToken}
+                  disabled={busy || !view.canStoreTokens}
+                  onChange={setGitlabToken}
+                  dropLabel={t.drop}
+                  storedHint={t.stored}
+                />
+                <TokenField
+                  title={t.jiraToken}
+                  stored={view.tokens.jira}
+                  token={jiraToken}
+                  disabled={busy || !view.canStoreTokens}
+                  onChange={setJiraToken}
+                  dropLabel={t.drop}
+                  storedHint={t.stored}
+                />
+              </div>
+            </Section>
+          </Group>
         ) : null}
 
         {draft ? (
-          <>
+          <Group title={t.boardGroup} hint={t.boardHint}>
             <Section title={draft.id == null ? t.newBoard : t.board(draft.name)}>
               {draft.editable ? (
                 draft.id != null ? (
@@ -720,32 +781,7 @@ export function SettingsWindow({
               </button>
             </Section>
 
-            {view?.canSave ? (
-              <Section title={t.tokens}>
-                <p className="text-[11px] text-muted">{view.canStoreTokens ? t.tokensHint : t.tokensOff}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <TokenField
-                    title={t.gitlabToken}
-                    stored={view.tokens.gitlab}
-                    token={gitlabToken}
-                    disabled={busy || !view.canStoreTokens}
-                    onChange={setGitlabToken}
-                    dropLabel={t.drop}
-                    storedHint={t.stored}
-                  />
-                  <TokenField
-                    title={t.jiraToken}
-                    stored={view.tokens.jira}
-                    token={jiraToken}
-                    disabled={busy || !view.canStoreTokens}
-                    onChange={setJiraToken}
-                    dropLabel={t.drop}
-                    storedHint={t.stored}
-                  />
-                </div>
-              </Section>
-            ) : null}
-          </>
+          </Group>
         ) : null}
 
         {error ? (

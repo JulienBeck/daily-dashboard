@@ -92,6 +92,7 @@ const PREF_CHECKS: { [K in keyof Prefs]-?: (value: unknown) => boolean } = {
   sound: (value) => typeof value === 'boolean',
   backdrop: (value) => value === 'current' || SEASONS.some((season) => season.key === value),
   timerAsk: (value) => typeof value === 'boolean',
+  hideCommits: (value) => typeof value === 'boolean',
 }
 
 export function parsePrefs(raw: unknown): PrefsUpdate {
@@ -179,6 +180,11 @@ export function applySettings(base: DashboardConfig, settings: BoardSettings): D
 const sameMember = (entry: ConfigMember, member: JiraTeamMember) =>
   (member.email != null && isViewer(entry.email, member.email)) || entry.name.toLowerCase() === member.name.toLowerCase()
 
+export const withoutCommits = (team: readonly ConfigMember[], hidden: readonly string[]): ConfigMember[] =>
+  team.map((member) =>
+    hidden.some((email) => isViewer(member.email, email)) ? { ...member, gitlabUser: null, self: false } : member,
+  )
+
 export function withMembers(
   team: readonly ConfigMember[],
   members: readonly JiraTeamMember[],
@@ -197,7 +203,7 @@ export function withMembers(
       initials: initials(member.name),
       away: listed?.away ?? null,
       gitlabUser: listed?.gitlabUser ?? null,
-      self: false,
+      self: listed?.self ?? false,
       email: member.email,
       avatar: null,
     }

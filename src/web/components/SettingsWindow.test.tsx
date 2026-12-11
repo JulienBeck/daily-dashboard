@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView, SettingsView } from '../../shared/settings.js'
 import * as api from '../api.js'
@@ -325,6 +325,44 @@ describe('SettingsWindow', () => {
     fireEvent.click(box)
     save()
     await waitFor(() => expect(localStorage.getItem('dashboard-timer-ask')).toBe('off'))
+  })
+
+  it('keeps what is yours apart from what belongs to the board', async () => {
+    await open()
+    const personal = within(screen.getByRole('region', { name: 'Persönlich' }))
+    const board = within(screen.getByRole('region', { name: 'Board' }))
+    expect(personal.getByRole('checkbox', { name: /ob der Timer starten soll/ })).toBeInTheDocument()
+    expect(personal.getByRole('checkbox', { name: /Meine Commits nicht zeigen/ })).toBeInTheDocument()
+    expect(personal.getByRole('combobox', { name: 'Team hinzufügen' })).toBeInTheDocument()
+    expect(personal.getByText(/^GitLab-Token/)).toBeInTheDocument()
+    expect(board.getByRole('textbox', { name: /^Gruppen/ })).toBeInTheDocument()
+    expect(board.queryByText(/^GitLab-Token/)).not.toBeInTheDocument()
+    expect(personal.queryByRole('textbox', { name: /^Gruppen/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the personal part only to whoever can save it', async () => {
+    await open({ value: view({ canSave: false }) })
+    expect(screen.queryByRole('region', { name: 'Persönlich' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument()
+  })
+
+  it('hides the own commits for the person, and shows them again on request', async () => {
+    await open()
+    const box = screen.getByRole('checkbox', { name: /Meine Commits nicht zeigen/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    save()
+    await waitFor(() => expect(localStorage.getItem('dashboard-hide-commits')).toBe('on'))
+  })
+
+  it('shows the own commits hidden and lets them be shown again', async () => {
+    localStorage.setItem('dashboard-hide-commits', 'on')
+    await open()
+    const box = screen.getByRole('checkbox', { name: /Meine Commits nicht zeigen/ })
+    expect(box).toBeChecked()
+    fireEvent.click(box)
+    save()
+    await waitFor(() => expect(localStorage.getItem('dashboard-hide-commits')).toBeNull())
   })
 
   it('shows a timer question turned off and lets it be switched back on', async () => {

@@ -43,6 +43,11 @@ export async function storePerson(db: Sql, email: string, person: StoredPerson):
   )
 }
 
+export async function loadHiddenCommits(db: Sql): Promise<string[]> {
+  const { rows } = await db.query<{ email: string }>(`select email from user_settings where prefs->>'hideCommits' = 'true'`)
+  return rows.map((row) => row.email)
+}
+
 export async function loadBoards(db: Sql): Promise<StoredBoard[]> {
   const { rows } = await db.query<{ id: string; name: string; settings: BoardSettings }>(
     'select id, name, settings from board order by lower(name), id',

@@ -66,11 +66,13 @@ describe('settings service', () => {
     })
   })
 
-  it('serves the file board without a sign-in, without asking the database', async () => {
+  it('serves the file board without a sign-in, asking the database only once who hides their commits', async () => {
     const warn = vi.fn()
+    const settings = service({ warn })
     const query = vi.spyOn(db, 'query')
-    expect(await service({ warn }).contextFor(null, 5)).toMatchObject({ board: { id: FILE_BOARD }, config: base })
-    expect(query).not.toHaveBeenCalled()
+    expect(await settings.contextFor(null, 5)).toMatchObject({ board: { id: FILE_BOARD }, config: base })
+    await settings.contextFor(null)
+    expect(query).toHaveBeenCalledTimes(1)
     expect(warn).not.toHaveBeenCalled()
     query.mockRestore()
   })
@@ -268,6 +270,40 @@ describe('settings service', () => {
     expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
     expect(await settings.prefsOf(null)).toEqual({ canSave: false, prefs: {}, quiet: false })
     expect(await service({ db: null }).prefsOf('carla@acme.test')).toMatchObject({ canSave: false })
+  })
+
+  it('fetches no commits of whoever chose to hide them, on every board and for every viewer', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    await settings.save('dora@acme.test', { links: [id] })
+    const commits = async (viewer: string | null, board?: number) =>
+      (await settings.contextFor(viewer, board)).config.team.map((member) => [member.name, member.gitlabUser, member.self])
+
+    await settings.savePrefs('carla@acme.test', { hideCommits: true })
+    expect(await commits('dora@acme.test')).toEqual([
+      ['Carla', null, false],
+      ['Dora', 'dora', false],
+    ])
+    expect(await commits(null)).toEqual([
+      ['Alice', null, true],
+      ['Carla', null, false],
+    ])
+    await settings.save('carla@acme.test', { links: [FILE_BOARD], tokens: { gitlab: 'glpat-carla' } })
+    expect(await commits('carla@acme.test')).toContainEqual(['Carla', null, false])
+
+    await settings.savePrefs('carla@acme.test', { hideCommits: null })
+    expect(await commits('dora@acme.test')).toContainEqual(['Carla', 'carla', false])
+  })
+
+  it('shows the commits and says why when it cannot tell who hides them', async () => {
+    const warn = vi.fn()
+    const settings = service({ warn })
+    await settings.savePrefs('carla@acme.test', { hideCommits: true })
+    const query = vi.spyOn(db, 'query').mockRejectedValueOnce(new Error('weg'))
+    const team = (await service({ warn }).contextFor(null)).config.team
+    query.mockRestore()
+    expect(team.map((member) => member.gitlabUser)).toEqual([null, 'carla'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('weg'))
   })
 
   it('refuses a personal token without SETTINGS_KEY, but still saves the board', async () => {
