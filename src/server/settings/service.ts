@@ -2,7 +2,9 @@ import {
   type BoardSummary,
   type BoardTab,
   type BoardView,
+  type BoardSettings,
   FILE_BOARD,
+  type JiraTeam,
   type JiraTeamMember,
   type SettingsView,
   type TokenChange,
@@ -52,6 +54,7 @@ export interface SettingsDeps {
   jira: JiraCredentials
   warn: (message: string) => void
   members?: (team: string) => Promise<JiraTeamMember[] | null>
+  teamsOf?: (email: string) => Promise<JiraTeam[] | null>
 }
 
 interface KnownBoard extends BoardTab {
@@ -86,6 +89,7 @@ export function createSettings({
   jira,
   warn,
   members = () => Promise.resolve(null),
+  teamsOf = () => Promise.resolve(null),
 }: SettingsDeps) {
   const fileBoard: KnownBoard = { id: FILE_BOARD, name: base.boardName, editable: false, config: base }
   const fileTab: BoardTab = { id: FILE_BOARD, name: base.boardName }
@@ -118,17 +122,59 @@ export function createSettings({
   async function teamOf(config: DashboardConfig): Promise<ConfigMember[]> {
     if (!config.jira.team) return config.team
     const found = await members(config.jira.team)
-    return found ? withMembers(config.team, found) : config.team
+    return found ? withMembers(config.team, found, base.team) : config.team
+  }
+
+  const teamBoard = (team: string): BoardSettings => ({
+    gitlab: { groups: [...base.gitlab.groups], exclude: [...base.gitlab.exclude] },
+    jira: { boardId: null, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [...base.jira.weekComponents], team },
+    team: [],
+  })
+
+  async function ensureTeams(email: string): Promise<string[]> {
+    const teams = db
+      ? await teamsOf(email).catch((error: unknown) => {
+          warn(`Jira-Teams von ${email} nicht lesbar: ${String(error)}`)
+          return null
+        })
+      : null
+    if (!teams?.length) return []
+    const boards = await all()
+    const missing = teams.filter((team) => !boards.some((board) => board.config.jira.team === team.key))
+    const names = boards.map((board) => board.name.toLowerCase())
+    for (const team of missing) {
+      const name = names.includes(team.name.toLowerCase()) ? `${team.name} (${team.key})` : team.name
+      names.push(name.toLowerCase())
+      await insertBoard(db!, name, teamBoard(team.key), email)
+    }
+    if (missing.length) stored.clear()
+    return teams.map((team) => team.key)
+  }
+
+  const ensuring = new Map<string, Promise<string[]>>()
+  const teamsFor = (email: string) => {
+    let entry = ensuring.get(key(email))
+    if (!entry) {
+      entry = ensureTeams(email).finally(() => ensuring.delete(key(email)))
+      ensuring.set(key(email), entry)
+    }
+    return entry
   }
 
   async function automaticFor(email: string): Promise<number[]> {
+    const mine = await teamsFor(email)
     const boards = await all()
     const teams = await Promise.all(boards.map((board) => teamOf(board.config)))
-    return boards.filter((_, index) => teams[index]!.some((member) => isViewer(member.email, email))).map((board) => board.id)
+    const inJira = (board: KnownBoard) => board.config.jira.team != null && mine.includes(board.config.jira.team)
+    const replaced = (board: KnownBoard) => board.id === FILE_BOARD && mine.length > 0 && !inJira(board)
+    return boards
+      .filter((board, index) => !replaced(board) && (inJira(board) || teams[index]!.some((member) => isViewer(member.email, email))))
+      .map((board) => board.id)
   }
 
   async function visibleFor(email: string): Promise<{ tabs: number[]; automatic: number[] }> {
-    const [rows, automatic, boards] = await Promise.all([links.get(key(email)), automaticFor(email), all()])
+    const automatic = await automaticFor(email)
+    const [rows, boards] = await Promise.all([links.get(key(email)), all()])
     const exists = (id: number) => boards.some((board) => board.id === id)
     const hidden = new Set(rows.filter((row) => row.hidden).map((row) => row.boardId))
     const ordered = rows
@@ -167,8 +213,9 @@ export function createSettings({
 
   async function tabs(email: string | null): Promise<BoardTab[]> {
     if (!db || !email) return []
+    const visible = await visibleFor(email)
     const boards = await all()
-    return (await visibleFor(email)).tabs
+    return visible.tabs
       .map((id) => boards.find((board) => board.id === id))
       .filter((board): board is KnownBoard => board != null)
       .map((board) => ({ id: board.id, name: board.name }))

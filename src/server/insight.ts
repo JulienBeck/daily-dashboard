@@ -20,7 +20,18 @@ interface InsightObject {
 interface InsightAttribute {
   id: number
   name: string
+  referenceObjectTypeId?: number
 }
+
+interface InsightPage {
+  objectEntries?: InsightObject[]
+}
+
+const iqlPath = (iql: string, attributes: boolean) =>
+  `${API}/iql/objects?iql=${encodeURIComponent(iql)}&resultPerPage=1000&includeAttributes=${attributes}`
+
+const named = (attributes: readonly InsightAttribute[], name: string) =>
+  attributes.find((attribute) => attribute.name.toLowerCase() === name.toLowerCase())
 
 export const isTeamKey = (value: string) => /^[A-Z][A-Z0-9_]*-\d+$/.test(value)
 
@@ -31,17 +42,43 @@ export function personName(label: string): string {
 
 export async function fetchTeams(config: JiraConfig, credentials: JiraCredentials, deps: JiraDeps): Promise<JiraTeam[]> {
   const flavor = await detectFlavor(config, credentials, deps)
-  const iql = encodeURIComponent(`objectTypeId = ${config.insight.teamType}`)
-  const page = await call<{ objectEntries?: InsightObject[] }>(
-    config,
-    credentials,
-    flavor,
-    deps,
-    `${API}/iql/objects?iql=${iql}&resultPerPage=1000&includeAttributes=false`,
-  )
-  return (page.objectEntries ?? [])
+  const page = await call<InsightPage>(config, credentials, flavor, deps, iqlPath(`objectTypeId = ${config.insight.teamType}`, false))
+  return teamsIn(page)
+}
+
+const teamsIn = (page: InsightPage): JiraTeam[] =>
+  (page.objectEntries ?? [])
     .map((entry) => ({ key: entry.objectKey, name: entry.label.trim() }))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+
+export async function fetchTeamsOf(
+  config: JiraConfig,
+  credentials: JiraCredentials,
+  deps: JiraDeps,
+  email: string,
+): Promise<JiraTeam[]> {
+  const address = email.trim()
+  if (!address || /["\\]/.test(address)) throw new Error(`Keine verwendbare Adresse: ${email}`)
+  const flavor = await detectFlavor(config, credentials, deps)
+  const get = <T>(path: string) => call<T>(config, credentials, flavor, deps, path)
+  const { teamType, memberAttribute, emailAttribute } = config.insight
+  const member = named(await get<InsightAttribute[]>(`${API}/objecttype/${teamType}/attributes`), memberAttribute)
+  if (!member?.referenceObjectTypeId) throw new Error(`Insight-Typ ${teamType} hat kein Referenzattribut ${memberAttribute}`)
+  const people = await get<InsightPage>(
+    iqlPath(`objectTypeId = ${member.referenceObjectTypeId} AND "${emailAttribute}" = "${address}"`, false),
+  )
+  const keys = new Set((people.objectEntries ?? []).map((entry) => entry.objectKey))
+  if (keys.size === 0) return []
+  const teams = await get<InsightPage>(iqlPath(`objectTypeId = ${teamType}`, true))
+  return teamsIn({
+    objectEntries: (teams.objectEntries ?? []).filter((team) =>
+      team.attributes?.some(
+        (attribute) =>
+          attribute.objectTypeAttributeId === member.id &&
+          attribute.objectAttributeValues?.some((value) => keys.has(value.referencedObject?.objectKey ?? '')),
+      ),
+    ),
+  })
 }
 
 export async function fetchMembers(
@@ -62,7 +99,7 @@ export async function fetchMembers(
       entry = get<InsightAttribute[]>(`/objecttype/${type}/attributes`)
       definitions.set(type, entry)
     }
-    return (await entry).find((attribute) => attribute.name.toLowerCase() === name.toLowerCase())?.id ?? null
+    return named(await entry, name)?.id ?? null
   }
   const valuesOf = async (object: InsightObject, name: string) => {
     const id = await attributeId(object, name)

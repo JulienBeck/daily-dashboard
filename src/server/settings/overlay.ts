@@ -142,26 +142,27 @@ export function applySettings(base: DashboardConfig, settings: BoardSettings): D
   }
 }
 
-export function withMembers(team: readonly ConfigMember[], members: readonly JiraTeamMember[]): ConfigMember[] {
+const sameMember = (entry: ConfigMember, member: JiraTeamMember) =>
+  (member.email != null && isViewer(entry.email, member.email)) || entry.name.toLowerCase() === member.name.toLowerCase()
+
+export function withMembers(
+  team: readonly ConfigMember[],
+  members: readonly JiraTeamMember[],
+  directory: readonly ConfigMember[] = [],
+): ConfigMember[] {
   const used = new Set<ConfigMember>()
-  const matching = (member: JiraTeamMember) =>
-    team.find(
-      (entry) =>
-        !used.has(entry) &&
-        ((member.email != null && isViewer(entry.email, member.email)) ||
-          entry.name.toLowerCase() === member.name.toLowerCase()),
-    )
   const fromJira = members.map((member): ConfigMember => {
-    const known = matching(member)
+    const known = team.find((entry) => !used.has(entry) && sameMember(entry, member))
     if (known) {
       used.add(known)
       return { ...known, email: member.email ?? known.email }
     }
+    const listed = directory.find((entry) => sameMember(entry, member))
     return {
       name: member.name,
       initials: initials(member.name),
-      away: null,
-      gitlabUser: null,
+      away: listed?.away ?? null,
+      gitlabUser: listed?.gitlabUser ?? null,
       self: false,
       email: member.email,
       avatar: null,

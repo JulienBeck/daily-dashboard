@@ -9,7 +9,7 @@ import { fetchMergeRequests, fetchPipelines } from './gitlab.js'
 import type { FastifyRequest } from 'fastify'
 import type { QuestDraftInput } from '../shared/questlog/types.js'
 import { viewerOf } from './identity.js'
-import { fetchMembers, fetchTeams, isTeamKey } from './insight.js'
+import { fetchMembers, fetchTeams, fetchTeamsOf, isTeamKey } from './insight.js'
 import {
   fetchAvatar,
   fetchEpics,
@@ -142,6 +142,23 @@ const teamMembers = async (team: string) => {
   } catch (error) {
     insightFailed.set(team, Date.now())
     app.log.warn(`Jira-Team ${team} nicht lesbar, es gilt die eingetragene Team-Liste: ${String(error)}`)
+    return null
+  }
+}
+
+const teamsOfViewer = async (email: string) => {
+  if (!jiraCredentials.token || !config.jira.baseUrl) return null
+  const address = email.trim().toLowerCase()
+  const failure = `of:${address}`
+  if (Date.now() - (insightFailed.get(failure) ?? 0) < INSIGHT_RETRY_MS) return null
+  try {
+    const payload = await cache.get(`insight:teams-of:${address}`, INSIGHT_SECONDS, () =>
+      fetchTeamsOf(config.jira, jiraCredentials, deps, address),
+    )
+    return payload.data
+  } catch (error) {
+    insightFailed.set(failure, Date.now())
+    app.log.warn(`Jira-Teams von ${address} nicht lesbar, es gelten die eingetragenen Teams: ${String(error)}`)
     return null
   }
 }
@@ -426,6 +443,7 @@ const settings = createSettings({
   jira: jiraCredentials,
   warn: (message) => app.log.warn(message),
   members: teamMembers,
+  teamsOf: teamsOfViewer,
 })
 
 const rewards: Rewards | null = db

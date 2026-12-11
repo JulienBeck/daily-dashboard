@@ -304,6 +304,14 @@ GitLab-Benutzer (über Adresse oder Namen zugeordnet) und Gäste; „Mitglieder 
 legt die fehlenden Zeilen dafür an. Auch ohne Insight-Team gibt jede Adresse in der Team-Liste
 ihrer Person den Reiter. Abwägung: [ADR 0004](docs/decisions/0004-teams-aus-jira-insight-reiter-folgen-der-mitgliedschaft.md).
 
+**Die eigenen Teams als Reiter.** Beim Besuch sucht der Proxy die Person über ihre Adresse in
+Insight und nimmt jedes Team, das sie unter `Member` führt. Fehlt zu einem Team ein Board, legt er
+eines an: Name des Teams, GitLab-Gruppen und Wochen-Komponenten aus der Datei, **ohne Jira-Board**
+— Sprint und Epics bleiben leer, bis jemand die Board-Nummer einträgt. Hat die Person mindestens ein
+Insight-Team, entfällt der automatische Reiter der Vorgabe aus der Datei. GitLab-Benutzer und
+Abwesenheit holt sich ein Mitglied aus der Team-Liste der Datei, wenn Adresse oder Name passen.
+Abwägung: [ADR 0005](docs/decisions/0005-reiter-sind-die-insight-teams-der-person.md).
+
 | Schlüssel | Vorgabe | Wirkung |
 |---|---|---|
 | `jira.team` | — | Insight-Team der Vorgabe aus der Datei |

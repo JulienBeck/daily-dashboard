@@ -94,6 +94,19 @@ describe('withMembers', () => {
     expect(merged[0]!.initials).toBe('SM')
   })
 
+  it('borrows GitLab user and absence of a member from the directory, without adding anyone from it', () => {
+    const directory = parseConfig({
+      team: [
+        { name: 'Saverio', gitlabUser: 'smancuso', email: 's.mancuso@acme.test', away: 'Urlaub' },
+        { name: 'Christian', gitlabUser: 'chris', email: 'c@acme.test' },
+      ],
+    }).team
+    const merged = withMembers([], [{ name: 'Saverio Mancuso', email: 'S.Mancuso@acme.test' }], directory)
+    expect(merged.map((member) => [member.name, member.gitlabUser, member.away, member.email])).toEqual([
+      ['Saverio Mancuso', 'smancuso', 'Urlaub', 'S.Mancuso@acme.test'],
+    ])
+  })
+
   it('uses a row only once, even when two members look alike', () => {
     const merged = withMembers([team[0]!], [
       { name: 'Daniel', email: null },

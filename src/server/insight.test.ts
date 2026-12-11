@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseConfig } from './config.js'
-import { fetchMembers, fetchTeams, isTeamKey, personName } from './insight.js'
+import { fetchMembers, fetchTeams, fetchTeamsOf, isTeamKey, personName } from './insight.js'
 
 const config = parseConfig({ jira: { baseUrl: 'https://jira.test', flavor: 'server' } }).jira
 const credentials = { token: 'secret', email: null }
@@ -105,6 +105,59 @@ describe('fetchTeams', () => {
       { key: 'ITSM-23439', name: 'DEV Team Application Layer' },
     ])
     expect(vi.mocked(fake.fetch).mock.calls[0]![1]).toMatchObject({ headers: { authorization: 'Bearer secret' } })
+  })
+})
+
+describe('fetchTeamsOf', () => {
+  const iql = (query: string, attributes: boolean) =>
+    `/rest/insight/1.0/iql/objects?iql=${encodeURIComponent(query)}&resultPerPage=1000&includeAttributes=${attributes}`
+  const team = (key: string, label: string, members: string[], others: string[] = []) => ({
+    objectKey: key,
+    label,
+    attributes: [
+      { objectTypeAttributeId: 362, objectAttributeValues: members.map((objectKey) => ({ referencedObject: { objectKey, label: '' } })) },
+      { objectTypeAttributeId: 1372, objectAttributeValues: others.map((objectKey) => ({ referencedObject: { objectKey, label: '' } })) },
+    ],
+  })
+  const teamRoutes = {
+    '/rest/insight/1.0/objecttype/47/attributes': [
+      { id: 174, name: 'Name' },
+      { id: 362, name: 'Member', referenceObjectTypeId: 65 },
+      { id: 1372, name: 'EscServiceManager', referenceObjectTypeId: 65 },
+    ],
+    [iql('objectTypeId = 65 AND "E-Mail" = "J.Beck@acme.test"', false)]: { objectEntries: [{ objectKey: 'ITSM-2', label: 'Beck, Julien' }] },
+    [iql('objectTypeId = 47', true)]: {
+      objectEntries: [
+        team('ITSM-26486', 'DEV nscale AI', ['ITSM-1', 'ITSM-2']),
+        team('ITSM-23439', 'DEV Team Application Layer', ['ITSM-1']),
+        team('ITSM-24842', 'CONS ECM-SAP', ['ITSM-7'], ['ITSM-2']),
+        team('ITSM-30000', ' Architektur', ['ITSM-2']),
+      ],
+    },
+  }
+
+  it('finds the person by address and lists the teams naming them as a member', async () => {
+    expect(await fetchTeamsOf(config, credentials, deps(teamRoutes), ' J.Beck@acme.test ')).toEqual([
+      { key: 'ITSM-30000', name: 'Architektur' },
+      { key: 'ITSM-26486', name: 'DEV nscale AI' },
+    ])
+  })
+
+  it('stops after the person search when nobody has that address', async () => {
+    const fake = deps({ ...teamRoutes, [iql('objectTypeId = 65 AND "E-Mail" = "eve@acme.test"', false)]: { objectEntries: [] } })
+    expect(await fetchTeamsOf(config, credentials, fake, 'eve@acme.test')).toEqual([])
+    expect(vi.mocked(fake.fetch).mock.calls.map((call) => String(call[0])).some((url) => url.includes('includeAttributes=true'))).toBe(false)
+  })
+
+  it('refuses an address that would break out of the query', async () => {
+    const fake = deps(teamRoutes)
+    await expect(fetchTeamsOf(config, credentials, fake, 'x" OR "1" = "1')).rejects.toThrow('Keine verwendbare Adresse')
+    expect(fake.fetch).not.toHaveBeenCalled()
+  })
+
+  it('says so when the member attribute points nowhere', async () => {
+    const fake = deps({ ...teamRoutes, '/rest/insight/1.0/objecttype/47/attributes': [{ id: 362, name: 'Member' }] })
+    await expect(fetchTeamsOf(config, credentials, fake, 'J.Beck@acme.test')).rejects.toThrow('kein Referenzattribut Member')
   })
 })
 

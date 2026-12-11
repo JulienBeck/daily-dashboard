@@ -334,6 +334,66 @@ describe('settings service', () => {
       ])
     })
 
+    describe('and the teams of the viewer', () => {
+      const teams: Record<string, { key: string; name: string }[]> = {
+        'd.dietrich@acme.test': [
+          { key: 'ITSM-26486', name: 'DEV nscale AI' },
+          { key: 'ITSM-23439', name: 'AI' },
+        ],
+        'alice@acme.test': [{ key: 'ITSM-23439', name: 'AI' }],
+      }
+      const ofViewer = (over: Partial<Parameters<typeof createSettings>[0]> = {}) =>
+        service({
+          members: (team) => Promise.resolve(team === 'ITSM-26486' ? jiraTeam : null),
+          teamsOf: (email) => Promise.resolve(teams[email] ?? []),
+          ...over,
+        })
+
+      it('opens a board for every team the viewer is in, and shows those instead of the file board', async () => {
+        const settings = ofViewer()
+        const id = await createAi(settings)
+        const tabs = await settings.tabs('d.dietrich@acme.test')
+        expect(tabs.map((tab) => tab.name)).toEqual(['AI', 'AI (ITSM-23439)'])
+        expect(tabs[0]!.id).toBe(id)
+        const created = await settings.board('d.dietrich@acme.test', tabs[1]!.id)
+        expect(created.settings).toEqual({
+          gitlab: { groups: ['acme/base'], exclude: [] },
+          jira: { boardId: null, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: base.jira.weekComponents, team: 'ITSM-23439' },
+          team: [],
+        })
+        expect(await settings.tabs('alice@acme.test')).toEqual([tabs[1]])
+        expect((await settings.view('alice@acme.test')).boards).toHaveLength(3)
+      })
+
+      it('keeps the file board for whoever Jira knows in no team', async () => {
+        const settings = ofViewer()
+        expect(await settings.tabs('carla@acme.test')).toEqual([{ id: FILE_BOARD, name: 'KI' }])
+        expect((await settings.view('carla@acme.test')).boards).toHaveLength(1)
+      })
+
+      it('lists the members of a team board with the GitLab users from the configuration, and nobody else', async () => {
+        jiraTeam = [{ name: 'Carla Columbus', email: 'Carla@acme.test' }]
+        const settings = ofViewer({ members: () => Promise.resolve(jiraTeam) })
+        const [tab] = await settings.tabs('alice@acme.test')
+        const context = await settings.contextFor('alice@acme.test', tab!.id)
+        expect(context.config.team.map((member) => [member.name, member.gitlabUser])).toEqual([['Carla Columbus', 'carla']])
+      })
+
+      it('opens each board once, even when asked twice at the same time', async () => {
+        const settings = ofViewer()
+        await Promise.all([settings.tabs('alice@acme.test'), settings.view('alice@acme.test')])
+        expect((await db.query('select 1 from board')).rows).toHaveLength(1)
+      })
+
+      it('falls back to the file board, and says why, while Jira cannot say who is in which team', async () => {
+        const warn = vi.fn()
+        await ofViewer().tabs('alice@acme.test')
+        const settings = ofViewer({ teamsOf: () => Promise.reject(new Error('Jira 500')), warn })
+        expect(await settings.tabs('alice@acme.test')).toEqual([{ id: FILE_BOARD, name: 'KI' }])
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('Jira 500'))
+      })
+    })
+
     it('falls back to the team rows of the board while Jira cannot be read', async () => {
       const settings = withJira()
       const id = await createAi(settings)
