@@ -56,6 +56,7 @@ const TEXT = {
     tokensHint:
       'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
+    quiet: 'Einstellungen beim Laden nicht von selbst öffnen — gilt auf jedem Gerät',
     gitlabToken: 'GitLab-Token (read_api)',
     jiraToken: 'Jira-Token',
     stored: 'hinterlegt — leer lassen behält ihn',
@@ -109,6 +110,7 @@ const TEXT = {
     tokensHint:
       'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
+    quiet: 'Do not open the settings on their own when the board loads — on every device',
     gitlabToken: 'GitLab token (read_api)',
     jiraToken: 'Jira token',
     stored: 'stored — leave empty to keep it',
@@ -268,6 +270,8 @@ function TokenField({
 
 const NO_TOKEN: TokenDraft = { value: '', drop: false }
 
+export const offersIntro = (view: SettingsView) => view.canSave && !view.quiet && view.linked.length === 0
+
 const move = (list: readonly number[], from: number, to: number) => {
   const next = [...list]
   const [entry] = next.splice(from, 1)
@@ -292,6 +296,7 @@ export function SettingsWindow({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [touched, setTouched] = useState(false)
   const [candidate, setCandidate] = useState('')
+  const [quiet, setQuiet] = useState(false)
   const [gitlabToken, setGitlabToken] = useState(NO_TOKEN)
   const [jiraToken, setJiraToken] = useState(NO_TOKEN)
   const [busy, setBusy] = useState(false)
@@ -317,6 +322,7 @@ export function SettingsWindow({
         if (!live) return
         setView(loaded)
         setLinks(loaded.linked)
+        setQuiet(loaded.quiet)
         const shown = active ?? loaded.linked[0] ?? FILE_BOARD
         const board = loaded.boards.find((entry) => entry.id === shown) ?? loaded.boards[0]!
         const settings = await getBoardSettings(board.id)
@@ -373,6 +379,7 @@ export function SettingsWindow({
       saveSettings({
         links,
         board,
+        ...(quiet === view?.quiet ? {} : { quiet }),
         tokens: { gitlab: tokenChange(gitlabToken), jira: tokenChange(jiraToken) },
       }),
     )
@@ -395,6 +402,19 @@ export function SettingsWindow({
         {intro ? <p className="text-[12px] text-ink-2">{t.intro}</p> : null}
         {view && !view.canSave ? <p className="text-[12px] text-warning">{t.readOnly}</p> : null}
         {!draft && !error ? <p className="text-[12px] text-muted">{t.loading}</p> : null}
+
+        {view?.canSave ? (
+          <label className="flex items-center gap-2 text-[12px] text-ink-2">
+            <input
+              type="checkbox"
+              className={check}
+              checked={quiet}
+              disabled={busy}
+              onChange={(event) => setQuiet(event.target.checked)}
+            />
+            {t.quiet}
+          </label>
+        ) : null}
 
         {view?.canSave ? (
           <Section title={t.tabs}>

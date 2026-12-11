@@ -39,7 +39,7 @@ import { warmStage } from './components/avatar/warm.js'
 import { RewardDialog } from './components/RewardDialog.js'
 import { SeasonDecor } from './components/SeasonDecor.js'
 import { SeasonHeader } from './components/SeasonHeader.js'
-import { SettingsWindow } from './components/SettingsWindow.js'
+import { offersIntro, SettingsWindow } from './components/SettingsWindow.js'
 import { SprintTile } from './components/SprintTile.js'
 import { Stories } from './components/Stories.js'
 import { Timer } from './components/Timer.js'
@@ -95,7 +95,7 @@ export function App() {
     let live = true
     getSettings()
       .then((view) => {
-        if (live && view.canSave && view.linked.length === 0) setSettingsOpen('intro')
+        if (live && offersIntro(view)) setSettingsOpen('intro')
       })
       .catch(() => undefined)
     return () => {

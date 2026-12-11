@@ -17,12 +17,12 @@ import {
   listBoards,
   loadBoard,
   loadLinks,
-  loadTokens,
+  loadPerson,
   othersOn,
   type StoredBoard,
-  type StoredTokens,
+  type StoredPerson,
   storeLinks,
-  storeTokens,
+  storePerson,
   updateBoard,
   usersOfFileBoard,
 } from './store.js'
@@ -47,7 +47,7 @@ export interface SettingsDeps {
 export const boardScope = (id: number) => `board:${id}:`
 export const userScope = (email: string) => `user:${email.trim().toLowerCase()}:`
 
-const NO_TOKENS: StoredTokens = { gitlabToken: null, jiraToken: null }
+const NOBODY: StoredPerson = { gitlabToken: null, jiraToken: null, quiet: false }
 
 function memo<K, V>(load: (key: K) => Promise<V>) {
   const entries = new Map<K, Promise<V>>()
@@ -67,7 +67,7 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
   const fileTab: BoardTab = { id: FILE_BOARD, name: base.boardName }
   const shared: BoardContext = { scope: boardScope(FILE_BOARD), board: fileTab, config: base, gitlabToken, jira }
   const key = (email: string) => email.trim().toLowerCase()
-  const tokens = memo((email: string) => loadTokens(db!, email))
+  const people = memo((email: string) => loadPerson(db!, email))
   const links = memo((email: string) => loadLinks(db!, email))
   const boards = memo((id: number) => loadBoard(db!, id))
 
@@ -99,7 +99,7 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
 
   async function contextFor(email: string | null, requested: number | null = null): Promise<BoardContext> {
     if (!db || !email) return shared
-    const loaded = await Promise.all([tokens.get(key(email)), chosen(email, requested)]).catch((error: unknown) => {
+    const loaded = await Promise.all([people.get(key(email)), chosen(email, requested)]).catch((error: unknown) => {
       warn(`Einstellungen von ${email} nicht lesbar: ${String(error)}`)
       return null
     })
@@ -139,11 +139,12 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
 
   async function view(email: string | null): Promise<SettingsView> {
     const canSave = db != null && email != null
-    const row = canSave ? await tokens.get(key(email!)) : null
+    const row = canSave ? await people.get(key(email!)) : null
     return {
       canSave,
       canStoreTokens: canSave && sealer != null,
       tokens: { gitlab: row?.gitlabToken != null, jira: row?.jiraToken != null },
+      quiet: row?.quiet ?? false,
       boards: await catalog(),
       linked: canSave ? await links.get(key(email!)) : [],
     }
@@ -176,6 +177,7 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
     const input = (body ?? {}) as {
       links?: unknown
       board?: { id?: unknown; name?: unknown; settings?: unknown }
+      quiet?: unknown
       tokens?: { gitlab?: unknown; jira?: unknown }
     }
     const known = await catalog()
@@ -186,15 +188,18 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
     const draft = input.board == null ? null : parseDraft(input.board, known)
     const gitlab = parseToken(input.tokens?.gitlab, 'Der GitLab-Token')
     const jiraToken = parseToken(input.tokens?.jira, 'Der Jira-Token')
+    if (input.quiet !== undefined && typeof input.quiet !== 'boolean') throw new Error('quiet muss wahr oder falsch sein')
+    const quiet = input.quiet as boolean | undefined
 
-    if (gitlab !== undefined || jiraToken !== undefined) {
-      const current = (await tokens.get(key(email))) ?? NO_TOKENS
+    if (gitlab !== undefined || jiraToken !== undefined || quiet !== undefined) {
+      const current = (await people.get(key(email))) ?? NOBODY
       const next = {
         gitlabToken: sealed(gitlab, current.gitlabToken, email),
         jiraToken: sealed(jiraToken, current.jiraToken, email),
+        quiet: quiet ?? current.quiet,
       }
-      tokens.forget(key(email))
-      await storeTokens(store, email, next)
+      people.forget(key(email))
+      await storePerson(store, email, next)
     }
 
     if (draft?.id != null) {

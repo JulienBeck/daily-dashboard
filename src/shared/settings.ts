@@ -36,6 +36,7 @@ export interface SettingsView {
   canSave: boolean
   canStoreTokens: boolean
   tokens: { gitlab: boolean; jira: boolean }
+  quiet: boolean
   boards: BoardSummary[]
   linked: number[]
 }
@@ -51,5 +52,6 @@ export interface BoardDraft {
 export interface SettingsUpdate {
   links: number[]
   board?: BoardDraft
+  quiet?: boolean
   tokens?: { gitlab?: TokenChange; jira?: TokenChange }
 }

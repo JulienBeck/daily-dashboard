@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardView, SettingsView } from '../../shared/settings.js'
 import * as api from '../api.js'
-import { SettingsWindow } from './SettingsWindow.js'
+import { offersIntro, SettingsWindow } from './SettingsWindow.js'
 
 vi.mock('../api.js')
 
@@ -38,6 +38,7 @@ const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   canSave: true,
   canStoreTokens: true,
   tokens: { gitlab: false, jira: false },
+  quiet: false,
   boards: [fileBoard, clm, ops].map(summary),
   linked: [0, 5],
   ...over,
@@ -118,7 +119,9 @@ describe('SettingsWindow', () => {
   it('leaves a board nobody touched alone, so a tab change cannot overwrite a colleague', async () => {
     await open()
     save()
-    expect((await saved()).board).toBeUndefined()
+    const update = await saved()
+    expect(update.board).toBeUndefined()
+    expect(update).not.toHaveProperty('quiet')
   })
 
   it('adds and reorders tabs', async () => {
@@ -271,9 +274,36 @@ describe('SettingsWindow', () => {
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0)
   })
 
+  it('stops opening on load once asked to, and sends the switch only when it changed', async () => {
+    await open()
+    const box = screen.getByRole('checkbox', { name: /nicht von selbst öffnen/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    save()
+    expect((await saved()).quiet).toBe(true)
+  })
+
+  it('shows a stored "do not open" and lets it be switched back', async () => {
+    await open({ value: view({ quiet: true }) })
+    const box = screen.getByRole('checkbox', { name: /nicht von selbst öffnen/ })
+    expect(box).toBeChecked()
+    fireEvent.click(box)
+    save()
+    expect((await saved()).quiet).toBe(false)
+  })
+
   it('says so when the server cannot keep tokens', async () => {
     await open({ value: view({ canStoreTokens: false }) })
     expect(screen.getByText(/SETTINGS_KEY fehlt/)).toBeInTheDocument()
     expect(document.querySelectorAll('input[type="password"]')[0]).toBeDisabled()
+  })
+})
+
+describe('offersIntro', () => {
+  it('opens the settings on load only for a signed-in person without tabs who did not switch it off', () => {
+    expect(offersIntro(view({ linked: [] }))).toBe(true)
+    expect(offersIntro(view({ linked: [] , quiet: true }))).toBe(false)
+    expect(offersIntro(view({ linked: [5] }))).toBe(false)
+    expect(offersIntro(view({ linked: [], canSave: false }))).toBe(false)
   })
 })

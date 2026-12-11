@@ -111,6 +111,11 @@ export const MIGRATIONS: readonly Migration[] = [
       insert into user_board (email, board_id, position) select created_by, id, 0 from moved`,
     ],
   },
+  {
+    version: 5,
+    name: 'quiet settings',
+    statements: [`alter table user_settings add column if not exists quiet boolean not null default false`],
+  },
 ]
 
 const LOCK = 7_420_001

@@ -296,8 +296,9 @@ neues Board übernehmen“ macht eine bearbeitbare Kopie. Löschen geht nur, sol
 Board als Reiter hat.
 
 Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch keinen
-Reiter hat, bekommt sie beim ersten Besuch einmal von selbst („Später“ merkt sich der Browser
-unter `settings-intro-seen`). Gespeichert wird in Postgres (`board`, `user_board`, Tokens in
+Reiter hat, bekommt sie beim ersten Besuch einmal von selbst. „Später“ merkt sich nur der Browser
+(`settings-intro-seen`); das Häkchen „Einstellungen beim Laden nicht von selbst öffnen“ gilt für
+die Person auf jedem Gerät (`user_settings.quiet`). Gespeichert wird in Postgres (`board`, `user_board`, Tokens in
 `user_settings`).
 
 | Feld | entspricht | Wirkung |

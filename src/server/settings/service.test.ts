@@ -54,7 +54,7 @@ describe('settings service', () => {
   it('shows the file board to someone who linked nothing, read with the shared tokens', async () => {
     const settings = service()
     const view = await settings.view('carla@acme.test')
-    expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, linked: [] })
+    expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, quiet: false, linked: [] })
     expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 0 }])
     expect(await settings.tabs('carla@acme.test')).toEqual([])
     expect(await settings.contextFor('carla@acme.test')).toMatchObject({
@@ -209,6 +209,18 @@ describe('settings service', () => {
     expect(await settings.contextFor('carla@acme.test')).toMatchObject({ gitlabToken: 'glpat-carla', jira: shared.jira })
     await settings.save('carla@acme.test', { links: [], tokens: { gitlab: null } })
     expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
+  })
+
+  it('remembers per person that the settings should not open on load, apart from the tokens', async () => {
+    const settings = service()
+    expect((await settings.view('carla@acme.test')).quiet).toBe(false)
+    await settings.save('carla@acme.test', { links: [], quiet: true, tokens: { gitlab: 'glpat-carla' } })
+    await settings.save('carla@acme.test', { links: [], tokens: { gitlab: null } })
+    expect((await service().view('carla@acme.test')).quiet).toBe(true)
+    expect((await service().view('dora@acme.test')).quiet).toBe(false)
+    await settings.save('carla@acme.test', { links: [], quiet: false })
+    expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
+    await expect(settings.save('carla@acme.test', { links: [], quiet: 'yes' })).rejects.toThrow('quiet')
   })
 
   it('refuses a personal token without SETTINGS_KEY, but still saves the board', async () => {
