@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../config.js'
-import { applySettings, LIMITS, parseSettings, parseToken, settingsOf } from './overlay.js'
+import { applySettings, LIMITS, parseBoardName, parseLinks, parseSettings, parseToken, readAs, settingsOf } from './overlay.js'
 
 const base = parseConfig({
   gitlab: { baseUrl: 'https://gitlab.test', groups: ['acme/base'], exclude: ['acme/base/old*'], staleAfterDays: 7 },
@@ -26,8 +26,8 @@ describe('parseSettings', () => {
       gitlab: { groups: ['acme/team', 'acme/other'], exclude: [] },
       jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
       team: [
-        { name: 'Carla', gitlabUser: 'carla', self: true, email: 'carla@acme.test' },
-        { name: 'Alice', gitlabUser: null, self: false, email: null },
+        { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
+        { name: 'Alice', gitlabUser: null, email: null },
       ],
     })
   })
@@ -38,10 +38,9 @@ describe('parseSettings', () => {
     }
   })
 
-  it('refuses a member without a name, a name twice and two people being "me"', () => {
+  it('refuses a member without a name and a name twice', () => {
     expect(() => parseSettings({ team: [{ name: ' ' }] })).toThrow('Namen')
     expect(() => parseSettings({ team: [{ name: 'Bob' }, { name: 'bob' }] })).toThrow('„Bob“ steht doppelt')
-    expect(() => parseSettings({ team: [{ name: 'A', self: true }, { name: 'B', self: true }] })).toThrow('Nur eine')
   })
 
   it('refuses oversized input instead of storing it', () => {
@@ -53,6 +52,22 @@ describe('parseSettings', () => {
       String(LIMITS.team),
     )
     expect(() => parseSettings({ team: 'Alice' })).toThrow('Liste')
+  })
+})
+
+describe('parseBoardName', () => {
+  it('trims the name and insists on one', () => {
+    expect(parseBoardName(' CLM ')).toBe('CLM')
+    expect(() => parseBoardName('  ')).toThrow('Namen')
+    expect(() => parseBoardName('x'.repeat(LIMITS.name + 1))).toThrow(String(LIMITS.name))
+  })
+})
+
+describe('parseLinks', () => {
+  it('keeps the order, drops repeats and refuses anything but board numbers', () => {
+    expect(parseLinks([3, 0, 3, 7])).toEqual([3, 0, 7])
+    for (const raw of [[-1], ['3'], [1.5], 'abc']) expect(() => parseLinks(raw)).toThrow()
+    expect(() => parseLinks(Array.from({ length: LIMITS.links + 1 }, (_, i) => i))).toThrow(String(LIMITS.links))
   })
 })
 
@@ -77,10 +92,20 @@ describe('applySettings', () => {
       laneStatus: { done: ['Done'] },
     })
     expect(merged.team).toEqual([
-      { name: 'Carla', initials: 'C', away: null, gitlabUser: 'carla', self: true, email: 'carla@acme.test', avatar: null },
+      { name: 'Carla', initials: 'C', away: null, gitlabUser: 'carla', self: false, email: 'carla@acme.test', avatar: null },
       { name: 'Alice', initials: 'A', away: 'Elternzeit', gitlabUser: null, self: false, email: null, avatar: null },
     ])
     expect(base.gitlab.groups).toEqual(['acme/base'])
+  })
+})
+
+describe('readAs', () => {
+  it('makes whoever matches the reader by address or user name "me", and nobody else', () => {
+    const team = (owner: string) => readAs(base, owner).team.filter((member) => member.self).map((member) => member.name)
+    expect(team('Alice@acme.test')).toEqual(['Alice'])
+    expect(team('bob@acme.test')).toEqual([])
+    const named = parseConfig({ team: [{ name: 'Dora', email: 'd.dietrich' }] })
+    expect(readAs(named, 'D.Dietrich@acme.test').team[0]!.self).toBe(true)
   })
 })
 
@@ -90,8 +115,8 @@ describe('settingsOf', () => {
       gitlab: { groups: ['acme/base'], exclude: ['acme/base/old*'] },
       jira: { boardId: 11, jql: null, epicsBoardId: 12, epicsJql: null, weekComponents: ['W1'] },
       team: [
-        { name: 'Alice', gitlabUser: null, self: true, email: 'alice@acme.test' },
-        { name: 'Bob', gitlabUser: 'bob', self: false, email: null },
+        { name: 'Alice', gitlabUser: null, email: 'alice@acme.test' },
+        { name: 'Bob', gitlabUser: 'bob', email: null },
       ],
     })
     expect(settingsOf(base, false).team.map((member) => member.email)).toEqual([null, null])

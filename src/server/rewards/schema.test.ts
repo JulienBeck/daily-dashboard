@@ -55,6 +55,31 @@ describe('migrate', { timeout: 20_000 }, () => {
     expect((await db.query('select copper, body from player')).rows).toEqual([{ copper: 9400, body: 'male' }])
   })
 
+  it('turns every personal board into a shared one, linked as the only tab of its owner', async () => {
+    const db = emptyDb()
+    await migrate(db, MIGRATIONS.filter((migration) => migration.version <= 3))
+    await db.query(
+      `insert into user_settings (email, settings, gitlab_token) values
+         ('carla@acme.test', '{"team":[{"name":"Carla"}]}', null),
+         ('dora@acme.test', null, 'sealed')`,
+    )
+
+    await migrate(db)
+
+    const boards = await db.query<{ id: string; name: string; settings: unknown; created_by: string }>(
+      'select id, name, settings, created_by from board',
+    )
+    expect(boards.rows).toEqual([
+      { id: expect.anything(), name: 'carla', settings: { team: [{ name: 'Carla' }] }, created_by: 'carla@acme.test' },
+    ])
+    expect((await db.query('select email, board_id, position from user_board')).rows).toEqual([
+      { email: 'carla@acme.test', board_id: boards.rows[0]!.id, position: 0 },
+    ])
+    expect((await db.query('select gitlab_token from user_settings where email = $1', ['dora@acme.test'])).rows).toEqual([
+      { gitlab_token: 'sealed' },
+    ])
+  })
+
   it('accepts only the two body types', async () => {
     const db = emptyDb()
     await migrate(db)

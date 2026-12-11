@@ -33,7 +33,7 @@ import {
   type NewQuest,
 } from './questlog/jira.js'
 import { draftQuest, scribeConfig } from './questlog/scribe.js'
-import { type BoardContext, createSettings, scopeOf } from './settings/service.js'
+import { type BoardContext, boardScope, createSettings, userScope } from './settings/service.js'
 import { createSealer } from './settings/sealer.js'
 import { postgres, retry } from './db.js'
 import { currentThemeName, parseThemeName, storeThemeName } from './theme.js'
@@ -96,7 +96,15 @@ app.post<{ Body: { name?: unknown } }>('/api/theme', async (request) => {
 })
 
 const viewerFor = (request: FastifyRequest) => viewerOf(request.headers, config.team)
-const contextOf = (request: FastifyRequest) => settings.contextFor(viewerFor(request)?.email ?? null)
+
+const requestedBoard = (request: FastifyRequest): number | null => {
+  const raw = request.headers['x-dashboard-board']
+  const value = Number(Array.isArray(raw) ? raw[0] : raw)
+  return raw != null && raw !== '' && Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
+const contextOf = (request: FastifyRequest) =>
+  settings.contextFor(viewerFor(request)?.email ?? null, requestedBoard(request))
 
 const signedIn = (request: FastifyRequest) => {
   const viewer = viewerFor(request)
@@ -104,19 +112,32 @@ const signedIn = (request: FastifyRequest) => {
   return viewer!.email
 }
 
+const boardIdOf = (raw: string) => {
+  const id = Number(raw)
+  guard(Number.isSafeInteger(id) && id >= 0, `Unbekanntes Board: ${raw}`)
+  return id
+}
+
 app.get('/api/settings', async (request) => settings.view(viewerFor(request)?.email ?? null))
 
-app.post<{ Body: unknown }>('/api/settings', async (request) => {
+app.get<{ Params: { id: string } }>('/api/settings/boards/:id', async (request) =>
+  settings.board(viewerFor(request)?.email ?? null, boardIdOf(request.params.id)),
+)
+
+app.post<{ Body: { board?: { id?: unknown } } }>('/api/settings', async (request) => {
   const email = signedIn(request)
   const view = await settings.save(email, request.body)
-  cache.invalidatePrefix(scopeOf(email))
+  const edited = request.body?.board?.id
+  if (typeof edited === 'number') cache.invalidatePrefix(boardScope(edited))
+  cache.invalidateContaining(userScope(email))
   return view
 })
 
-app.post('/api/settings/reset', async (request) => {
+app.post<{ Params: { id: string } }>('/api/settings/boards/:id/delete', async (request) => {
   const email = signedIn(request)
-  const view = await settings.reset(email)
-  cache.invalidatePrefix(scopeOf(email))
+  const id = boardIdOf(request.params.id)
+  const view = await settings.remove(email, id)
+  cache.invalidatePrefix(boardScope(id))
   return view
 })
 
@@ -127,6 +148,8 @@ app.get('/api/map', async () => config.map)
 app.get('/api/board', async (request) => {
   const ctx = await contextOf(request)
   return {
+    board: ctx.board,
+    tabs: await settings.tabs(viewerFor(request)?.email ?? null),
     team: await teamForBoard(ctx),
     refreshSeconds: config.refreshSeconds,
     reminderLeadMonths: config.theme.reminderLeadMonths,

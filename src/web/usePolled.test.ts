@@ -46,4 +46,31 @@ describe('usePolled', () => {
     expect(result.current.value).toBe('a')
     expect(result.current.error).toBe('weg')
   })
+
+  it('forgets the old value at once when the scope changes, so another board never shows through', async () => {
+    let finish: (value: string) => void = () => undefined
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce('old board')
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (finish = resolve)))
+    const { result, rerender } = renderHook(({ board }) => usePolled(load, 600, board), { initialProps: { board: 1 } })
+    await waitFor(() => expect(result.current.value).toBe('old board'))
+
+    rerender({ board: 2 })
+
+    expect(result.current).toMatchObject({ value: null, loading: true })
+    expect(load).toHaveBeenCalledTimes(2)
+    await act(async () => finish('new board'))
+    expect(result.current.value).toBe('new board')
+  })
+
+  it('keeps its value when only the interval changes', async () => {
+    const load = vi.fn().mockResolvedValue('a')
+    const { result, rerender } = renderHook(({ seconds }) => usePolled(load, seconds), { initialProps: { seconds: 600 } })
+    await waitFor(() => expect(result.current.value).toBe('a'))
+
+    rerender({ seconds: 300 })
+
+    expect(result.current.value).toBe('a')
+  })
 })

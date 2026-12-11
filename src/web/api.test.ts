@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getMergeRequests, getPipelines, setBody } from './api.js'
+import { chooseBoard, getMergeRequests, getPipelines, moveIssue, setBody } from './api.js'
 
 const ok = (body: unknown) =>
   vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(body) })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  chooseBoard(null)
 })
 
 const calledUrl = (fetch: ReturnType<typeof ok>) => String(fetch.mock.calls[0]![0])
@@ -36,6 +37,19 @@ describe('api', () => {
     await getMergeRequests()
 
     expect(calledUrl(fetch)).toMatch(/\/api\/mrs$/)
+  })
+
+  it('names the chosen board on every read and write, and nothing before a choice', async () => {
+    const fetch = ok({})
+    vi.stubGlobal('fetch', fetch)
+
+    await getMergeRequests()
+    chooseBoard(7)
+    await getPipelines()
+    await moveIssue('KI-1', 'done')
+
+    const headers = fetch.mock.calls.map((call) => (call[1] as { headers: Record<string, string> }).headers['x-dashboard-board'])
+    expect(headers).toEqual([undefined, '7', '7'])
   })
 
   it('posts the chosen body to the body endpoint', async () => {

@@ -1,7 +1,8 @@
+export const FILE_BOARD = 0
+
 export interface SettingsMember {
   name: string
   gitlabUser: string | null
-  self: boolean
   email: string | null
 }
 
@@ -17,17 +18,38 @@ export interface BoardSettings {
   team: SettingsMember[]
 }
 
+export interface BoardTab {
+  id: number
+  name: string
+}
+
+export interface BoardSummary extends BoardTab {
+  editable: boolean
+  users: number
+}
+
+export interface BoardView extends BoardSummary {
+  settings: BoardSettings
+}
+
 export interface SettingsView {
-  saved: boolean
   canSave: boolean
   canStoreTokens: boolean
   tokens: { gitlab: boolean; jira: boolean }
-  settings: BoardSettings
+  boards: BoardSummary[]
+  linked: number[]
 }
 
 export type TokenChange = string | null | undefined
 
-export interface SettingsUpdate {
+export interface BoardDraft {
+  id: number | null
+  name: string
   settings: BoardSettings
+}
+
+export interface SettingsUpdate {
+  links: number[]
+  board?: BoardDraft
   tokens?: { gitlab?: TokenChange; jira?: TokenChange }
 }

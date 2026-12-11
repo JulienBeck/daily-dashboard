@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [0003](0003-boards-gemeinsam-mit-reitern-je-person.md)   # board part only; sealed tokens still apply
 date: 2026-12-09
 ---
 # Einstellungen je Person in Postgres, persönliche Tokens AES-GCM-versiegelt

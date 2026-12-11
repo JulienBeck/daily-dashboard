@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest'
 import type { IssueRow } from '../../shared/types.js'
 import { inLang } from '../inLang.js'
-import { applyMoves, bandsOf, openBand, Stories } from './Stories.js'
+import { applyMoves, bandsOf, openBand, Stories, weekName } from './Stories.js'
 
 const issue = (over: Partial<IssueRow> = {}): IssueRow => ({
   key: 'KI-1',
@@ -29,19 +29,24 @@ describe('bandsOf', () => {
     expect(bands.map((band) => band.label)).toEqual(['Woche 1', 'Woche 2'])
   })
 
-  it('keeps an empty week, so a card can still be dropped into it', () => {
-    const bands = bandsOf([issue({ week: 'Woche 1' })], WEEKS)
+  it('hides a week nothing is planned into, like the band without a week', () => {
+    expect(bandsOf([issue({ week: 'Woche 1' })], WEEKS).map((band) => band.label)).toEqual(['Woche 1'])
+    expect(bandsOf([], WEEKS)).toEqual([])
+  })
+
+  it('keeps an empty week when asked to, so a dragged card can still be dropped into it', () => {
+    const bands = bandsOf([issue({ week: 'Woche 1' })], WEEKS, true)
     expect(bands.map((band) => band.label)).toEqual(['Woche 1', 'Woche 2'])
     expect(bands[1]!.issues).toEqual([])
   })
 
   it('collects issues without a week in their own band at the end', () => {
-    const bands = bandsOf([issue({ key: 'a', week: null }), issue({ key: 'b' })], WEEKS)
+    const bands = bandsOf([issue({ key: 'a', week: null }), issue({ key: 'b' })], WEEKS, true)
     expect(bands.map((band) => band.label)).toEqual(['Woche 1', 'Woche 2', 'ohne Woche'])
   })
 
   it('adds no band without a week while every issue has one', () => {
-    expect(bandsOf([], WEEKS).map((band) => band.label)).toEqual(WEEKS)
+    expect(bandsOf([], WEEKS, true).map((band) => band.label)).toEqual(WEEKS)
   })
 
   it('never loses an issue between the bands', () => {
@@ -52,6 +57,18 @@ describe('bandsOf', () => {
     ]
     const counted = bandsOf(issues, WEEKS).reduce((total, band) => total + band.issues.length, 0)
     expect(counted).toBe(3)
+  })
+})
+
+describe('weekName', () => {
+  const english = (number: string) => `Week ${number}`
+
+  it('names a numbered week in the board language and leaves any other component as it is', () => {
+    expect(weekName('Woche 2', english)).toBe('Week 2')
+    expect(weekName(' woche 10 ', english)).toBe('Week 10')
+    expect(weekName('Week 1', (number) => `Woche ${number}`)).toBe('Woche 1')
+    expect(weekName('Backlog', english)).toBe('Backlog')
+    expect(weekName('Woche 2b', english)).toBe('Woche 2b')
   })
 })
 
@@ -227,15 +244,27 @@ describe('Stories accordion', () => {
     expect(openChip()).toEqual(['Woche 1'])
   })
 
-  it('keeps the only band open when there is nothing to switch to', () => {
-    render(<Stories issues={[issue({ key: 'KI-9', week: null })]} weeks={[]} />)
-    const chip = screen.getByText('ohne Woche')
+  it('keeps the only week open when there is nothing to switch to', () => {
+    render(<Stories issues={[issue({ key: 'KI-1', week: 'Woche 1' })]} weeks={WEEKS} />)
+    const chip = screen.getByText('Woche 1')
     expect(chip).not.toHaveAttribute('title')
 
     fireEvent.click(chip)
 
     expect(chip).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('KI-9')).toBeInTheDocument()
+    expect(screen.getByText('KI-1')).toBeInTheDocument()
+  })
+
+  it('shows no week chip at all for a team that plans without weeks', () => {
+    render(<Stories issues={[issue({ key: 'KI-9', week: null })]} weeks={[]} />)
+    expect(screen.queryByText('ohne Woche')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'To Do · ohne Woche' })).toHaveTextContent('KI-9')
+  })
+
+  it('shows no chip either when no issue sits in any of the configured weeks', () => {
+    render(<Stories issues={[issue({ key: 'KI-9', week: null })]} weeks={WEEKS} />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('says how many issues a closed week hides', () => {
@@ -397,7 +426,7 @@ describe('Stories drag and drop', () => {
       const onWeek = vi.fn().mockReturnValue(new Promise<void>((resolve) => (settle = resolve)))
       render(
         <Stories
-          issues={[issue({ key: 'KI-1', week: 'Woche 1' })]}
+          issues={[issue({ key: 'KI-1', week: 'Woche 1' }), issue({ key: 'KI-3', week: 'Woche 1' })]}
           weeks={WEEKS}
           workdaysLeft={8}
           onWeek={onWeek}
@@ -455,7 +484,7 @@ describe('Stories drag and drop', () => {
         />,
       )
 
-      expect(screen.getByText('Woche 2')).toBeInTheDocument()
+      expect(screen.queryByText('Woche 2')).not.toBeInTheDocument()
       dragToWeek('KI-1', 'Woche 2')
       expect(onWeek).toHaveBeenCalledWith('KI-1', 'Woche 2')
     })
@@ -494,8 +523,22 @@ describe('Stories drag and drop', () => {
       expect(screen.getByText('Woche 1')).toHaveAttribute('aria-expanded', 'true')
     })
 
+    it('hides the empty week again once the card is let go elsewhere', () => {
+      render(<Stories issues={[issue({ key: 'KI-1', week: 'Woche 1' })]} weeks={WEEKS} onWeek={vi.fn()} />)
+      const card = screen.getByText('KI-1').closest('a')!
+      fireEvent.dragStart(card, { dataTransfer: dataTransfer() })
+      expect(screen.getByText('Woche 2')).toBeInTheDocument()
+      fireEvent.dragEnd(card)
+      expect(screen.queryByText('Woche 2')).not.toBeInTheDocument()
+    })
+
     it('ignores a drop on a week when the board is read-only', () => {
-      render(<Stories issues={[issue({ key: 'KI-1', week: 'Woche 1' })]} weeks={WEEKS} />)
+      render(
+        <Stories
+          issues={[issue({ key: 'KI-1', week: 'Woche 1' }), issue({ key: 'KI-2', week: 'Woche 2' })]}
+          weeks={WEEKS}
+        />,
+      )
       const transfer = dataTransfer()
       fireEvent.dragStart(screen.getByText('KI-1').closest('a')!, { dataTransfer: transfer })
       fireEvent.drop(screen.getByText('Woche 2').parentElement!, { dataTransfer: transfer })
@@ -539,7 +582,8 @@ describe('Stories opening the questlog', () => {
 })
 
 describe('Stories in English', () => {
-  it('names lanes, counts and the week without a component in English, but keeps the configured week names', () => {
+  it('names lanes, counts and weeks in English, though Jira keeps the German component', async () => {
+    const onWeek = vi.fn().mockResolvedValue(undefined)
     render(
       inLang(
         'en',
@@ -547,23 +591,31 @@ describe('Stories in English', () => {
           issues={[
             issue({ key: 'KI-1', week: null, flagged: true, assignee: null }),
             issue({ key: 'KI-2', week: 'Woche 1', lane: 'doing' }),
+            issue({ key: 'KI-3', week: 'Woche 2', lane: 'doing' }),
           ]}
           weeks={WEEKS}
+          workdaysLeft={8}
+          onWeek={onWeek}
         />,
       ),
     )
 
     expect(screen.getByText('Sprint stories')).toBeInTheDocument()
-    expect(screen.getByText('2 issues · 6 P')).toBeInTheDocument()
+    expect(screen.getByText('3 issues · 9 P')).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.firstChild?.textContent)).toEqual(['To Do', 'In Progress', 'Done'])
-    expect(screen.getByRole('button', { name: 'Woche 1' })).toHaveAttribute('title', 'Switch to Woche 2')
+    expect(screen.getByRole('button', { name: 'Week 1' })).toHaveAttribute('title', 'Switch to Week 2')
     expect(screen.getByRole('button', { name: 'no week' })).toHaveAttribute('title', 'Expand no week')
-    expect(screen.getByText('1 issue')).toBeInTheDocument()
-    expect(screen.getByText('0 issues')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'In Progress · Woche 1' })).toBeInTheDocument()
+    expect(screen.queryByText(/Woche/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('1 issue')).toHaveLength(2)
+    expect(screen.getByRole('list', { name: 'In Progress · Week 1' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Woche 1' }))
-    expect(screen.getByRole('button', { name: 'Woche 2' })).toHaveAttribute('title', 'Switch to no week')
+    fireEvent.click(screen.getByRole('button', { name: 'Week 1' }))
+    expect(screen.getByRole('button', { name: 'Week 2' })).toHaveAttribute('title', 'Switch to no week')
+
+    const transfer = { setData: () => undefined, getData: () => 'KI-3', effectAllowed: '', dropEffect: '' }
+    fireEvent.dragStart(screen.getByText('KI-3').closest('a')!, { dataTransfer: transfer })
+    fireEvent.drop(screen.getByRole('button', { name: 'Week 1' }).parentElement!, { dataTransfer: transfer })
+    expect(onWeek).toHaveBeenCalledWith('KI-3', 'Woche 1')
   })
 
   it('marks blocked and unassigned cards in English', () => {
@@ -577,8 +629,8 @@ describe('Stories in English', () => {
     render(inLang('en', <Stories issues={[issue()]} weeks={WEEKS} onMove={() => Promise.reject(new Error('nope'))} />))
     const card = screen.getByRole('link')
     fireEvent.dragStart(card)
-    fireEvent.dragOver(screen.getByRole('list', { name: 'Done · Woche 1' }))
-    fireEvent.drop(screen.getByRole('list', { name: 'Done · Woche 1' }))
+    fireEvent.dragOver(screen.getByRole('list', { name: 'Done · Week 1' }))
+    fireEvent.drop(screen.getByRole('list', { name: 'Done · Week 1' }))
 
     expect(await screen.findByText('Jira: move failed')).toHaveAttribute('title', 'nope')
   })

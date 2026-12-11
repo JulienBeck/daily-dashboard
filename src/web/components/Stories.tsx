@@ -18,6 +18,7 @@ const TEXT = {
     issues: (count: number) => `${count} ${count === 1 ? 'Vorgang' : 'Vorgänge'}`,
     expand: (band: string) => `${band} ausklappen`,
     switchTo: (band: string) => `Zu ${band} wechseln`,
+    week: (number: string) => `Woche ${number}`,
   },
   en: {
     lane: { todo: 'To Do', doing: 'In Progress', done: 'Done' } as Record<Lane, string>,
@@ -29,6 +30,7 @@ const TEXT = {
     issues: (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`,
     expand: (band: string) => `Expand ${band}`,
     switchTo: (band: string) => `Switch to ${band}`,
+    week: (number: string) => `Week ${number}`,
   },
 }
 
@@ -55,11 +57,15 @@ export function applyMoves(issues: readonly IssueRow[], moves: Moves): IssueRow[
   })
 }
 
-export function bandsOf(issues: readonly IssueRow[], weeks: readonly string[]): Band[] {
-  const bands = weeks.map((label) => ({
-    label,
-    issues: issues.filter((issue) => issue.week === label),
-  }))
+export function weekName(component: string, week: (number: string) => string): string {
+  const numbered = /^(?:woche|week)\s*(\d+)$/i.exec(component.trim())
+  return numbered ? week(numbered[1]!) : component
+}
+
+export function bandsOf(issues: readonly IssueRow[], weeks: readonly string[], keepEmpty = false): Band[] {
+  const bands = weeks
+    .map((label) => ({ label, issues: issues.filter((issue) => issue.week === label) }))
+    .filter((band) => keepEmpty || band.issues.length > 0)
   const rest = issues.filter((issue) => issue.week === null)
   if (rest.length > 0) bands.push({ label: REST, issues: rest })
   return bands
@@ -176,7 +182,9 @@ export function Stories({
 
   const shown = applyMoves(issues, moves)
   const points = shown.reduce((total, issue) => total + (issue.points ?? 0), 0)
-  const bands = bandsOf(shown, weeks)
+  const bands = bandsOf(shown, weeks, Boolean(dragging && onWeek))
+  const lone = bands.length === 1 && bands[0]!.label === REST
+  const nameOf = (label: string) => (label === REST ? t.noWeek : weekName(label, t.week))
   const open = bands.some((band) => band.label === picked) ? picked : openBand(bands, weeks, workdaysLeft)
   const after = (label: string) => bands[(bands.findIndex((band) => band.label === label) + 1) % bands.length]
 
@@ -257,54 +265,56 @@ export function Stories({
           const expanded = band.label === open
           const week = band.label === REST ? null : band.label
           const headZone = `week:${band.label}`
-          const name = week ?? t.noWeek
+          const name = nameOf(band.label)
           const next = after(band.label)
-          const nextName = next.label === REST ? t.noWeek : next.label
+          const nextName = nameOf(next.label)
           return (
             <div
               key={band.label}
-              className={`grid min-h-0 ${expanded ? 'grid-rows-[auto_1fr]' : 'grid-rows-[auto]'}`}
+              className={`grid min-h-0 ${lone ? 'grid-rows-[1fr]' : expanded ? 'grid-rows-[auto_1fr]' : 'grid-rows-[auto]'}`}
             >
-              <div
-                onDragOver={(event) => {
-                  if (!onWeek || !dragging) return
-                  event.preventDefault()
-                  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-                  setOver(headZone)
-                }}
-                onDragLeave={() => setOver((current) => (current === headZone ? null : current))}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  const key = event.dataTransfer?.getData('text/plain') || dragging
-                  if (key) dropOnWeek(week, key)
-                }}
-                className={`mb-1.5 flex items-center gap-2 rounded border border-dashed px-1 ${
-                  over === headZone
-                    ? 'border-accent bg-accent/5'
-                    : dragging && onWeek
-                      ? 'border-rule'
-                      : 'border-transparent'
-                }`}
-              >
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  title={!expanded ? t.expand(name) : next === band ? undefined : t.switchTo(nextName)}
-                  onClick={() => setPicked(expanded ? next.label : band.label)}
-                  className={`rounded px-1.5 py-0.5 text-[10px] tracking-wider uppercase ${
-                    expanded ? 'bg-accent/20 text-ink' : 'bg-card text-ink-2 hover:text-ink'
+              {lone ? null : (
+                <div
+                  onDragOver={(event) => {
+                    if (!onWeek || !dragging) return
+                    event.preventDefault()
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+                    setOver(headZone)
+                  }}
+                  onDragLeave={() => setOver((current) => (current === headZone ? null : current))}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    const key = event.dataTransfer?.getData('text/plain') || dragging
+                    if (key) dropOnWeek(week, key)
+                  }}
+                  className={`mb-1.5 flex items-center gap-2 rounded border border-dashed px-1 ${
+                    over === headZone
+                      ? 'border-accent bg-accent/5'
+                      : dragging && onWeek
+                        ? 'border-rule'
+                        : 'border-transparent'
                   }`}
                 >
-                  {name}
-                </button>
-                <span className="num text-[10px] text-muted">
-                  {band.issues.reduce((total, issue) => total + (issue.points ?? 0), 0)} P
-                </span>
-                {expanded ? null : (
-                  <span className="num text-[10px] text-muted">{t.issues(band.issues.length)}</span>
-                )}
-                <span className="h-px flex-1 bg-rule" />
-              </div>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    title={!expanded ? t.expand(name) : next === band ? undefined : t.switchTo(nextName)}
+                    onClick={() => setPicked(expanded ? next.label : band.label)}
+                    className={`rounded px-1.5 py-0.5 text-[10px] tracking-wider uppercase ${
+                      expanded ? 'bg-accent/20 text-ink' : 'bg-card text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                  <span className="num text-[10px] text-muted">
+                    {band.issues.reduce((total, issue) => total + (issue.points ?? 0), 0)} P
+                  </span>
+                  {expanded ? null : (
+                    <span className="num text-[10px] text-muted">{t.issues(band.issues.length)}</span>
+                  )}
+                  <span className="h-px flex-1 bg-rule" />
+                </div>
+              )}
               {expanded ? (
                 <div className="grid min-h-0 grid-cols-3 grid-rows-[minmax(0,1fr)] gap-2.5">
                   {LANES.map((lane) => {

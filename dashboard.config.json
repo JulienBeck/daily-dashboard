@@ -1,4 +1,5 @@
 {
+  "boardName": "Team",
   "gitlab": {
     "baseUrl": "https://gitlab.example.com",
     "groups": ["example-group"],

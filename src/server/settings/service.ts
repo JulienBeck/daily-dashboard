@@ -1,20 +1,42 @@
-import type { SettingsView, TokenChange } from '../../shared/settings.js'
+import {
+  type BoardSummary,
+  type BoardTab,
+  type BoardView,
+  FILE_BOARD,
+  type SettingsView,
+  type TokenChange,
+} from '../../shared/settings.js'
 import type { DashboardConfig } from '../config.js'
-import type { Sql } from '../db.js'
+import type { Db } from '../db.js'
 import type { JiraCredentials } from '../jira.js'
-import { applySettings, parseSettings, parseToken, settingsOf } from './overlay.js'
+import { applySettings, parseBoardName, parseLinks, parseSettings, parseToken, readAs, settingsOf } from './overlay.js'
 import type { Sealer } from './sealer.js'
-import { loadSettings, type StoredSettings, storeSettings } from './store.js'
+import {
+  deleteBoard,
+  insertBoard,
+  listBoards,
+  loadBoard,
+  loadLinks,
+  loadTokens,
+  othersOn,
+  type StoredBoard,
+  type StoredTokens,
+  storeLinks,
+  storeTokens,
+  updateBoard,
+  usersOfFileBoard,
+} from './store.js'
 
 export interface BoardContext {
   scope: string
+  board: BoardTab
   config: DashboardConfig
   gitlabToken: string
   jira: JiraCredentials
 }
 
 export interface SettingsDeps {
-  db: Sql | null
+  db: Db | null
   sealer: Sealer | null
   base: DashboardConfig
   gitlabToken: string
@@ -22,22 +44,32 @@ export interface SettingsDeps {
   warn: (message: string) => void
 }
 
-export const scopeOf = (email: string) => `user:${email.trim().toLowerCase()}:`
+export const boardScope = (id: number) => `board:${id}:`
+export const userScope = (email: string) => `user:${email.trim().toLowerCase()}:`
 
-export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: SettingsDeps) {
-  const shared: BoardContext = { scope: '', config: base, gitlabToken, jira }
-  const remembered = new Map<string, Promise<StoredSettings | null>>()
+const NO_TOKENS: StoredTokens = { gitlabToken: null, jiraToken: null }
 
-  const stored = (email: string) => {
-    const key = email.toLowerCase()
-    let entry = remembered.get(key)
+function memo<K, V>(load: (key: K) => Promise<V>) {
+  const entries = new Map<K, Promise<V>>()
+  const get = (key: K) => {
+    let entry = entries.get(key)
     if (!entry) {
-      entry = loadSettings(db!, email)
-      remembered.set(key, entry)
-      entry.catch(() => remembered.delete(key))
+      entry = load(key)
+      entries.set(key, entry)
+      entry.catch(() => entries.delete(key))
     }
     return entry
   }
+  return { get, forget: (key: K) => entries.delete(key), clear: () => entries.clear() }
+}
+
+export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: SettingsDeps) {
+  const fileTab: BoardTab = { id: FILE_BOARD, name: base.boardName }
+  const shared: BoardContext = { scope: boardScope(FILE_BOARD), board: fileTab, config: base, gitlabToken, jira }
+  const key = (email: string) => email.trim().toLowerCase()
+  const tokens = memo((email: string) => loadTokens(db!, email))
+  const links = memo((email: string) => loadLinks(db!, email))
+  const boards = memo((id: number) => loadBoard(db!, id))
 
   const open = (sealed: string | null, email: string, what: string): string | null => {
     if (sealed == null) return null
@@ -53,32 +85,78 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
     }
   }
 
-  async function contextFor(email: string | null): Promise<BoardContext> {
+  const tabOf = (board: StoredBoard): BoardTab => ({ id: board.id, name: board.name })
+
+  async function chosen(email: string, requested: number | null): Promise<StoredBoard | null> {
+    const mine = await links.get(key(email))
+    for (const id of requested == null ? mine : [requested, ...mine]) {
+      if (id === FILE_BOARD) return null
+      const board = await boards.get(id)
+      if (board) return board
+    }
+    return null
+  }
+
+  async function contextFor(email: string | null, requested: number | null = null): Promise<BoardContext> {
     if (!db || !email) return shared
-    const row = await stored(email).catch((error: unknown) => {
+    const loaded = await Promise.all([tokens.get(key(email)), chosen(email, requested)]).catch((error: unknown) => {
       warn(`Einstellungen von ${email} nicht lesbar: ${String(error)}`)
       return null
     })
-    if (!row) return shared
-    const personalJira = open(row.jiraToken, email, 'Jira')
+    if (!loaded) return shared
+    const [row, board] = loaded
+    const personalGitlab = open(row?.gitlabToken ?? null, email, 'GitLab')
+    const personalJira = open(row?.jiraToken ?? null, email, 'Jira')
+    const config = board ? applySettings(base, board.settings) : base
+    const id = board?.id ?? FILE_BOARD
     return {
-      scope: scopeOf(email),
-      config: row.settings ? applySettings(base, row.settings) : base,
-      gitlabToken: open(row.gitlabToken, email, 'GitLab') ?? gitlabToken,
+      scope: personalGitlab || personalJira ? `${boardScope(id)}${userScope(email)}` : boardScope(id),
+      board: board ? tabOf(board) : fileTab,
+      config: personalGitlab ? readAs(config, email) : config,
+      gitlabToken: personalGitlab ?? gitlabToken,
       jira: personalJira ? { token: personalJira, email } : jira,
     }
   }
 
+  async function tabs(email: string | null): Promise<BoardTab[]> {
+    if (!db || !email) return []
+    const mine = await links.get(key(email))
+    const found = await Promise.all(
+      mine.map(async (id) => {
+        if (id === FILE_BOARD) return fileTab
+        const board = await boards.get(id)
+        return board ? tabOf(board) : null
+      }),
+    )
+    return found.filter((tab): tab is BoardTab => tab != null)
+  }
+
+  async function catalog(): Promise<BoardSummary[]> {
+    const file = { ...fileTab, editable: false, users: db ? await usersOfFileBoard(db, FILE_BOARD) : 0 }
+    if (!db) return [file]
+    return [file, ...(await listBoards(db)).map((board) => ({ ...board, editable: true }))]
+  }
+
   async function view(email: string | null): Promise<SettingsView> {
-    const row = db && email ? await stored(email) : null
     const canSave = db != null && email != null
+    const row = canSave ? await tokens.get(key(email!)) : null
     return {
-      saved: row?.settings != null,
       canSave,
       canStoreTokens: canSave && sealer != null,
       tokens: { gitlab: row?.gitlabToken != null, jira: row?.jiraToken != null },
-      settings: row?.settings ?? settingsOf(base, email != null),
+      boards: await catalog(),
+      linked: canSave ? await links.get(key(email!)) : [],
     }
+  }
+
+  async function board(email: string | null, id: number): Promise<BoardView> {
+    const summary = (await catalog()).find((entry) => entry.id === id)
+    if (!summary) throw new Error(`Unbekanntes Board: ${id}`)
+    if (id === FILE_BOARD) return { ...summary, settings: settingsOf(base, email != null) }
+    const stored = await boards.get(id)
+    if (!stored) throw new Error(`Unbekanntes Board: ${id}`)
+    const settings = settingsOf(applySettings(base, stored.settings), email != null)
+    return { ...summary, settings }
   }
 
   const sealed = (change: TokenChange, current: string | null, email: string): string | null => {
@@ -88,29 +166,72 @@ export function createSettings({ db, sealer, base, gitlabToken, jira, warn }: Se
     return sealer.seal(change, email)
   }
 
-  async function write(email: string, next: (current: StoredSettings) => StoredSettings): Promise<SettingsView> {
+  function requireDb(): Db {
     if (!db) throw new Error('DATABASE_URL ist nicht gesetzt')
-    const current = (await stored(email)) ?? { settings: null, gitlabToken: null, jiraToken: null }
-    const updated = next(current)
-    remembered.delete(email.toLowerCase())
-    await storeSettings(db, email, updated)
-    return view(email)
+    return db
   }
 
   async function save(email: string, body: unknown): Promise<SettingsView> {
-    const input = (body ?? {}) as { settings?: unknown; tokens?: { gitlab?: unknown; jira?: unknown } }
-    const settings = parseSettings(input.settings)
+    const store = requireDb()
+    const input = (body ?? {}) as {
+      links?: unknown
+      board?: { id?: unknown; name?: unknown; settings?: unknown }
+      tokens?: { gitlab?: unknown; jira?: unknown }
+    }
+    const known = await catalog()
+    const wanted = parseLinks(input.links ?? [])
+    const unknown = wanted.find((id) => !known.some((entry) => entry.id === id))
+    if (unknown != null) throw new Error(`Unbekanntes Board in den Reitern: ${unknown}`)
+
+    const draft = input.board == null ? null : parseDraft(input.board, known)
     const gitlab = parseToken(input.tokens?.gitlab, 'Der GitLab-Token')
     const jiraToken = parseToken(input.tokens?.jira, 'Der Jira-Token')
-    return write(email, (current) => ({
-      settings,
-      gitlabToken: sealed(gitlab, current.gitlabToken, email),
-      jiraToken: sealed(jiraToken, current.jiraToken, email),
-    }))
+
+    if (gitlab !== undefined || jiraToken !== undefined) {
+      const current = (await tokens.get(key(email))) ?? NO_TOKENS
+      const next = {
+        gitlabToken: sealed(gitlab, current.gitlabToken, email),
+        jiraToken: sealed(jiraToken, current.jiraToken, email),
+      }
+      tokens.forget(key(email))
+      await storeTokens(store, email, next)
+    }
+
+    if (draft?.id != null) {
+      await updateBoard(store, draft.id, draft.name, draft.settings, email)
+      boards.forget(draft.id)
+    } else if (draft) {
+      wanted.push(await insertBoard(store, draft.name, draft.settings, email))
+    }
+
+    links.forget(key(email))
+    await storeLinks(store, email, wanted)
+    return view(email)
   }
 
-  const reset = (email: string) => write(email, (current) => ({ ...current, settings: null }))
+  function parseDraft(raw: { id?: unknown; name?: unknown; settings?: unknown }, known: readonly BoardSummary[]) {
+    const id = raw.id == null ? null : Number(raw.id)
+    if (id === FILE_BOARD) throw new Error('Die Vorgabe kommt aus der Konfiguration und lässt sich hier nicht ändern')
+    if (id != null && !known.some((entry) => entry.id === id && entry.editable)) {
+      throw new Error(`Unbekanntes Board: ${String(raw.id)}`)
+    }
+    const name = parseBoardName(raw.name)
+    const clash = known.find((entry) => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase())
+    if (clash) throw new Error(`Ein Board „${clash.name}“ gibt es schon`)
+    return { id, name, settings: parseSettings(raw.settings) }
+  }
 
-  return { contextFor, view, save, reset }
+  async function remove(email: string, id: number): Promise<SettingsView> {
+    const store = requireDb()
+    if (id === FILE_BOARD) throw new Error('Die Vorgabe kommt aus der Konfiguration und lässt sich nicht löschen')
+    if (!(await boards.get(id))) throw new Error(`Unbekanntes Board: ${id}`)
+    const others = await othersOn(store, id, email)
+    if (others > 0) throw new Error(`Das Board steht noch bei ${others} weiteren Personen als Reiter`)
+    await deleteBoard(store, id)
+    boards.forget(id)
+    links.clear()
+    return view(email)
+  }
+
+  return { contextFor, tabs, view, board, save, remove }
 }
-

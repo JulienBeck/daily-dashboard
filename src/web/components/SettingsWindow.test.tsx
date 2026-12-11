@@ -1,21 +1,45 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SettingsView } from '../../shared/settings.js'
+import type { BoardView, SettingsView } from '../../shared/settings.js'
 import * as api from '../api.js'
 import { SettingsWindow } from './SettingsWindow.js'
 
 vi.mock('../api.js')
 
-const view = (over: Partial<SettingsView> = {}): SettingsView => ({
-  saved: false,
-  canSave: true,
-  canStoreTokens: true,
-  tokens: { gitlab: false, jira: false },
+const fileBoard: BoardView = {
+  id: 0,
+  name: 'KI',
+  editable: false,
+  users: 1,
   settings: {
     gitlab: { groups: ['acme/base', 'acme/ops'], exclude: [] },
     jira: { boardId: 11, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
-    team: [{ name: 'Alice', gitlabUser: 'alice', self: false, email: 'alice@acme.test' }],
+    team: [{ name: 'Alice', gitlabUser: 'alice', email: 'alice@acme.test' }],
   },
+}
+
+const clm: BoardView = {
+  id: 5,
+  name: 'CLM',
+  editable: true,
+  users: 3,
+  settings: {
+    gitlab: { groups: ['acme/clm'], exclude: [] },
+    jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+    team: [{ name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' }],
+  },
+}
+
+const ops: BoardView = { ...clm, id: 6, name: 'Ops', users: 0 }
+
+const summary = ({ id, name, editable, users }: BoardView) => ({ id, name, editable, users })
+
+const view = (over: Partial<SettingsView> = {}): SettingsView => ({
+  canSave: true,
+  canStoreTokens: true,
+  tokens: { gitlab: false, jira: false },
+  boards: [fileBoard, clm, ops].map(summary),
+  linked: [0, 5],
   ...over,
 })
 
@@ -23,142 +47,232 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
-const open = async (value: SettingsView = view(), intro = false) => {
+const open = async ({
+  value = view(),
+  intro = false,
+  active = 5 as number | null,
+  shows = 'Carla',
+}: { value?: SettingsView; intro?: boolean; active?: number | null; shows?: string } = {}) => {
   vi.mocked(api.getSettings).mockResolvedValue(value)
+  vi.mocked(api.getBoardSettings).mockImplementation((id) =>
+    Promise.resolve([fileBoard, clm, ops].find((board) => board.id === id)!),
+  )
   vi.mocked(api.saveSettings).mockResolvedValue(value)
-  vi.mocked(api.resetSettings).mockResolvedValue(value)
+  vi.mocked(api.deleteBoard).mockResolvedValue(value)
   const handlers = { onClose: vi.fn(), onSaved: vi.fn() }
-  render(<SettingsWindow intro={intro} {...handlers} />)
-  await screen.findByDisplayValue('Alice')
+  render(<SettingsWindow intro={intro} active={active} {...handlers} />)
+  await screen.findByDisplayValue(shows)
   return handlers
 }
 
 const field = (name: RegExp) => screen.getByRole('textbox', { name })
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+const saved = async () => {
+  await waitFor(() => expect(api.saveSettings).toHaveBeenCalled())
+  return vi.mocked(api.saveSettings).mock.calls[0]![0]
+}
 
 describe('SettingsWindow', () => {
-  it('shows the values in effect, ready to edit', async () => {
+  it('opens the board on screen, ready to edit', async () => {
     await open()
-    expect(field(/^Gruppen/)).toHaveValue('acme/base\nacme/ops')
-    expect(field(/^Sprint- oder Kanban-Board/)).toHaveValue('11')
-    expect(field(/^Oder Epic-Abfrage/)).toHaveValue('type = Epic')
-    expect(screen.getByRole('textbox', { name: 'GitLab-Benutzer 1' })).toHaveValue('alice')
+    expect(api.getBoardSettings).toHaveBeenCalledWith(5)
+    expect(field(/^Name des Boards/)).toHaveValue('CLM')
+    expect(field(/^Gruppen/)).toHaveValue('acme/clm')
+    expect(field(/^Sprint- oder Kanban-Board/)).toHaveValue('42')
+    expect(screen.getByRole('textbox', { name: 'GitLab-Benutzer 1' })).toHaveValue('carla')
+    expect(screen.getByText(/Änderungen sehen alle, die es als Reiter haben \(3 Personen\)/)).toBeInTheDocument()
   })
 
-  it('saves an added group, a new board and a new person, and keeps the tokens untouched', async () => {
-    const { onSaved } = await open()
-    fireEvent.change(field(/^Gruppen/), { target: { value: 'acme/base\n\n  acme/new ' } })
-    fireEvent.change(field(/^Sprint- oder Kanban-Board/), { target: { value: ' 42 ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Person hinzufügen' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name 2' }), { target: { value: 'Carla' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'ich 2' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  it('starts on the first tab when no board was chosen yet', async () => {
+    await open({ value: view({ linked: [6, 0] }), active: null, shows: 'Ops' })
+    expect(api.getBoardSettings).toHaveBeenCalledWith(6)
+  })
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(api.saveSettings).toHaveBeenCalledWith({
-      settings: {
-        gitlab: { groups: ['acme/base', 'acme/new'], exclude: [] },
-        jira: { boardId: 42, jql: null, epicsBoardId: null, epicsJql: 'type = Epic', weekComponents: ['Woche 1'] },
-        team: [
-          { name: 'Alice', gitlabUser: 'alice', self: false, email: 'alice@acme.test' },
-          { name: 'Carla', gitlabUser: null, self: true, email: null },
-        ],
+  it('saves an edited board for everyone, together with the tabs, and keeps the tokens untouched', async () => {
+    const { onSaved } = await open()
+    fireEvent.change(field(/^Gruppen/), { target: { value: 'acme/clm\n\n  acme/new ' } })
+    fireEvent.change(field(/^Sprint- oder Kanban-Board/), { target: { value: ' 43 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Person hinzufügen' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name 2' }), { target: { value: 'Dora' } })
+    save()
+
+    expect(await saved()).toEqual({
+      links: [0, 5],
+      board: {
+        id: 5,
+        name: 'CLM',
+        settings: {
+          gitlab: { groups: ['acme/clm', 'acme/new'], exclude: [] },
+          jira: { boardId: 43, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+          team: [
+            { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
+            { name: 'Dora', gitlabUser: null, email: null },
+          ],
+        },
       },
       tokens: { gitlab: undefined, jira: undefined },
     })
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  })
+
+  it('leaves a board nobody touched alone, so a tab change cannot overwrite a colleague', async () => {
+    await open()
+    save()
+    expect((await saved()).board).toBeUndefined()
+  })
+
+  it('adds and reorders tabs', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'CLM nach vorn' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Vorhandenes Board' }), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Als Reiter hinzufügen' }))
+    await screen.findByDisplayValue('Ops')
+    fireEvent.click(screen.getByRole('button', { name: 'KI nach hinten' }))
+    expect(screen.getByRole('button', { name: 'Ops nach hinten' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'KI nach hinten' })).toBeDisabled()
+    save()
+    expect((await saved()).links).toEqual([5, 6, 0])
+  })
+
+  it('drops a tab', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'KI als Reiter entfernen' }))
+    save()
+    expect((await saved()).links).toEqual([5])
+  })
+
+  it('offers only boards that are not a tab yet', async () => {
+    await open()
+    const offered = [...screen.getByRole('combobox', { name: 'Vorhandenes Board' }).querySelectorAll('option')]
+      .map((option) => option.textContent)
+      .filter(Boolean)
+    expect(offered).toEqual(['Ops · 0 Personen'])
+  })
+
+  it('switches the editor to another tab', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'KI bearbeiten' }))
+    await screen.findByDisplayValue('KI')
+    expect(field(/^Gruppen/)).toHaveValue('acme/base\nacme/ops')
+  })
+
+  it('creates a new board, which the server links as the last tab', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Neues Board anlegen' }))
+    expect(field(/^Gruppen/)).toHaveValue('')
+    fireEvent.change(field(/^Name des Boards/), { target: { value: 'Infra' } })
+    fireEvent.change(field(/^Gruppen/), { target: { value: 'acme/infra' } })
+    save()
+    expect((await saved()).board).toMatchObject({ id: null, name: 'Infra', settings: { gitlab: { groups: ['acme/infra'] } } })
+  })
+
+  it('shows the file board read-only and takes it over as a new board on request', async () => {
+    await open({ active: 0, shows: 'KI' })
+    expect(screen.getByText(/nur lesbar/)).toBeInTheDocument()
+    expect(field(/^Gruppen/)).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Board löschen' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Als neues Board übernehmen' }))
+    expect(field(/^Gruppen/)).toBeEnabled()
+    expect(field(/^Name des Boards/)).toHaveValue('')
+    fireEvent.change(field(/^Name des Boards/), { target: { value: 'KI-Team' } })
+    save()
+    expect((await saved()).board).toEqual({ id: null, name: 'KI-Team', settings: fileBoard.settings })
+  })
+
+  it('never sends the file board back', async () => {
+    await open({ active: 0, shows: 'KI' })
+    save()
+    expect((await saved()).board).toBeUndefined()
+  })
+
+  it('deletes the board in the editor', async () => {
+    const { onSaved } = await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Board löschen' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(api.deleteBoard).toHaveBeenCalledWith(5)
+  })
+
+  it('shows why a board could not be deleted and stays open', async () => {
+    const { onSaved } = await open()
+    vi.mocked(api.deleteBoard).mockRejectedValue(new Error('Das Board steht noch bei 2 weiteren Personen als Reiter'))
+    fireEvent.click(screen.getByRole('button', { name: 'Board löschen' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 weiteren Personen')
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('wears the board look: red lacquer buttons and the slim scrollbar', async () => {
-    await open(view({ saved: true }), true)
-    for (const name of ['Speichern', 'Später', 'Auf Vorgabe zurücksetzen', 'Person hinzufügen']) {
+    await open({ intro: true })
+    for (const name of ['Speichern', 'Später', 'Board löschen', 'Person hinzufügen', 'Neues Board anlegen']) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveClass('red-button')
       expect(button).not.toHaveClass('metal-button')
     }
     expect(field(/^Gruppen/).closest('form')).toHaveClass('scroller')
     expect(field(/^Gruppen/)).toHaveClass('scroller')
-    expect(screen.getByRole('checkbox', { name: 'ich 1' })).toHaveClass('accent-[var(--accent)]')
-  })
-
-  it('lets only one person be "me"', async () => {
-    await open(view({ settings: { ...view().settings, team: [{ ...view().settings.team[0]!, self: true }] } }))
-    fireEvent.click(screen.getByRole('button', { name: 'Person hinzufügen' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'ich 2' }))
-    expect(screen.getByRole('checkbox', { name: 'ich 1' })).not.toBeChecked()
   })
 
   it('drops a person from the team', async () => {
     await open()
-    fireEvent.click(screen.getByRole('button', { name: 'Alice entfernen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-    await waitFor(() => expect(api.saveSettings).toHaveBeenCalled())
-    expect(vi.mocked(api.saveSettings).mock.calls[0]![0].settings.team).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Carla entfernen' }))
+    save()
+    expect((await saved()).board?.settings.team).toEqual([])
   })
 
   it('refuses a board given as a link instead of a number, without sending anything', async () => {
     const { onSaved } = await open()
     fireEvent.change(field(/^Epic-Board/), { target: { value: 'rapidView=12' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    save()
     expect(await screen.findByRole('alert')).toHaveTextContent('Epic-Board (Nummer): bitte nur die Nummer eintragen')
     expect(api.saveSettings).not.toHaveBeenCalled()
     expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('sends a new token, keeps a stored one when left empty, and drops one on request', async () => {
-    await open(view({ tokens: { gitlab: true, jira: true } }))
+    await open({ value: view({ tokens: { gitlab: true, jira: true } }) })
     const tokens = document.querySelectorAll('input[type="password"]')
     expect(tokens[0]).toHaveAttribute('placeholder', 'hinterlegt — leer lassen behält ihn')
     fireEvent.click(screen.getByRole('checkbox', { name: 'GitLab-Token (read_api): entfernen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-    await waitFor(() => expect(api.saveSettings).toHaveBeenCalled())
-    expect(vi.mocked(api.saveSettings).mock.calls[0]![0].tokens).toEqual({ gitlab: null, jira: undefined })
+    save()
+    expect((await saved()).tokens).toEqual({ gitlab: null, jira: undefined })
   })
 
   it('passes a typed token on, trimmed', async () => {
     await open()
     fireEvent.change(document.querySelectorAll('input[type="password"]')[1]!, { target: { value: ' jira-pat ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-    await waitFor(() => expect(api.saveSettings).toHaveBeenCalled())
-    expect(vi.mocked(api.saveSettings).mock.calls[0]![0].tokens).toEqual({ gitlab: undefined, jira: 'jira-pat' })
+    save()
+    expect((await saved()).tokens).toEqual({ gitlab: undefined, jira: 'jira-pat' })
   })
 
   it('shows why saving failed and stays open', async () => {
     const { onSaved } = await open()
-    vi.mocked(api.saveSettings).mockRejectedValue(new Error('Der Name „Bob“ steht doppelt im Team'))
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('doppelt')
+    vi.mocked(api.saveSettings).mockRejectedValue(new Error('Ein Board „CLM“ gibt es schon'))
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('gibt es schon')
     expect(onSaved).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Speichern' })).toBeEnabled()
   })
 
-  it('offers the reset only to someone who saved something', async () => {
-    const { onSaved } = await open(view({ saved: true }))
-    fireEvent.click(screen.getByRole('button', { name: 'Auf Vorgabe zurücksetzen' }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(api.resetSettings).toHaveBeenCalled()
-  })
-
-  it('has no reset for someone still on the defaults', async () => {
-    await open()
-    expect(screen.queryByRole('button', { name: 'Auf Vorgabe zurücksetzen' })).toBeNull()
-  })
-
   it('welcomes a newcomer and lets them postpone', async () => {
-    const { onClose } = await open(view(), true)
-    expect(screen.getByText(/gespeichert wird nur für dich/)).toBeInTheDocument()
+    const { onClose } = await open({ value: view({ linked: [] }), intro: true, active: 0, shows: 'KI' })
+    expect(screen.getByText(/ab zwei Boards wechselst du oben über Reiter/)).toBeInTheDocument()
+    expect(screen.getByText(/Noch kein Reiter/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Später' }))
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('stays read-only without a sign-in and offers no token fields', async () => {
-    await open(view({ canSave: false, canStoreTokens: false }))
+  it('stays read-only without a sign-in and offers neither tabs nor token fields', async () => {
+    await open({ value: view({ canSave: false, canStoreTokens: false, linked: [] }), active: 0, shows: 'KI' })
     expect(screen.getByText(/Speichern geht nur angemeldet/)).toBeInTheDocument()
     expect(field(/^Gruppen/)).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+    expect(screen.queryByText('Deine Reiter')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Als neues Board übernehmen' })).toBeNull()
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0)
   })
 
   it('says so when the server cannot keep tokens', async () => {
-    await open(view({ canStoreTokens: false }))
+    await open({ value: view({ canStoreTokens: false }) })
     expect(screen.getByText(/SETTINGS_KEY fehlt/)).toBeInTheDocument()
     expect(document.querySelectorAll('input[type="password"]')[0]).toBeDisabled()
   })

@@ -1,6 +1,13 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import type { BoardSettings, SettingsMember, SettingsView, TokenChange } from '../../shared/settings.js'
-import { getSettings, resetSettings, saveSettings } from '../api.js'
+import {
+  type BoardSettings,
+  type BoardSummary,
+  FILE_BOARD,
+  type SettingsMember,
+  type SettingsView,
+  type TokenChange,
+} from '../../shared/settings.js'
+import { deleteBoard, getBoardSettings, getSettings, saveSettings } from '../api.js'
 import { useText } from '../i18n.js'
 import { Window } from './Window.js'
 
@@ -8,9 +15,28 @@ const TEXT = {
   de: {
     title: 'Einstellungen',
     intro:
-      'Das Board zeigt bisher die Vorgaben. Trag hier dein Team, deine Boards und deine Gruppen ein — gespeichert wird nur für dich.',
+      'Das Board zeigt bisher die Vorgaben. Leg das Board deines Teams an oder nimm eins, das schon jemand angelegt hat — ab zwei Boards wechselst du oben über Reiter.',
     readOnly: 'Speichern geht nur angemeldet und mit Datenbank — du siehst die wirksamen Werte.',
     loading: 'Lade …',
+    tabs: 'Deine Reiter',
+    tabsHint: 'Ab zwei Reitern erscheint oben die Leiste zum Wechseln. Der erste ist der, mit dem das Board startet.',
+    noTabs: 'Noch kein Reiter — es gilt die Vorgabe.',
+    up: (name: string) => `${name} nach vorn`,
+    down: (name: string) => `${name} nach hinten`,
+    unlink: (name: string) => `${name} als Reiter entfernen`,
+    edit: (name: string) => `${name} bearbeiten`,
+    pick: 'Vorhandenes Board',
+    link: 'Als Reiter hinzufügen',
+    create: 'Neues Board anlegen',
+    users: (count: number) => (count === 1 ? '1 Person' : `${count} Personen`),
+    board: (name: string) => `Board „${name}“`,
+    newBoard: 'Neues Board',
+    boardName: 'Name des Boards — so heißt der Reiter',
+    fileBoard: 'Die Vorgabe kommt aus der Konfiguration und ist hier nur lesbar.',
+    copy: 'Als neues Board übernehmen',
+    sharedHint: (count: number) =>
+      `Boards sind gemeinsam: Änderungen sehen alle, die es als Reiter haben (${count === 1 ? '1 Person' : `${count} Personen`}).`,
+    remove: 'Board löschen',
     gitlab: 'GitLab — Build-Ampel und Merge Requests',
     groups: 'Gruppen, je Zeile eine, voller Pfad (ceyoniq/fe/ki)',
     exclude: 'Ausschluss, je Zeile ein Glob (ceyoniq/fe/ki/alt*)',
@@ -19,17 +45,16 @@ const TEXT = {
     jql: 'Oder freie Abfrage, wenn kein Board gesetzt ist',
     epicsBoardId: 'Epic-Board (Nummer)',
     epicsJql: 'Oder Epic-Abfrage — schlägt das Epic-Board',
-    weeks: 'Wochen-Komponenten, je Zeile eine',
+    weeks: 'Wochen-Komponenten, je Zeile eine — leer lassen, wenn das Team ohne Wochen plant',
     team: 'Team — linke Spalte mit Commits',
     name: 'Name',
     gitlabUser: 'GitLab-Benutzer',
     email: 'Adresse oder Jira-Benutzer',
-    self: 'ich',
-    selfHint: 'Commits über den eigenen Token lesen — braucht einen persönlichen GitLab-Token',
-    remove: (name: string) => `${name || 'Zeile'} entfernen`,
+    removeMember: (name: string) => `${name || 'Zeile'} entfernen`,
     add: 'Person hinzufügen',
-    tokens: 'Persönliche Tokens — optional',
-    tokensHint: 'Ohne eigenen Token liest das Board mit dem gemeinsamen. Tokens verlassen den Server nie wieder.',
+    tokens: 'Persönliche Tokens — optional, gelten für alle deine Reiter',
+    tokensHint:
+      'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
     gitlabToken: 'GitLab-Token (read_api)',
     jiraToken: 'Jira-Token',
@@ -37,16 +62,34 @@ const TEXT = {
     drop: 'entfernen',
     save: 'Speichern',
     saving: 'Speichere …',
-    reset: 'Auf Vorgabe zurücksetzen',
     later: 'Später',
     notNumber: (what: string) => `${what}: bitte nur die Nummer eintragen`,
   },
   en: {
     title: 'Settings',
     intro:
-      'The board shows the defaults so far. Enter your team, boards and groups here — they are saved for you only.',
+      "The board shows the defaults so far. Set up your team's board or take one someone already created — with two boards or more you switch between them with tabs at the top.",
     readOnly: 'Saving needs a sign-in and a database — these are the values in effect.',
     loading: 'Loading …',
+    tabs: 'Your tabs',
+    tabsHint: 'From two tabs on, a bar to switch appears at the top. The first one is where the board starts.',
+    noTabs: 'No tab yet — the defaults apply.',
+    up: (name: string) => `Move ${name} forward`,
+    down: (name: string) => `Move ${name} back`,
+    unlink: (name: string) => `Remove ${name} from the tabs`,
+    edit: (name: string) => `Edit ${name}`,
+    pick: 'Existing board',
+    link: 'Add as tab',
+    create: 'Create a new board',
+    users: (count: number) => (count === 1 ? '1 person' : `${count} people`),
+    board: (name: string) => `Board “${name}”`,
+    newBoard: 'New board',
+    boardName: 'Board name — the tab is called this',
+    fileBoard: 'The defaults come from the configuration and are read-only here.',
+    copy: 'Take over as a new board',
+    sharedHint: (count: number) =>
+      `Boards are shared: everyone who has it as a tab sees your changes (${count === 1 ? '1 person' : `${count} people`}).`,
+    remove: 'Delete board',
     gitlab: 'GitLab — build lights and merge requests',
     groups: 'Groups, one per line, full path (ceyoniq/fe/ki)',
     exclude: 'Exclusions, one glob per line (ceyoniq/fe/ki/old*)',
@@ -55,17 +98,16 @@ const TEXT = {
     jql: 'Or a free query when no board is set',
     epicsBoardId: 'Epic board (number)',
     epicsJql: 'Or an epic query — beats the epic board',
-    weeks: 'Week components, one per line',
+    weeks: 'Week components, one per line — leave empty when the team plans without weeks',
     team: 'Team — left column with commits',
     name: 'Name',
     gitlabUser: 'GitLab user',
     email: 'Address or Jira user',
-    self: 'me',
-    selfHint: 'Read commits through your own token — needs a personal GitLab token',
-    remove: (name: string) => `Remove ${name || 'row'}`,
+    removeMember: (name: string) => `Remove ${name || 'row'}`,
     add: 'Add person',
-    tokens: 'Personal tokens — optional',
-    tokensHint: 'Without your own token the board reads with the shared one. Tokens never leave the server again.',
+    tokens: 'Personal tokens — optional, used on all your tabs',
+    tokensHint:
+      'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
     gitlabToken: 'GitLab token (read_api)',
     jiraToken: 'Jira token',
@@ -73,13 +115,16 @@ const TEXT = {
     drop: 'remove',
     save: 'Save',
     saving: 'Saving …',
-    reset: 'Reset to defaults',
     later: 'Later',
     notNumber: (what: string) => `${what}: please enter the number only`,
   },
 }
 
 interface Draft {
+  id: number | null
+  editable: boolean
+  users: number
+  name: string
   groups: string
   exclude: string
   boardId: string
@@ -89,6 +134,8 @@ interface Draft {
   weeks: string
   team: SettingsMember[]
 }
+
+type TextField = Exclude<keyof Draft, 'team' | 'id' | 'editable' | 'users'>
 
 interface TokenDraft {
   value: string
@@ -101,7 +148,11 @@ const lines = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean)
 
-const draftOf = (settings: BoardSettings): Draft => ({
+const draftOf = (board: BoardSummary | null, name: string, settings: BoardSettings): Draft => ({
+  id: board?.id ?? null,
+  editable: board?.editable ?? true,
+  users: board?.users ?? 0,
+  name,
   groups: settings.gitlab.groups.join('\n'),
   exclude: settings.gitlab.exclude.join('\n'),
   boardId: settings.jira.boardId == null ? '' : String(settings.jira.boardId),
@@ -111,6 +162,12 @@ const draftOf = (settings: BoardSettings): Draft => ({
   weeks: settings.jira.weekComponents.join('\n'),
   team: settings.team.map((member) => ({ ...member })),
 })
+
+const EMPTY: BoardSettings = {
+  gitlab: { groups: [], exclude: [] },
+  jira: { boardId: null, jql: null, epicsBoardId: null, epicsJql: null, weekComponents: [] },
+  team: [],
+}
 
 const blank = (text: string) => (text.trim() ? text.trim() : null)
 
@@ -134,7 +191,6 @@ const settingsOfDraft = (draft: Draft, t: (typeof TEXT)['de']): BoardSettings =>
     .map((member) => ({
       name: member.name.trim(),
       gitlabUser: blank(member.gitlabUser ?? ''),
-      self: member.self,
       email: blank(member.email ?? ''),
     }))
     .filter((member) => member.name),
@@ -150,6 +206,8 @@ const label = 'grid gap-1 text-[11px] text-muted'
 const area = `${input} scroller resize-y`
 const check = 'accent-[var(--accent)] disabled:opacity-60'
 const action = 'red-button h-9 px-4 text-[13px] tracking-[0.02em]'
+const small = 'red-button h-8 px-3 text-[12px] tracking-[0.02em]'
+const icon = 'rounded px-1.5 text-[14px] text-muted hover:bg-white/10 hover:text-ink disabled:opacity-40'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -210,55 +268,82 @@ function TokenField({
 
 const NO_TOKEN: TokenDraft = { value: '', drop: false }
 
+const move = (list: readonly number[], from: number, to: number) => {
+  const next = [...list]
+  const [entry] = next.splice(from, 1)
+  next.splice(to, 0, entry!)
+  return next
+}
+
 export function SettingsWindow({
   intro = false,
+  active = null,
   onClose,
   onSaved,
 }: {
   intro?: boolean
+  active?: number | null
   onClose: () => void
   onSaved: () => void
 }) {
   const t = useText(TEXT)
   const [view, setView] = useState<SettingsView | null>(null)
+  const [links, setLinks] = useState<number[]>([])
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [touched, setTouched] = useState(false)
+  const [candidate, setCandidate] = useState('')
   const [gitlabToken, setGitlabToken] = useState(NO_TOKEN)
   const [jiraToken, setJiraToken] = useState(NO_TOKEN)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const fail = (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure))
+
+  const edit = async (board: BoardSummary) => {
+    setError(null)
+    try {
+      const loaded = await getBoardSettings(board.id)
+      setDraft(draftOf(loaded, loaded.name, loaded.settings))
+      setTouched(false)
+    } catch (failure) {
+      fail(failure)
+    }
+  }
+
   useEffect(() => {
     let live = true
     getSettings()
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (!live) return
         setView(loaded)
-        setDraft(draftOf(loaded.settings))
+        setLinks(loaded.linked)
+        const shown = active ?? loaded.linked[0] ?? FILE_BOARD
+        const board = loaded.boards.find((entry) => entry.id === shown) ?? loaded.boards[0]!
+        const settings = await getBoardSettings(board.id)
+        if (live) setDraft(draftOf(settings, settings.name, settings.settings))
       })
-      .catch((failure: unknown) => live && setError(String(failure instanceof Error ? failure.message : failure)))
+      .catch((failure: unknown) => live && fail(failure))
     return () => {
       live = false
     }
-  }, [])
+  }, [active])
 
   const locked = busy || !view?.canSave
-  const field = (key: Exclude<keyof Draft, 'team'>) => ({
+  const boardLocked = locked || !draft?.editable
+  const change = (next: Partial<Draft>) => {
+    setTouched(true)
+    setDraft((current) => (current ? { ...current, ...next } : current))
+  }
+  const field = (key: TextField) => ({
     value: draft?.[key] ?? '',
-    disabled: locked,
-    onChange: (event: { target: { value: string } }) =>
-      setDraft((current) => (current ? { ...current, [key]: event.target.value } : current)),
+    disabled: boardLocked,
+    onChange: (event: { target: { value: string } }) => change({ [key]: event.target.value }),
   })
-  const setMember = (index: number, change: Partial<SettingsMember>) =>
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            team: current.team.map((member, at) =>
-              at === index ? { ...member, ...change } : change.self ? { ...member, self: false } : member,
-            ),
-          }
-        : current,
-    )
+  const setMember = (index: number, update: Partial<SettingsMember>) =>
+    change({ team: draft!.team.map((member, at) => (at === index ? { ...member, ...update } : member)) })
+
+  const named = (id: number) => view?.boards.find((board) => board.id === id)
+  const unlinked = view?.boards.filter((board) => !links.includes(board.id)) ?? []
 
   async function run(work: () => Promise<SettingsView>) {
     setBusy(true)
@@ -267,19 +352,35 @@ export function SettingsWindow({
       await work()
       onSaved()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      fail(failure)
       setBusy(false)
     }
   }
 
   const submit = () => {
     if (!draft) return
+    let board
+    try {
+      board =
+        draft.editable && (touched || draft.id == null)
+          ? { id: draft.id, name: draft.name, settings: settingsOfDraft(draft, t) }
+          : undefined
+    } catch (failure) {
+      fail(failure)
+      return
+    }
     void run(() =>
       saveSettings({
-        settings: settingsOfDraft(draft, t),
+        links,
+        board,
         tokens: { gitlab: tokenChange(gitlabToken), jira: tokenChange(jiraToken) },
       }),
     )
+  }
+
+  const copyAsNew = (from: Draft) => {
+    setDraft({ ...from, id: null, editable: true, users: 0, name: '' })
+    setTouched(true)
   }
 
   return (
@@ -295,8 +396,131 @@ export function SettingsWindow({
         {view && !view.canSave ? <p className="text-[12px] text-warning">{t.readOnly}</p> : null}
         {!draft && !error ? <p className="text-[12px] text-muted">{t.loading}</p> : null}
 
+        {view?.canSave ? (
+          <Section title={t.tabs}>
+            <p className="text-[11px] text-muted">{links.length ? t.tabsHint : t.noTabs}</p>
+            <ol className="grid gap-1">
+              {links.map((id, index) => {
+                const board = named(id)
+                if (!board) return null
+                return (
+                  <li key={id} className="flex items-center gap-2 text-[12px]">
+                    <span className="num w-5 text-muted">{index + 1}.</span>
+                    <button
+                      type="button"
+                      aria-label={t.edit(board.name)}
+                      disabled={busy}
+                      onClick={() => void edit(board)}
+                      className={`text-left hover:text-ink ${draft?.id === id ? 'font-semibold text-ink' : 'text-ink-2'}`}
+                    >
+                      {board.name}
+                    </button>
+                    <span className="text-[11px] text-muted">{t.users(board.users)}</span>
+                    <span className="flex-1" />
+                    <button
+                      type="button"
+                      aria-label={t.up(board.name)}
+                      disabled={busy || index === 0}
+                      onClick={() => setLinks(move(links, index, index - 1))}
+                      className={icon}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t.down(board.name)}
+                      disabled={busy || index === links.length - 1}
+                      onClick={() => setLinks(move(links, index, index + 1))}
+                      className={icon}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t.unlink(board.name)}
+                      disabled={busy}
+                      onClick={() => setLinks(links.filter((entry) => entry !== id))}
+                      className={icon}
+                    >
+                      ×
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            <div className="flex items-end gap-2">
+              {unlinked.length ? (
+                <>
+                  <label className={`${label} min-w-56`}>
+                    {t.pick}
+                    <select
+                      className={input}
+                      value={candidate}
+                      disabled={busy}
+                      onChange={(event) => setCandidate(event.target.value)}
+                    >
+                      <option value="" />
+                      {unlinked.map((board) => (
+                        <option key={board.id} value={board.id}>
+                          {board.name} · {t.users(board.users)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy || !candidate}
+                    onClick={() => {
+                      const id = Number(candidate)
+                      setLinks([...links, id])
+                      setCandidate('')
+                      const board = named(id)
+                      if (board && !touched) void edit(board)
+                    }}
+                    className={small}
+                  >
+                    {t.link}
+                  </button>
+                </>
+              ) : null}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDraft(draftOf(null, '', EMPTY))
+                  setTouched(true)
+                }}
+                className={`${small} ml-auto`}
+              >
+                {t.create}
+              </button>
+            </div>
+          </Section>
+        ) : null}
+
         {draft ? (
           <>
+            <Section title={draft.id == null ? t.newBoard : t.board(draft.name)}>
+              {draft.editable ? (
+                draft.id != null ? (
+                  <p className="text-[11px] text-muted">{t.sharedHint(draft.users)}</p>
+                ) : null
+              ) : (
+                <p className="flex items-center gap-3 text-[11px] text-muted">
+                  {t.fileBoard}
+                  {view?.canSave ? (
+                    <button type="button" disabled={busy} onClick={() => copyAsNew(draft)} className={small}>
+                      {t.copy}
+                    </button>
+                  ) : null}
+                </p>
+              )}
+              <label className={label}>
+                {t.boardName}
+                <input className={input} {...field('name')} />
+              </label>
+            </Section>
+
             <Section title={t.gitlab}>
               <div className="grid grid-cols-2 gap-3">
                 <label className={label}>
@@ -336,11 +560,10 @@ export function SettingsWindow({
             </Section>
 
             <Section title={t.team}>
-              <div className="grid grid-cols-[1fr_1fr_1.4fr_auto_auto] items-center gap-x-2 gap-y-1.5 text-[11px] text-muted">
+              <div className="grid grid-cols-[1fr_1fr_1.4fr_auto] items-center gap-x-2 gap-y-1.5 text-[11px] text-muted">
                 <span>{t.name}</span>
                 <span>{t.gitlabUser}</span>
                 <span>{t.email}</span>
-                <span title={t.selfHint}>{t.self}</span>
                 <span />
                 {draft.team.map((member, index) => (
                   <div key={index} className="contents">
@@ -348,42 +571,29 @@ export function SettingsWindow({
                       aria-label={`${t.name} ${index + 1}`}
                       className={input}
                       value={member.name}
-                      disabled={locked}
+                      disabled={boardLocked}
                       onChange={(event) => setMember(index, { name: event.target.value })}
                     />
                     <input
                       aria-label={`${t.gitlabUser} ${index + 1}`}
                       className={input}
                       value={member.gitlabUser ?? ''}
-                      disabled={locked}
+                      disabled={boardLocked}
                       onChange={(event) => setMember(index, { gitlabUser: event.target.value })}
                     />
                     <input
                       aria-label={`${t.email} ${index + 1}`}
                       className={input}
                       value={member.email ?? ''}
-                      disabled={locked}
+                      disabled={boardLocked}
                       onChange={(event) => setMember(index, { email: event.target.value })}
-                    />
-                    <input
-                      type="checkbox"
-                      className={check}
-                      aria-label={`${t.self} ${index + 1}`}
-                      title={t.selfHint}
-                      checked={member.self}
-                      disabled={locked}
-                      onChange={(event) => setMember(index, { self: event.target.checked })}
                     />
                     <button
                       type="button"
-                      aria-label={t.remove(member.name)}
-                      disabled={locked}
-                      onClick={() =>
-                        setDraft((current) =>
-                          current ? { ...current, team: current.team.filter((_, at) => at !== index) } : current,
-                        )
-                      }
-                      className="rounded px-1.5 text-[14px] text-muted hover:bg-white/10 hover:text-ink disabled:opacity-50"
+                      aria-label={t.removeMember(member.name)}
+                      disabled={boardLocked}
+                      onClick={() => change({ team: draft.team.filter((_, at) => at !== index) })}
+                      className={icon}
                     >
                       ×
                     </button>
@@ -392,15 +602,9 @@ export function SettingsWindow({
               </div>
               <button
                 type="button"
-                disabled={locked}
-                onClick={() =>
-                  setDraft((current) =>
-                    current
-                      ? { ...current, team: [...current.team, { name: '', gitlabUser: null, self: false, email: null }] }
-                      : current,
-                  )
-                }
-                className="red-button h-8 justify-self-start px-3 text-[12px] tracking-[0.02em]"
+                disabled={boardLocked}
+                onClick={() => change({ team: [...draft.team, { name: '', gitlabUser: null, email: null }] })}
+                className={`${small} justify-self-start`}
               >
                 {t.add}
               </button>
@@ -441,14 +645,14 @@ export function SettingsWindow({
         ) : null}
 
         <div className="flex justify-end gap-2 border-t border-rule pt-3">
-          {view?.saved && view.canSave ? (
+          {view?.canSave && draft?.editable && draft.id != null ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void run(resetSettings)}
+              onClick={() => void run(() => deleteBoard(draft.id!))}
               className={`${action} mr-auto`}
             >
-              {t.reset}
+              {t.remove}
             </button>
           ) : null}
           {intro ? (
@@ -456,11 +660,7 @@ export function SettingsWindow({
               {t.later}
             </button>
           ) : null}
-          <button
-            type="submit"
-            disabled={locked || !draft}
-            className={`${action} font-semibold`}
-          >
+          <button type="submit" disabled={locked || !draft} className={`${action} font-semibold`}>
             {busy ? t.saving : t.save}
           </button>
         </div>

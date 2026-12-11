@@ -1,23 +1,31 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FILE_BOARD } from '../../shared/settings.js'
 import { parseConfig } from '../config.js'
 import type { Db } from '../db.js'
 import { memoryDb } from '../rewards/memoryDb.js'
 import { createSealer } from './sealer.js'
-import { createSettings, scopeOf } from './service.js'
+import { boardScope, createSettings, userScope } from './service.js'
 
 const base = parseConfig({
+  boardName: 'KI',
   gitlab: { baseUrl: 'https://gitlab.test', groups: ['acme/base'] },
   jira: { baseUrl: 'https://jira.test', boardId: 11 },
-  team: [{ name: 'Alice', gitlabUser: 'alice', email: 'alice@acme.test' }],
+  team: [
+    { name: 'Alice', gitlabUser: true, email: 'alice@acme.test' },
+    { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
+  ],
 })
 
 const shared = { gitlab: 'shared-gitlab', jira: { token: 'shared-jira', email: 'bot@acme.test' } }
 const sealer = createSealer('k'.repeat(40))
 
-const mine = {
-  gitlab: { groups: ['acme/team'], exclude: [] },
+const clm = {
+  gitlab: { groups: ['acme/clm'], exclude: [] },
   jira: { boardId: 42, jql: null, epicsBoardId: 7, epicsJql: null, weekComponents: [] },
-  team: [{ name: 'Carla', gitlabUser: 'carla', self: true, email: null }],
+  team: [
+    { name: 'Carla', gitlabUser: 'carla', email: 'carla@acme.test' },
+    { name: 'Dora', gitlabUser: 'dora', email: null },
+  ],
 }
 
 let db: Db
@@ -30,130 +38,208 @@ afterAll(() => db.close())
 
 beforeEach(async () => {
   await db.query('delete from user_settings')
+  await db.query('delete from user_board')
+  await db.query('delete from board')
 })
 
 const service = (over: Partial<Parameters<typeof createSettings>[0]> = {}) =>
   createSettings({ db, sealer, base, gitlabToken: shared.gitlab, jira: shared.jira, warn: vi.fn(), ...over })
 
+const createClm = async (settings = service(), email = 'carla@acme.test', links: number[] = [FILE_BOARD]) => {
+  const view = await settings.save(email, { links, board: { id: null, name: 'CLM', settings: clm } })
+  return view.boards.find((board) => board.name === 'CLM')!.id
+}
+
 describe('settings service', () => {
-  it('shows the file config to someone who saved nothing, and reads it with the shared tokens', async () => {
+  it('shows the file board to someone who linked nothing, read with the shared tokens', async () => {
     const settings = service()
     const view = await settings.view('carla@acme.test')
-    expect(view).toMatchObject({ saved: false, canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false } })
-    expect(view.settings.gitlab.groups).toEqual(['acme/base'])
-    expect(view.settings.team[0]!.email).toBe('alice@acme.test')
+    expect(view).toMatchObject({ canSave: true, canStoreTokens: true, tokens: { gitlab: false, jira: false }, linked: [] })
+    expect(view.boards).toEqual([{ id: FILE_BOARD, name: 'KI', editable: false, users: 0 }])
+    expect(await settings.tabs('carla@acme.test')).toEqual([])
     expect(await settings.contextFor('carla@acme.test')).toMatchObject({
-      scope: '',
+      scope: boardScope(FILE_BOARD),
+      board: { id: FILE_BOARD, name: 'KI' },
       config: base,
       gitlabToken: 'shared-gitlab',
       jira: shared.jira,
     })
   })
 
-  it('serves the file config without a sign-in, without asking the database', async () => {
+  it('serves the file board without a sign-in, without asking the database', async () => {
     const warn = vi.fn()
     const query = vi.spyOn(db, 'query')
-    expect(await service({ warn }).contextFor(null)).toMatchObject({ scope: '', config: base })
+    expect(await service({ warn }).contextFor(null, 5)).toMatchObject({ board: { id: FILE_BOARD }, config: base })
     expect(query).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
     query.mockRestore()
   })
 
-  it('keeps the addresses of the file config from anyone who is not signed in', async () => {
-    const view = await service().view(null)
-    expect(view.canSave).toBe(false)
-    expect(view.settings.team[0]!.email).toBeNull()
+  it('keeps the addresses of a board from anyone who is not signed in', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    expect((await settings.board(null, FILE_BOARD)).settings.team.map((member) => member.email)).toEqual([null, null])
+    expect((await settings.board(null, id)).settings.team[0]!.email).toBeNull()
+    expect((await settings.board('dora@acme.test', id)).settings.team[0]!.email).toBe('carla@acme.test')
   })
 
-  it('gives everyone their own board, and leaves the others on the file config', async () => {
+  it('creates a shared board, links it after the existing tabs and lets someone else pick it', async () => {
     const settings = service()
-    await settings.save('Carla@acme.test', { settings: mine })
+    const id = await createClm(settings)
 
-    const carla = await settings.contextFor('carla@acme.test')
-    expect(carla.scope).toBe(scopeOf('carla@acme.test'))
-    expect(carla.config.gitlab.groups).toEqual(['acme/team'])
-    expect(carla.config.jira.boardId).toBe(42)
-    expect(carla.config.team.map((member) => member.name)).toEqual(['Carla'])
-    expect(carla.gitlabToken).toBe('shared-gitlab')
+    const carla = await settings.view('carla@acme.test')
+    expect(carla.linked).toEqual([FILE_BOARD, id])
+    expect(await settings.tabs('carla@acme.test')).toEqual([
+      { id: FILE_BOARD, name: 'KI' },
+      { id, name: 'CLM' },
+    ])
 
-    expect((await settings.contextFor('alice@acme.test')).config).toBe(base)
-    expect((await service().view('carla@acme.test')).saved).toBe(true)
+    await settings.save('dora@acme.test', { links: [id] })
+    const dora = await settings.contextFor('dora@acme.test')
+    expect(dora.board).toEqual({ id, name: 'CLM' })
+    expect(dora.config.jira.boardId).toBe(42)
+    expect(dora.config.gitlab.groups).toEqual(['acme/clm'])
+    expect(dora.config.team.map((member) => member.name)).toEqual(['Carla', 'Dora'])
+    expect(dora.scope).toBe(boardScope(id))
+    expect((await settings.view('dora@acme.test')).boards.find((board) => board.id === id)?.users).toBe(2)
   })
 
-  it('reads with the personal tokens, stored sealed and never handed back', async () => {
+  it('switches to the requested board and falls back to the first tab when it is gone', async () => {
     const settings = service()
+    const id = await createClm(settings)
+    expect((await settings.contextFor('carla@acme.test', id)).board.id).toBe(id)
+    expect((await settings.contextFor('carla@acme.test', FILE_BOARD)).board.id).toBe(FILE_BOARD)
+    expect((await settings.contextFor('carla@acme.test', 999)).board.id).toBe(FILE_BOARD)
+    expect((await settings.contextFor('carla@acme.test')).board.id).toBe(FILE_BOARD)
+  })
+
+  it('shows a board edit to everyone who has it as a tab', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    await settings.save('dora@acme.test', { links: [id] })
+    await settings.save('carla@acme.test', {
+      links: [FILE_BOARD, id],
+      board: { id, name: 'CLM-Team', settings: { ...clm, jira: { ...clm.jira, boardId: 43 } } },
+    })
+    const dora = await settings.contextFor('dora@acme.test')
+    expect(dora.board.name).toBe('CLM-Team')
+    expect(dora.config.jira.boardId).toBe(43)
+  })
+
+  it('keeps the tab order as given', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    await settings.save('carla@acme.test', { links: [id, FILE_BOARD] })
+    expect((await settings.view('carla@acme.test')).linked).toEqual([id, FILE_BOARD])
+    expect((await settings.contextFor('carla@acme.test')).board.id).toBe(id)
+    const { rows } = await db.query<{ board_id: string; position: number }>(
+      'select board_id, position from user_board order by board_id',
+    )
+    expect(rows.map((row) => [Number(row.board_id), row.position])).toEqual([
+      [FILE_BOARD, 1],
+      [id, 0],
+    ])
+  })
+
+  it('refuses to edit the file board, an unknown board and a name taken already', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    const draft = (board: object) => settings.save('carla@acme.test', { links: [], board: { settings: clm, ...board } })
+    await expect(draft({ id: FILE_BOARD, name: 'KI' })).rejects.toThrow('Konfiguration')
+    await expect(draft({ id: 999, name: 'X' })).rejects.toThrow('Unbekanntes Board')
+    await expect(draft({ id: null, name: 'clm' })).rejects.toThrow('„CLM“ gibt es schon')
+    await expect(draft({ id: null, name: 'ki' })).rejects.toThrow('„KI“ gibt es schon')
+    await expect(draft({ id, name: ' ' })).rejects.toThrow('Namen')
+    await expect(settings.save('carla@acme.test', { links: [999] })).rejects.toThrow('Unbekanntes Board in den Reitern')
+    expect((await settings.view('carla@acme.test')).linked).toEqual([FILE_BOARD, id])
+  })
+
+  it('deletes a board nobody else has as a tab, and refuses while someone does', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    await settings.save('dora@acme.test', { links: [id] })
+    await expect(settings.remove('carla@acme.test', id)).rejects.toThrow('1 weiteren')
+    await settings.save('dora@acme.test', { links: [] })
+    const view = await settings.remove('carla@acme.test', id)
+    expect(view.boards.map((board) => board.id)).toEqual([FILE_BOARD])
+    expect(view.linked).toEqual([FILE_BOARD])
+    expect((await settings.contextFor('carla@acme.test', id)).board.id).toBe(FILE_BOARD)
+    await expect(settings.remove('carla@acme.test', FILE_BOARD)).rejects.toThrow('Konfiguration')
+  })
+
+  it('reads with the personal tokens, stored sealed and never handed back, in a scope of its own', async () => {
+    const settings = service()
+    const id = await createClm(settings)
     const view = await settings.save('carla@acme.test', {
-      settings: mine,
+      links: [FILE_BOARD, id],
       tokens: { gitlab: 'glpat-carla', jira: 'jira-carla' },
     })
     expect(view.tokens).toEqual({ gitlab: true, jira: true })
     expect(JSON.stringify(view)).not.toContain('jira-carla')
-    expect(JSON.stringify(view)).not.toContain('glpat')
 
-    const { rows } = await db.query<{ gitlab_token: string; jira_token: string }>('select gitlab_token, jira_token from user_settings')
+    const { rows } = await db.query<{ gitlab_token: string }>('select gitlab_token from user_settings')
     expect(rows[0]!.gitlab_token).not.toContain('glpat-carla')
 
-    expect(await settings.contextFor('carla@acme.test')).toMatchObject({
+    const context = await settings.contextFor('carla@acme.test', id)
+    expect(context).toMatchObject({
+      scope: `${boardScope(id)}${userScope('carla@acme.test')}`,
       gitlabToken: 'glpat-carla',
       jira: { token: 'jira-carla', email: 'carla@acme.test' },
     })
   })
 
+  it('counts as "me" whoever matches the viewer, and only when the viewer reads with an own GitLab token', async () => {
+    const settings = service()
+    const id = await createClm(settings)
+    const self = async (board: number) =>
+      (await settings.contextFor('carla@acme.test', board)).config.team.filter((member) => member.self).map((member) => member.name)
+
+    expect(await self(FILE_BOARD)).toEqual(['Alice'])
+    expect(await self(id)).toEqual([])
+
+    await settings.save('carla@acme.test', { links: [FILE_BOARD, id], tokens: { gitlab: 'glpat-carla' } })
+    expect(await self(FILE_BOARD)).toEqual(['Carla'])
+    expect(await self(id)).toEqual(['Carla'])
+  })
+
   it('keeps a token when the field stays empty and drops it on request', async () => {
     const settings = service()
-    await settings.save('carla@acme.test', { settings: mine, tokens: { gitlab: 'glpat-carla', jira: 'jira-carla' } })
-    await settings.save('carla@acme.test', { settings: mine, tokens: { jira: null } })
-    expect(await settings.contextFor('carla@acme.test')).toMatchObject({
-      gitlabToken: 'glpat-carla',
-      jira: shared.jira,
-    })
-  })
-
-  it('resets the board to the file config but keeps the tokens', async () => {
-    const settings = service()
-    await settings.save('carla@acme.test', { settings: mine, tokens: { gitlab: 'glpat-carla' } })
-    const view = await settings.reset('carla@acme.test')
-    expect(view).toMatchObject({ saved: false, tokens: { gitlab: true } })
-    const context = await settings.contextFor('carla@acme.test')
-    expect(context.config).toBe(base)
-    expect(context.gitlabToken).toBe('glpat-carla')
-  })
-
-  it('forgets the row entirely once nothing is left in it', async () => {
-    const settings = service()
-    await settings.save('carla@acme.test', { settings: mine })
-    await settings.reset('carla@acme.test')
+    await settings.save('carla@acme.test', { links: [], tokens: { gitlab: 'glpat-carla', jira: 'jira-carla' } })
+    await settings.save('carla@acme.test', { links: [], tokens: { jira: null } })
+    expect(await settings.contextFor('carla@acme.test')).toMatchObject({ gitlabToken: 'glpat-carla', jira: shared.jira })
+    await settings.save('carla@acme.test', { links: [], tokens: { gitlab: null } })
     expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
   })
 
   it('refuses a personal token without SETTINGS_KEY, but still saves the board', async () => {
     const settings = service({ sealer: null })
     expect((await settings.view('carla@acme.test')).canStoreTokens).toBe(false)
-    await expect(settings.save('carla@acme.test', { settings: mine, tokens: { gitlab: 'glpat' } })).rejects.toThrow(
-      'SETTINGS_KEY',
-    )
-    await settings.save('carla@acme.test', { settings: mine })
-    expect((await settings.contextFor('carla@acme.test')).config.jira.boardId).toBe(42)
+    await expect(settings.save('carla@acme.test', { links: [], tokens: { gitlab: 'glpat' } })).rejects.toThrow('SETTINGS_KEY')
+    const id = await createClm(settings)
+    expect((await settings.contextFor('carla@acme.test', id)).config.jira.boardId).toBe(42)
   })
 
   it('falls back to the shared token and says so when the key changed', async () => {
-    await service().save('carla@acme.test', { settings: mine, tokens: { gitlab: 'glpat-carla' } })
+    await service().save('carla@acme.test', { links: [], tokens: { gitlab: 'glpat-carla' } })
     const warn = vi.fn()
     const context = await service({ sealer: createSealer('z'.repeat(40)), warn }).contextFor('carla@acme.test')
     expect(context.gitlabToken).toBe('shared-gitlab')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('SETTINGS_KEY geändert'))
   })
 
-  it('does not store invalid input', async () => {
+  it('stores nothing from invalid input', async () => {
     const settings = service()
-    await expect(settings.save('carla@acme.test', { settings: { jira: { boardId: 'abc' } } })).rejects.toThrow()
-    expect((await db.query('select 1 from user_settings')).rows).toHaveLength(0)
+    await expect(
+      settings.save('carla@acme.test', { links: [], board: { id: null, name: 'X', settings: { jira: { boardId: 'abc' } } } }),
+    ).rejects.toThrow()
+    expect((await db.query('select 1 from board')).rows).toHaveLength(0)
   })
 
-  it('works without a database: everyone sees the file config and nothing can be saved', async () => {
+  it('works without a database: everyone sees the file board and nothing can be saved', async () => {
     const settings = service({ db: null })
-    expect((await settings.view('carla@acme.test')).canSave).toBe(false)
+    expect(await settings.view('carla@acme.test')).toMatchObject({ canSave: false, linked: [] })
     expect((await settings.contextFor('carla@acme.test')).config).toBe(base)
-    await expect(settings.save('carla@acme.test', { settings: mine })).rejects.toThrow('DATABASE_URL')
+    expect(await settings.tabs('carla@acme.test')).toEqual([])
+    await expect(settings.save('carla@acme.test', { links: [] })).rejects.toThrow('DATABASE_URL')
   })
 })

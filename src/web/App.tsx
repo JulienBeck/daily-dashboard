@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import type { BoardTab } from '../shared/settings.js'
 import type { IssueRow } from '../shared/types.js'
 import {
   nextSeason,
@@ -9,6 +10,7 @@ import {
   workdaysBetween,
 } from '../shared/season.js'
 import {
+  chooseBoard,
   getBoard,
   saveThemeName,
   getBurndown,
@@ -28,6 +30,7 @@ import {
 } from './api.js'
 import { usePolled } from './usePolled.js'
 import { Ampel } from './components/Ampel.js'
+import { BoardTabs } from './components/BoardTabs.js'
 import { MergeRequests } from './components/MergeRequests.js'
 import { People } from './components/People.js'
 import { InboxWindow, openCount } from './components/Inbox.js'
@@ -48,6 +51,16 @@ const dismissKey = (iso: string) => `theme-reminder-dismissed-${iso}`
 
 const SETTINGS_INTRO_SEEN = 'settings-intro-seen'
 
+const BOARD_CHOSEN = 'dashboard-board'
+
+function storedBoard(): number | null {
+  const raw = localStorage.getItem(BOARD_CHOSEN)
+  const id = raw == null ? Number.NaN : Number(raw)
+  const board = Number.isSafeInteger(id) && id >= 0 ? id : null
+  chooseBoard(board)
+  return board
+}
+
 function Problem({ what, message }: { what: string; message: string }) {
   return (
     <section className="panel flex shrink-0 items-center gap-2.5 text-xs text-serious">
@@ -67,6 +80,8 @@ export function App() {
   const [inboxOpen, setInboxOpen] = useState(false)
   const [rewardKey, setRewardKey] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<'intro' | 'edit' | null>(null)
+  const [boardId, setBoardId] = useState(storedBoard)
+  const [tabs, setTabs] = useState<BoardTab[]>([])
   const [mrsCollapsed, setMrsCollapsed] = useState(
     () => localStorage.getItem('mrs-collapsed') === 'true',
   )
@@ -80,7 +95,7 @@ export function App() {
     let live = true
     getSettings()
       .then((view) => {
-        if (live && view.canSave && !view.saved) setSettingsOpen('intro')
+        if (live && view.canSave && view.linked.length === 0) setSettingsOpen('intro')
       })
       .catch(() => undefined)
     return () => {
@@ -108,7 +123,7 @@ export function App() {
     return requested ? seasonByKey(requested) : undefined
   }, [])
 
-  const board = usePolled(useCallback(() => getBoard(), []), 600)
+  const board = usePolled(useCallback(() => getBoard(), []), 600, boardId)
   const refresh = board.value?.refreshSeconds ?? 60
   const reloadBoard = board.reload
   const renameTheme = useCallback(
@@ -119,16 +134,27 @@ export function App() {
     [reloadBoard],
   )
 
-  const pipelines = usePolled(useCallback((fresh: boolean) => getPipelines(fresh), []), refresh)
-  const mrs = usePolled(useCallback(() => getMergeRequests(), []), refresh)
-  const sprint = usePolled(useCallback(() => getSprint(), []), refresh)
-  const commits = usePolled(useCallback(() => getCommits(), []), refresh * 5)
+  const pipelines = usePolled(useCallback((fresh: boolean) => getPipelines(fresh), []), refresh, boardId)
+  const mrs = usePolled(useCallback(() => getMergeRequests(), []), refresh, boardId)
+  const sprint = usePolled(useCallback(() => getSprint(), []), refresh, boardId)
+  const commits = usePolled(useCallback(() => getCommits(), []), refresh * 5, boardId)
   const calendar = usePolled(useCallback(() => getCalendar(), []), refresh * 5)
-  const epics = usePolled(useCallback(() => getEpics(), []), refresh * 5)
-  const burndown = usePolled(useCallback(() => getBurndown(), []), refresh * 5)
+  const epics = usePolled(useCallback(() => getEpics(), []), refresh * 5, boardId)
+  const burndown = usePolled(useCallback(() => getBurndown(), []), refresh * 5, boardId)
   const profile = usePolled(useCallback(() => getProfile(), []), refresh * 5)
   const me = usePolled(useCallback(() => getMe(), []), 600)
   const inbox = usePolled(useCallback(() => getInbox(), []), refresh)
+
+  const shownTabs = board.value?.tabs
+  useEffect(() => {
+    if (shownTabs) setTabs(shownTabs)
+  }, [shownTabs])
+
+  const pickBoard = useCallback((id: number) => {
+    localStorage.setItem(BOARD_CHOSEN, String(id))
+    chooseBoard(id)
+    setBoardId(id)
+  }, [])
 
   const season = forced ?? seasonFor(clock)
   const start = nextSeasonStart(clock)
@@ -206,6 +232,8 @@ export function App() {
 
   return (
     <div className="app-frame relative z-1 flex h-full flex-col gap-3 p-3">
+      <BoardTabs tabs={tabs} active={board.value?.board.id ?? boardId} onPick={pickBoard} />
+
       <SeasonHeader
         season={season}
         next={upcoming}
@@ -259,6 +287,7 @@ export function App() {
             <Problem what="Sprint" message={sprint.error} />
           ) : (
             <Stories
+              key={boardId ?? 'default'}
               issues={sprint.value?.data.issues ?? []}
               weeks={board.value?.weekComponents ?? []}
               workdaysLeft={sprint.value?.data.sprint.workdaysLeft ?? null}
@@ -314,7 +343,12 @@ export function App() {
       ) : null}
 
       {settingsOpen ? (
-        <SettingsWindow intro={settingsOpen === 'intro'} onClose={closeSettings} onSaved={settingsSaved} />
+        <SettingsWindow
+          intro={settingsOpen === 'intro'}
+          active={board.value?.board.id ?? boardId}
+          onClose={closeSettings}
+          onSaved={settingsSaved}
+        />
       ) : null}
 
       {rewardKey ? (

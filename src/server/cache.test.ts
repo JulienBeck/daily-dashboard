@@ -129,6 +129,21 @@ describe('StaleCache', () => {
     expect((await cache.get('user:carla@acme.test:mrs', 60, load)).data).toBe(3)
   })
 
+  it('forgets everything one person read with own tokens, on every board', async () => {
+    const cache = new StaleCache(() => 1_000_000)
+    let calls = 0
+    const load = () => Promise.resolve(++calls)
+    await cache.get('board:0:user:carla@acme.test:sprint', 60, load)
+    await cache.get('board:5:user:carla@acme.test:mrs', 60, load)
+    await cache.get('board:5:mrs', 60, load)
+
+    cache.invalidateContaining('user:carla@acme.test:')
+
+    expect((await cache.get('board:0:user:carla@acme.test:sprint', 60, load)).data).toBe(4)
+    expect((await cache.get('board:5:user:carla@acme.test:mrs', 60, load)).data).toBe(5)
+    expect((await cache.get('board:5:mrs', 60, load)).data).toBe(3)
+  })
+
   it('leaves the other keys alone when one is invalidated', async () => {
     const cache = new StaleCache(() => 1_000_000)
     await cache.get('a', 60, () => Promise.resolve(1))

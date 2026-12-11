@@ -84,6 +84,33 @@ export const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    version: 4,
+    name: 'shared boards',
+    statements: [
+      `create table if not exists board (
+        id bigserial primary key,
+        name text not null,
+        settings jsonb not null,
+        created_by text not null,
+        updated_by text not null,
+        updated_at timestamptz not null default now()
+      )`,
+      `create table if not exists user_board (
+        email text not null,
+        board_id bigint not null,
+        position integer not null,
+        primary key (email, board_id)
+      )`,
+      `with moved as (
+        insert into board (name, settings, created_by, updated_by)
+        select split_part(email, '@', 1), settings, email, email
+          from user_settings where settings is not null
+        returning id, created_by
+      )
+      insert into user_board (email, board_id, position) select created_by, id, 0 from moved`,
+    ],
+  },
 ]
 
 const LOCK = 7_420_001

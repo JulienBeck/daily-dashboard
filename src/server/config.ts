@@ -67,6 +67,7 @@ export function forBoard(
 }
 
 export interface DashboardConfig {
+  boardName: string
   gitlab: GitlabConfig
   jira: JiraConfig
   theme: { name: string | null; reminderLeadMonths: number; absenceLookaheadDays: number }
@@ -101,6 +102,7 @@ export function parseConfig(raw: unknown): DashboardConfig {
   const questlog = source.questlog ?? {}
 
   return {
+    boardName: typeof source.boardName === 'string' && source.boardName.trim() ? source.boardName.trim() : 'Team',
     gitlab: {
       baseUrl: String(gitlab.baseUrl ?? '').replace(/\/+$/, ''),
       groups: Array.isArray(gitlab.groups) ? gitlab.groups.map(String) : [],

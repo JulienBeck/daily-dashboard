@@ -279,28 +279,48 @@ Merge-Request-Läufe und externe Läufe bleiben außen vor — die gehören nich
 | `absences` | handgepflegte Urlaubsliste mit Zeitraum — siehe „Urlaube eintragen" |
 | `theme.absenceLookaheadDays` | wie weit das Board auf kommende Urlaube vorausschaut, Vorgabe 14 Tage |
 
-## Einstellungen je Person
+## Boards und Reiter
 
-Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch nichts
-gespeichert hat, bekommt sie beim ersten Besuch einmal von selbst („Später“ merkt sich der
-Browser unter `settings-intro-seen`). Vorbefüllt sind die gerade wirksamen Werte. Gespeichert wird
-**nur für die angemeldete Person**, in Postgres (`user_settings`); alle anderen sehen weiter die
-Datei. Entscheidung und Abwägung: [ADR 0002](docs/decisions/0002-einstellungen-je-person-in-postgres-mit-versiegelten-tokens.md).
+Wer in mehreren Teams arbeitet, legt sich mehrere Boards als **Reiter** an. Ab zwei Reitern steht
+oben eine Leiste zum Wechseln; sie stellt das ganze Dashboard um — Team, Sprint, Burndown, Epics,
+Ampel, Merge Requests und Commits. Die Wahl merkt sich der Browser unter `dashboard-board` und
+schickt sie als Header `x-dashboard-board` an den Proxy; ein unbekanntes oder gelöschtes Board
+fällt still auf den ersten Reiter zurück. Entscheidung und Abwägung:
+[ADR 0003](docs/decisions/0003-boards-gemeinsam-mit-reitern-je-person.md).
+
+Boards sind **gemeinsam**: einmal angelegt, kann jede angemeldete Person sie als Reiter nehmen, und
+eine Änderung sehen alle, die es als Reiter haben. Je Person gespeichert ist nur, welche Reiter in
+welcher Reihenfolge — der erste ist der, mit dem das Board startet. Die Vorgabe aus der Datei
+heißt nach `boardName` (Vorgabe `Team`), ist ein Board wie jedes andere, aber nur lesbar; „Als
+neues Board übernehmen“ macht eine bearbeitbare Kopie. Löschen geht nur, solange niemand sonst das
+Board als Reiter hat.
+
+Das Zahnrad neben der Sprachwahl öffnet die Einstellungen; wer angemeldet ist und noch keinen
+Reiter hat, bekommt sie beim ersten Besuch einmal von selbst („Später“ merkt sich der Browser
+unter `settings-intro-seen`). Gespeichert wird in Postgres (`board`, `user_board`, Tokens in
+`user_settings`).
 
 | Feld | entspricht | Wirkung |
 |---|---|---|
+| Name des Boards | `boardName` | Beschriftung des Reiters |
 | Gruppen, Ausschluss | `gitlab.groups`, `gitlab.exclude` | Ampel und Merge Requests |
 | Sprint- oder Kanban-Board | `jira.boardId` | Scrum: aktiver Sprint mit Burndown. Kanban: Filter und Sub-Filter des Boards, Erledigtes nur 14 Tage, ohne Burndown |
 | freie Abfrage | `jira.jql` | nur ohne Board |
 | Epic-Board, Epic-Abfrage | `jira.epicsBoardId`, `jira.epicsJql` | Epic-Leiste oben |
-| Wochen-Komponenten | `jira.weekComponents` | Bänder im Storyboard |
-| Team | `team` | linke Spalte, Commits und Profilbilder. „ich“ = `gitlabUser: true`; die Abwesenheit `away` erbt die Person aus der Datei, wenn der Name dort steht |
+| Wochen-Komponenten | `jira.weekComponents` | Bänder im Storyboard. Eine Woche ohne Vorgang ist ausgeblendet und erscheint nur als Ablageziel, solange eine Karte gezogen wird. Plant das Team ohne Wochen, bleibt das Feld leer — dann gibt es gar keine Bänder |
+| Team | `team` | linke Spalte, Commits und Profilbilder; die Abwesenheit `away` erbt die Person aus der Datei, wenn der Name dort steht |
+
+Heißt eine Komponente `Woche N`, zeigt die englische Oberfläche `Week N` — nur die Anzeige, in Jira
+bleibt die Komponente, wie sie ist. Andere Komponentennamen erscheinen unverändert.
 
 Adressen von GitLab und Jira, Spalten-Status, Questlog, Karte, Kalender und Urlaube bleiben in der
-Datei. „Auf Vorgabe zurücksetzen“ löscht das Board, nicht die Tokens.
+Datei und gelten für alle Boards.
 
 **Persönliche Tokens** sind optional. Ohne liest das Board mit `GITLAB_TOKEN` und `JIRA_TOKEN`;
-mit eigenem Token sieht man genau, was man selbst sehen darf, und „ich“ meint dann einen selbst.
+mit eigenem Token sieht man genau, was man selbst sehen darf. Tokens gelten für alle Reiter einer
+Person. Wer mit eigenem GitLab-Token liest, dessen Commits kommen über den eigenen Benutzer — welche
+Teamzeile das ist, erkennt der Proxy an der Adresse (oder deren Teil vor dem `@`), ein Häkchen
+gibt es dafür nicht mehr, weil ein gemeinsames Board kein „ich“ kennt.
 Ein gespeicherter Token geht nie zurück an den Browser — das Feld zeigt nur „hinterlegt“.
 Versiegelt werden sie mit `SETTINGS_KEY` (mindestens 32 Zeichen). Fehlt der Schlüssel, lassen sich
 Boards speichern, Tokens nicht. **Wer den Schlüssel wechselt, macht alle Tokens unlesbar** — das

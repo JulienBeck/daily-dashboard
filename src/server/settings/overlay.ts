@@ -1,7 +1,7 @@
 import type { BoardSettings, SettingsMember, TokenChange } from '../../shared/settings.js'
 import { initials, type ConfigMember, type DashboardConfig } from '../config.js'
 
-export const LIMITS = { list: 50, text: 200, jql: 2000, team: 30, name: 60, token: 500 } as const
+export const LIMITS = { list: 50, text: 200, jql: 2000, team: 30, name: 60, token: 500, links: 20 } as const
 
 const fail = (message: string): never => {
   throw new Error(message)
@@ -38,7 +38,6 @@ function member(raw: unknown): SettingsMember {
   return {
     name,
     gitlabUser: text(entry.gitlabUser, `GitLab-Benutzer von ${name}`, LIMITS.text),
-    self: entry.self === true,
     email: text(entry.email, `Adresse von ${name}`, LIMITS.text),
   }
 }
@@ -53,7 +52,6 @@ export function parseSettings(raw: unknown): BoardSettings {
   const names = team.map((entry) => entry.name.toLowerCase())
   const twice = names.find((name, index) => names.indexOf(name) !== index)
   if (twice) fail(`Der Name „${team[names.indexOf(twice)]!.name}“ steht doppelt im Team`)
-  if (team.filter((entry) => entry.self).length > 1) fail('Nur eine Person kann „das bin ich“ sein')
   return {
     gitlab: { groups: list(gitlab.groups, 'GitLab-Gruppe'), exclude: list(gitlab.exclude, 'Ausschluss') },
     jira: {
@@ -65,6 +63,19 @@ export function parseSettings(raw: unknown): BoardSettings {
     },
     team,
   }
+}
+
+export const parseBoardName = (raw: unknown): string =>
+  text(raw, 'Der Name des Boards', LIMITS.name) ?? fail('Das Board braucht einen Namen')
+
+export function parseLinks(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return fail('Die Reiter müssen eine Liste sein')
+  const ids = raw.map((entry) =>
+    typeof entry === 'number' && Number.isSafeInteger(entry) && entry >= 0 ? entry : fail('Unbekanntes Board in den Reitern'),
+  )
+  const unique = [...new Set(ids)]
+  if (unique.length > LIMITS.links) fail(`Höchstens ${LIMITS.links} Reiter`)
+  return unique
 }
 
 export function parseToken(raw: unknown, what: string): TokenChange {
@@ -86,10 +97,19 @@ export function settingsOf(config: DashboardConfig, withAddresses: boolean): Boa
     team: config.team.map((entry) => ({
       name: entry.name,
       gitlabUser: entry.gitlabUser,
-      self: entry.self,
       email: withAddresses ? entry.email : null,
     })),
   }
+}
+
+const isViewer = (address: string | null, viewer: string) => {
+  const value = address?.trim().toLowerCase()
+  const email = viewer.trim().toLowerCase()
+  return value != null && (value === email || value === email.split('@')[0])
+}
+
+export function readAs(config: DashboardConfig, owner: string): DashboardConfig {
+  return { ...config, team: config.team.map((entry) => ({ ...entry, self: isViewer(entry.email, owner) })) }
 }
 
 export function applySettings(base: DashboardConfig, settings: BoardSettings): DashboardConfig {
@@ -100,7 +120,7 @@ export function applySettings(base: DashboardConfig, settings: BoardSettings): D
       initials: initials(entry.name),
       away: known.get(entry.name.toLowerCase())?.away ?? null,
       gitlabUser: entry.gitlabUser,
-      self: entry.self,
+      self: false,
       email: entry.email,
       avatar: null,
     }),

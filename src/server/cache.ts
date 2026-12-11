@@ -21,6 +21,12 @@ export class StaleCache {
     }
   }
 
+  invalidateContaining(part: string): void {
+    for (const key of [...this.entries.keys()]) {
+      if (key.includes(part)) this.entries.delete(key)
+    }
+  }
+
   invalidateSuffix(suffix: string): void {
     for (const key of [...this.entries.keys()]) {
       if (key.endsWith(suffix)) this.entries.delete(key)

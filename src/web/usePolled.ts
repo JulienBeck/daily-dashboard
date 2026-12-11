@@ -7,16 +7,21 @@ export interface Polled<T> {
   reload: () => Promise<void>
 }
 
-export function usePolled<T>(load: (fresh: boolean) => Promise<T>, seconds: number): Polled<T> {
+export function usePolled<T>(load: (fresh: boolean) => Promise<T>, seconds: number, scope: unknown = null): Polled<T> {
   const [state, setState] = useState<Omit<Polled<T>, 'reload'>>({
     value: null,
     error: null,
     loading: true,
   })
   const run = useRef<(fresh: boolean) => Promise<void>>(() => Promise.resolve())
+  const shown = useRef(scope)
 
   useEffect(() => {
     let cancelled = false
+    if (shown.current !== scope) {
+      shown.current = scope
+      setState({ value: null, error: null, loading: true })
+    }
 
     run.current = (fresh) =>
       load(fresh).then(
@@ -40,7 +45,7 @@ export function usePolled<T>(load: (fresh: boolean) => Promise<T>, seconds: numb
       cancelled = true
       clearInterval(timer)
     }
-  }, [load, seconds])
+  }, [load, seconds, scope])
 
   const reload = useCallback(() => run.current(true), [])
 

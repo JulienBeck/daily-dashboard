@@ -13,11 +13,13 @@ import type {
   Viewer,
 } from '../shared/types.js'
 import type { Body, EquipmentPayload } from '../shared/avatar.js'
-import type { SettingsUpdate, SettingsView } from '../shared/settings.js'
+import type { BoardTab, BoardView, SettingsUpdate, SettingsView } from '../shared/settings.js'
 import type { ProfilePayload } from '../shared/questlog/types.js'
 import type { InboxPayload, Person, RewardDraft, Weighted } from '../shared/rewards.js'
 
 export interface BoardConfig {
+  board: BoardTab
+  tabs: BoardTab[]
   team: TeamMember[]
   refreshSeconds: number
   reminderLeadMonths: number
@@ -27,9 +29,18 @@ export interface BoardConfig {
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 
+let activeBoard: number | null = null
+
+export function chooseBoard(id: number | null) {
+  activeBoard = id
+}
+
+const boardHeader = (): Record<string, string> =>
+  activeBoard == null ? {} : { 'x-dashboard-board': String(activeBoard) }
+
 async function get<T>(path: string, fresh = false): Promise<T> {
   const response = await fetch(`${base}/api${path}${fresh ? '?fresh=1' : ''}`, {
-    headers: { accept: 'application/json' },
+    headers: { accept: 'application/json', ...boardHeader() },
   })
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string }
@@ -41,7 +52,7 @@ async function get<T>(path: string, fresh = false): Promise<T> {
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${base}/api${path}`, {
     method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    headers: { accept: 'application/json', 'content-type': 'application/json', ...boardHeader() },
     body: JSON.stringify(body),
   })
   if (!response.ok) {
@@ -53,8 +64,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 export const getBoard = () => get<BoardConfig>('/board')
 export const getSettings = () => get<SettingsView>('/settings')
+export const getBoardSettings = (id: number) => get<BoardView>(`/settings/boards/${id}`)
 export const saveSettings = (update: SettingsUpdate) => post<SettingsView>('/settings', update)
-export const resetSettings = () => post<SettingsView>('/settings/reset', {})
+export const deleteBoard = (id: number) => post<SettingsView>(`/settings/boards/${id}/delete`, {})
 export const getMap = () => get<MapPayload>('/map')
 export const saveThemeName = (name: string | null) => post<{ themeName: string | null }>('/theme', { name })
 export const getPipelines = (fresh = false) => get<Payload<PipelineRow[]>>('/pipelines', fresh)
