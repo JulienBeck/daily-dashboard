@@ -5,9 +5,8 @@ import type { Db } from '../db.js'
 import type { JiraConfig } from '../questlog/config.js'
 import type { JiraCredentials, JiraDeps } from '../questlog/jira.js'
 import { bodyOf, inventory, outfit, setBody, setEquipped } from './equipment.js'
-import type { Viewer } from '../../shared/types.js'
 import { fetchQuestRecord, searchUsers } from './jira.js'
-import type { People } from './people.js'
+import type { Asker, People } from './people.js'
 import {
   distribute,
   distributeDue,
@@ -32,9 +31,8 @@ export interface SprintWindow {
 export interface RewardsSetup {
   db: Db
   jira: JiraConfig
-  credentials: JiraCredentials
   deps: JiraDeps & { now: () => Date }
-  sprint: () => Promise<SprintWindow | null>
+  sprint: (credentials: JiraCredentials) => Promise<SprintWindow | null>
   people: People
 }
 
@@ -56,7 +54,7 @@ export function dueDate(sprint: SprintWindow | null, now: Date): Date {
 }
 
 export function createRewards(setup: RewardsSetup) {
-  const { db, jira, credentials, deps, people } = setup
+  const { db, jira, deps, people } = setup
   let lastSync = 0
   let running: Promise<void> | null = null
 
@@ -102,9 +100,9 @@ export function createRewards(setup: RewardsSetup) {
       if ((await stateOf(key)) === 'paid') throw new Error(`${key} ist schon belohnt und lässt sich nicht mehr abbrechen`)
     },
 
-    async handIn(quest: Quest): Promise<void> {
+    async handIn(quest: Quest, credentials: JiraCredentials): Promise<void> {
       const now = deps.now()
-      const sprint = await setup.sprint().catch(() => null)
+      const sprint = await setup.sprint(credentials).catch(() => null)
       await recordQuest(db, await fetchQuestRecord(jira, credentials, deps, quest, dueDate(sprint, now), now))
     },
 
@@ -112,26 +110,26 @@ export function createRewards(setup: RewardsSetup) {
       return withdraw(db, key)
     },
 
-    async profile(viewer: Viewer | null): Promise<ProfilePayload> {
-      const user = await people.who(viewer)
+    async profile(asker: Asker): Promise<ProfilePayload> {
+      const user = await people.who(asker)
       await syncSoon()
       return profile(db, user, user.avatar)
     },
 
-    async inbox(viewer: Viewer | null): Promise<InboxPayload> {
-      const user = await people.who(viewer)
+    async inbox(asker: Asker): Promise<InboxPayload> {
+      const user = await people.who(asker)
       await syncSoon()
       return { me: { id: user.id, name: user.name }, messages: await inbox(db, user) }
     },
 
-    async draft(key: string, viewer: Viewer | null): Promise<RewardDraft> {
-      const found = await draft(db, key, await people.who(viewer))
+    async draft(key: string, asker: Asker): Promise<RewardDraft> {
+      const found = await draft(db, key, await people.who(asker))
       if (!found) throw new Error(`Keine Belohnung zu ${key} hinterlegt`)
       return found
     },
 
-    async distribute(key: string, shares: readonly Weighted[], viewer: Viewer | null): Promise<RewardDraft> {
-      const user = await people.who(viewer)
+    async distribute(key: string, shares: readonly Weighted[], asker: Asker): Promise<RewardDraft> {
+      const user = await people.who(asker)
       const found = await draft(db, key, user)
       if (!found) throw new Error(`Keine Belohnung zu ${key} hinterlegt`)
       if (!found.mayDistribute) {
@@ -144,32 +142,32 @@ export function createRewards(setup: RewardsSetup) {
       return (await draft(db, key, user))!
     },
 
-    async markRead(ids: readonly number[], viewer: Viewer | null): Promise<void> {
-      await markRead(db, await people.who(viewer), ids, deps.now())
+    async markRead(ids: readonly number[], asker: Asker): Promise<void> {
+      await markRead(db, await people.who(asker), ids, deps.now())
     },
 
-    async equipment(viewer: Viewer | null): Promise<EquipmentPayload> {
-      const user = await people.who(viewer)
+    async equipment(asker: Asker): Promise<EquipmentPayload> {
+      const user = await people.who(asker)
       await outfit(db, user, STARTER, deps.now())
       return dressed(user.id)
     },
 
-    async chooseBody(body: Body, viewer: Viewer | null): Promise<EquipmentPayload> {
-      const user = await people.who(viewer)
+    async chooseBody(body: Body, asker: Asker): Promise<EquipmentPayload> {
+      const user = await people.who(asker)
       await outfit(db, user, STARTER, deps.now())
       await setBody(db, user.id, body)
       return dressed(user.id)
     },
 
-    async equip(itemId: string, equipped: boolean, viewer: Viewer | null): Promise<EquipmentPayload> {
+    async equip(itemId: string, equipped: boolean, asker: Asker): Promise<EquipmentPayload> {
       if (!itemById(itemId)) throw new Error(`Unbekannter Gegenstand: ${itemId}`)
-      const user = await people.who(viewer)
+      const user = await people.who(asker)
       await outfit(db, user, STARTER, deps.now())
       await setEquipped(db, user.id, itemId, sameSlot(itemId), equipped)
       return dressed(user.id)
     },
 
-    users(query: string): Promise<Person[]> {
+    users(query: string, credentials: JiraCredentials): Promise<Person[]> {
       return searchUsers(jira, credentials, deps, query)
     },
   }

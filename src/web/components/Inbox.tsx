@@ -1,5 +1,4 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfileQuest } from '../../shared/questlog/types.js'
 import type { InboxMessage, InboxPayload } from '../../shared/rewards.js'
 import lettersUrl from '../assets/inbox/letters.jpg'
@@ -161,7 +160,6 @@ function Row({ message, onOpen }: { message: InboxMessage; onOpen: () => void })
         </span>
         {message.kind === 'reward' ? (
           <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-            <span className="num">+{formatNumber(message.experience, locale)} XP</span>
             <Purse coins={message.coins} />
           </span>
         ) : (

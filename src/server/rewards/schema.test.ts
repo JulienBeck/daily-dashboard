@@ -55,6 +55,27 @@ describe('migrate', { timeout: 20_000 }, () => {
     expect((await db.query('select copper, body from player')).rows).toEqual([{ copper: 9400, body: 'male' }])
   })
 
+  it('drops the experience of players, quests and shares but keeps their coins', async () => {
+    const db = emptyDb()
+    await migrate(db, MIGRATIONS.filter((migration) => migration.version <= 8))
+    await db.query(`insert into player (id, name, experience, copper) values ('JIRAUSER1', 'Anna Berg', 450, 9400)`)
+    await db.query(
+      `insert into quest (key, title, web_url, difficulty, experience, copper, completed_at, due_at)
+       values ('PRO-1', 'Quest', 'https://jira.test/browse/PRO-1', 'easy', 450, 9400, now(), now())`,
+    )
+    await db.query(`insert into share (quest_key, player_id, proposed, experience, copper) values ('PRO-1', 'JIRAUSER1', 1, 450, 9400)`)
+
+    expect(await migrate(db)).toEqual([9])
+
+    for (const table of ['player', 'quest', 'share']) {
+      expect(await columns(db, table)).not.toContain('experience')
+      expect(await columns(db, table)).toContain('copper')
+    }
+    expect((await db.query('select copper from player')).rows).toEqual([{ copper: 9400 }])
+    expect((await db.query('select copper from quest')).rows).toEqual([{ copper: 9400 }])
+    expect((await db.query('select copper from share')).rows).toEqual([{ copper: 9400 }])
+  })
+
   it('turns every personal board into a shared one, linked as the only tab of its owner', async () => {
     const db = emptyDb()
     await migrate(db, MIGRATIONS.filter((migration) => migration.version <= 3))

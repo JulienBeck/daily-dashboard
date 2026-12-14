@@ -18,7 +18,6 @@ export interface QuestRecord {
   title: string
   webUrl: string
   difficulty: Difficulty
-  experience: number
   copper: number
   giver: Person | null
   completedAt: Date
@@ -63,8 +62,8 @@ function unique(shares: readonly Weighted[]): Weighted[] {
 export async function recordQuest(db: Db, record: QuestRecord): Promise<boolean> {
   return db.transaction(async (tx) => {
     const inserted = await tx.query(
-      `insert into quest (key, title, web_url, difficulty, experience, copper, giver_id, giver_name, completed_at, due_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `insert into quest (key, title, web_url, difficulty, copper, giver_id, giver_name, completed_at, due_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        on conflict (key) do nothing
        returning key`,
       [
@@ -72,7 +71,6 @@ export async function recordQuest(db: Db, record: QuestRecord): Promise<boolean>
         record.title,
         record.webUrl,
         record.difficulty,
-        record.experience,
         record.copper,
         record.giver?.id ?? null,
         record.giver?.name ?? null,
@@ -104,7 +102,6 @@ interface QuestRow {
   title: string
   web_url: string
   difficulty: Difficulty
-  experience: number
   copper: string | number
   giver_id: string | null
   giver_name: string | null
@@ -128,22 +125,17 @@ export async function distribute(
     if (quest.distributed_at != null) throw new Error(`${key} ist bereits verteilt`)
 
     const weighted = normalise(unique(shares))
-    const experience = split(quest.experience, weighted.map((entry) => entry.share))
     const copper = split(Number(quest.copper), weighted.map((entry) => entry.share))
 
     await tx.query('delete from share where quest_key = $1', [key])
     for (const [index, share] of weighted.entries()) {
       await ensurePlayer(tx, share)
       await tx.query(
-        'insert into share (quest_key, player_id, proposed, experience, copper) values ($1, $2, $3, $4, $5)',
-        [key, share.id, share.share, experience[index], copper[index]],
+        'insert into share (quest_key, player_id, proposed, copper) values ($1, $2, $3, $4)',
+        [key, share.id, share.share, copper[index]],
       )
-      await tx.query('update player set experience = experience + $2, copper = copper + $3 where id = $1', [
-        share.id,
-        experience[index],
-        copper[index],
-      ])
-      if (experience[index]! > 0 || copper[index]! > 0) {
+      await tx.query('update player set copper = copper + $2 where id = $1', [share.id, copper[index]])
+      if (copper[index]! > 0) {
         await tx.query(
           `insert into message (recipient_id, kind, quest_key, created_at) values ($1, 'reward', $2, $3)`,
           [share.id, key, now],
@@ -183,10 +175,9 @@ export async function draft(db: Sql, key: string, me: Person | null): Promise<Re
     id: string
     name: string
     share: number
-    experience: number | null
     copper: string | number | null
   }>(
-    `select p.id, p.name, s.proposed as share, s.experience, s.copper
+    `select p.id, p.name, s.proposed as share, s.copper
      from share s join player p on p.id = s.player_id
      where s.quest_key = $1 order by s.proposed desc, p.name`,
     [key],
@@ -196,7 +187,6 @@ export async function draft(db: Sql, key: string, me: Person | null): Promise<Re
     title: quest.title,
     webUrl: quest.web_url,
     difficulty: quest.difficulty,
-    experience: quest.experience,
     coins: splitCoins(Number(quest.copper)),
     giver: quest.giver_id ? { id: quest.giver_id, name: quest.giver_name ?? quest.giver_id } : null,
     completedAt: iso(quest.completed_at),
@@ -207,7 +197,6 @@ export async function draft(db: Sql, key: string, me: Person | null): Promise<Re
       id: row.id,
       name: row.name,
       share: Number(row.share),
-      experience: row.experience == null ? null : Number(row.experience),
       coins: row.copper == null ? null : splitCoins(Number(row.copper)),
     })),
     mayDistribute: quest.distributed_at == null && me != null && quest.giver_id === me.id,
@@ -226,11 +215,10 @@ export async function inbox(db: Sql, me: Person): Promise<InboxMessage[]> {
     due_at: unknown
     distributed_by: string | null
     giver_name: string | null
-    experience: number | null
     copper: string | number | null
   }>(
     `select m.id, m.kind, m.created_at, m.read_at, m.done_at, q.key, q.title, q.due_at,
-            q.distributed_by, q.giver_name, s.experience, s.copper
+            q.distributed_by, q.giver_name, s.copper
      from message m
      join quest q on q.key = m.quest_key
      left join share s on s.quest_key = q.key and s.player_id = m.recipient_id
@@ -251,7 +239,6 @@ export async function inbox(db: Sql, me: Person): Promise<InboxMessage[]> {
       ? {
           ...base,
           kind: 'reward' as const,
-          experience: Number(row.experience ?? 0),
           coins: splitCoins(Number(row.copper ?? 0)),
           by: row.distributed_by === 'auto' ? null : row.giver_name,
         }
@@ -268,8 +255,8 @@ export async function markRead(db: Sql, me: Person, ids: readonly number[], now:
 }
 
 export async function profile(db: Sql, me: Person, avatar: string | null): Promise<ProfilePayload> {
-  const player = await db.query<{ name: string; experience: string | number; copper: string | number }>(
-    'select name, experience, copper from player where id = $1',
+  const player = await db.query<{ name: string; copper: string | number }>(
+    'select name, copper from player where id = $1',
     [me.id],
   )
   const done = await db.query<{ count: string | number }>(
@@ -284,10 +271,9 @@ export async function profile(db: Sql, me: Person, avatar: string | null): Promi
     web_url: string
     completed_at: unknown
     share: number
-    experience: number
     copper: string | number
   }>(
-    `select q.key, q.title, q.difficulty, q.web_url, q.completed_at, s.proposed as share, s.experience, s.copper
+    `select q.key, q.title, q.difficulty, q.web_url, q.completed_at, s.proposed as share, s.copper
      from share s join quest q on q.key = s.quest_key
      where s.player_id = $1 and q.distributed_at is not null and s.proposed > 0
      order by q.completed_at desc, q.key
@@ -296,12 +282,11 @@ export async function profile(db: Sql, me: Person, avatar: string | null): Promi
   )
   const open = await db.query<{
     key: string
-    experience: number
     copper: string | number
     player_id: string
     share: number
   }>(
-    `select q.key, q.experience, q.copper, s.player_id, s.proposed as share
+    `select q.key, q.copper, s.player_id, s.proposed as share
      from quest q join share s on s.quest_key = q.key
      where q.distributed_at is null
        and q.key in (select quest_key from share where player_id = $1)
@@ -309,13 +294,12 @@ export async function profile(db: Sql, me: Person, avatar: string | null): Promi
     [me.id],
   )
 
-  const pending = { experience: 0, copper: 0, quests: 0 }
+  const pending = { copper: 0, quests: 0 }
   const byQuest = new Map<string, typeof open.rows>()
   for (const entry of open.rows) byQuest.set(entry.key, [...(byQuest.get(entry.key) ?? []), entry])
   for (const rows of byQuest.values()) {
     const index = rows.findIndex((row) => row.player_id === me.id)
     const weights = rows.map((row) => Number(row.share))
-    pending.experience += split(rows[0]!.experience, weights)[index]!
     pending.copper += split(Number(rows[0]!.copper), weights)[index]!
     pending.quests += 1
   }
@@ -324,15 +308,13 @@ export async function profile(db: Sql, me: Person, avatar: string | null): Promi
   return {
     name: row?.name ?? me.name,
     avatar,
-    experience: Number(row?.experience ?? 0),
     coins: splitCoins(Number(row?.copper ?? 0)),
     completed: Number(done.rows[0]?.count ?? 0),
-    pending: { experience: pending.experience, coins: splitCoins(pending.copper), quests: pending.quests },
+    pending: { coins: splitCoins(pending.copper), quests: pending.quests },
     quests: recent.rows.map((entry) => ({
       key: entry.key,
       title: entry.title,
       difficulty: entry.difficulty,
-      experience: Number(entry.experience),
       coins: splitCoins(Number(entry.copper)),
       share: Number(entry.share),
       resolved: iso(entry.completed_at),

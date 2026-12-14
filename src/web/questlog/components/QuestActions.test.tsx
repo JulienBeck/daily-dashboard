@@ -23,7 +23,6 @@ const quest = (over: Partial<Quest> = {}): Quest => ({
   objective: 'Sprich mit Mathias Shaw.',
   description: '',
   labels: [],
-  experience: 1650,
   coins: { gold: 12, silver: 50, copper: 0 },
   webUrl: 'https://jira.test/browse/PRO-42',
   ...over,

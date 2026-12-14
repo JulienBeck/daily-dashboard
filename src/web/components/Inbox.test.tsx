@@ -22,7 +22,6 @@ const reward = (over: Record<string, unknown> = {}): InboxMessage =>
     read: false,
     done: false,
     quest: { key: 'PRO-2', title: 'Caching im Proxy', dueAt: '2026-11-20T17:00:00.000Z' },
-    experience: 338,
     coins: { gold: 0, silver: 70, copper: 50 },
     by: 'Ben Cohn',
     ...over,
@@ -88,7 +87,8 @@ describe('InboxWindow', () => {
 
     const received = screen.getByRole('region', { name: 'Erhalten' })
     expect(within(received).getByRole('button', { name: /Caching/ })).toHaveTextContent('PRO-2 · verteilt von Ben Cohn')
-    expect(within(received).getByRole('button', { name: /Caching/ })).toHaveTextContent('+338 XP')
+    expect(within(received).getByRole('button', { name: /Caching/ })).toHaveTextContent('7050')
+    expect(within(received).getByRole('button', { name: /Caching/ })).not.toHaveTextContent('XP')
     expect(within(received).getByRole('button', { name: /Index/ })).toHaveTextContent('automatisch verteilt')
   })
 
@@ -210,7 +210,6 @@ describe('InboxWindow with the finished quests', () => {
     key: 'PRO-3990',
     title: 'Suche liefert bei Umlauten keine Treffer',
     difficulty: 'deadly' as const,
-    experience: 1650,
     coins: { gold: 0, silver: 94, copper: 0 },
     share: 1,
     resolved: '2026-11-17T10:00:00.000+0100',

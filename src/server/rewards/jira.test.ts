@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Quest } from '../../shared/questlog/types.js'
 import type { JiraConfig } from '../questlog/config.js'
-import { fetchMe, fetchPerson, fetchQuestRecord, searchUsers, USER_LIMIT } from './jira.js'
+import { fetchMe, fetchQuestRecord, searchUsers, USER_LIMIT } from './jira.js'
 
 const jira: JiraConfig = {
   baseUrl: 'https://jira.test',
@@ -36,7 +36,6 @@ const quest = (over: Partial<Quest> = {}): Quest => ({
   objective: '',
   description: '',
   labels: [],
-  experience: 450,
   coins: { gold: 0, silver: 94, copper: 0 },
   webUrl: 'https://jira.test/browse/PRO-1',
   ...over,
@@ -107,7 +106,6 @@ describe('fetchQuestRecord', () => {
       title: 'Index nachts neu bauen',
       webUrl: 'https://jira.test/browse/PRO-1',
       difficulty: 'easy',
-      experience: 450,
       copper: 9400,
       giver: { id: 'JIRAUSER9', name: 'Gerd Geber' },
       completedAt: new Date('2026-11-05T00:00:00.000Z'),
@@ -166,50 +164,3 @@ describe('searchUsers', () => {
   })
 })
 
-describe('fetchPerson', () => {
-  const daniel = { key: 'JIRAUSER4', name: 'D.Dietrich', displayName: 'Daniel Dietrich', emailAddress: 'D.Dietrich@ceyoniq.com' }
-
-  it('takes the one user whose address matches the login, whatever its case', async () => {
-    const { calls, deps, config } = fake(() => [daniel])
-
-    expect(await fetchPerson(config, credentials, deps, 'd.dietrich@ceyoniq.com')).toEqual({
-      id: 'JIRAUSER4',
-      name: 'Daniel Dietrich',
-      avatar: null,
-      ref: { name: 'D.Dietrich' },
-    })
-    expect(calls[0]!.searchParams.get('username')).toBe('d.dietrich@ceyoniq.com')
-  })
-
-  it('falls back to the username when Jira hides the address', async () => {
-    const hidden = { ...daniel, emailAddress: undefined }
-    const { calls, deps, config } = fake((url) => (url.searchParams.get('username') === 'd.dietrich' ? [hidden] : []))
-
-    expect((await fetchPerson(config, credentials, deps, 'D.Dietrich@ceyoniq.com')).id).toBe('JIRAUSER4')
-    expect(calls.map((url) => url.searchParams.get('username'))).toEqual(['D.Dietrich@ceyoniq.com', 'd.dietrich'])
-  })
-
-  it('never settles for a lone hit that only resembles the login', async () => {
-    const { deps, config } = fake(() => [{ key: 'JIRAUSER5', name: 'dirk', displayName: 'D. Dietrich' }])
-
-    await expect(fetchPerson(config, credentials, deps, 'd.dietrich@ceyoniq.com')).rejects.toThrow('kein Benutzer')
-  })
-
-  it('refuses a login that fits two users', async () => {
-    const { deps, config } = fake(() => [daniel, { ...daniel, key: 'JIRAUSER6' }])
-
-    await expect(fetchPerson(config, credentials, deps, 'd.dietrich@ceyoniq.com')).rejects.toThrow('mehrere Benutzer')
-  })
-
-  it('skips deactivated accounts', async () => {
-    const { deps, config } = fake(() => [{ ...daniel, active: false }])
-
-    await expect(fetchPerson(config, credentials, deps, 'd.dietrich@ceyoniq.com')).rejects.toThrow('kein Benutzer')
-  })
-
-  it('names the Cloud account by its accountId', async () => {
-    const { deps, config } = fake(() => [{ accountId: 'acc-7', displayName: 'Daniel', emailAddress: 'd@x.test' }], 'cloud')
-
-    expect((await fetchPerson(config, credentials, deps, 'd@x.test')).ref).toEqual({ accountId: 'acc-7' })
-  })
-})

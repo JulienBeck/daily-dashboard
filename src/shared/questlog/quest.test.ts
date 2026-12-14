@@ -6,7 +6,6 @@ import {
   coinsFor,
   countComplete,
   difficultyOf,
-  experienceOf,
   formatLevel,
   levelOf,
   splitCoins,
@@ -33,7 +32,6 @@ const quest = (over: Partial<Quest>): Quest => ({
   objective: '',
   description: '',
   labels: [],
-  experience: 450,
   coins: { gold: 0, silver: 0, copper: 0 },
   webUrl: 'https://jira/browse/PRO-1',
   ...over,
@@ -80,13 +78,6 @@ describe('stateOf', () => {
   })
 })
 
-describe('experienceOf', () => {
-  it('pays fifteen per level', () => {
-    expect(experienceOf(110)).toBe(1650)
-    expect(experienceOf(null)).toBe(0)
-  })
-})
-
 describe('splitCoins', () => {
   it('breaks copper into gold and silver', () => {
     expect(splitCoins(125000)).toEqual({ gold: 12, silver: 50, copper: 0 })
@@ -128,7 +119,7 @@ describe('coinsFor', () => {
     expect(coinsFor(2, null)).toEqual(coinsFor(2, 'Mittel'))
   })
 
-  it('pays nothing for a quest without an estimate, like the experience', () => {
+  it('pays nothing for a quest without an estimate', () => {
     expect(coinsFor(null, 'Blocker')).toEqual({ gold: 0, silver: 0, copper: 0 })
     expect(coinsFor(0, 'Blocker')).toEqual({ gold: 0, silver: 0, copper: 0 })
   })
@@ -201,13 +192,13 @@ describe('bySeries', () => {
 })
 
 describe('chainReward', () => {
-  const epic = quest({ key: 'PRO-100', points: null, level: null, experience: 0 })
+  const epic = quest({ key: 'PRO-100', points: null, level: null })
 
   it('adds the points of the whole chain up', () => {
     const reward = chainReward(epic, [quest({ points: 11 }), quest({ points: 5 })])
     expect(reward.points).toBe(16)
     expect(reward.level).toBe(160)
-    expect(reward.experience).toBe(2400)
+    expect(reward).not.toHaveProperty('experience')
   })
 
   it('reads an unestimated chain as unestimated, not as worth nothing', () => {

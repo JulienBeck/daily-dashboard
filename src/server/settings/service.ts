@@ -56,12 +56,10 @@ export interface SettingsDeps {
   db: Db | null
   sealer: Sealer | null
   base: DashboardConfig
-  gitlabToken: string
-  jira: JiraCredentials
   warn: (message: string) => void
-  members?: (team: string) => Promise<JiraTeamMember[] | null>
-  teamsOf?: (email: string) => Promise<JiraTeam[] | null>
-  allTeams?: () => Promise<JiraTeam[] | null>
+  members?: (team: string, jira: JiraCredentials) => Promise<JiraTeamMember[] | null>
+  teamsOf?: (email: string, jira: JiraCredentials) => Promise<JiraTeam[] | null>
+  allTeams?: (jira: JiraCredentials) => Promise<JiraTeam[] | null>
 }
 
 interface KnownBoard extends BoardTab {
@@ -73,6 +71,7 @@ export const boardScope = (id: number) => `board:${id}:`
 export const userScope = (email: string) => `user:${email.trim().toLowerCase()}:`
 
 const NOBODY: StoredPerson = { gitlabToken: null, jiraToken: null, quiet: false, prefs: {} }
+export const NO_JIRA: JiraCredentials = { token: '', email: null }
 
 function memo<K, V>(load: (key: K) => Promise<V>) {
   const entries = new Map<K, Promise<V>>()
@@ -92,8 +91,6 @@ export function createSettings({
   db,
   sealer,
   base,
-  gitlabToken,
-  jira,
   warn,
   members = () => Promise.resolve(null),
   teamsOf = () => Promise.resolve(null),
@@ -101,7 +98,7 @@ export function createSettings({
 }: SettingsDeps) {
   const fileBoard: KnownBoard = { id: FILE_BOARD, name: base.boardName, editable: false, config: base }
   const fileTab: BoardTab = { id: FILE_BOARD, name: base.boardName }
-  const shared: BoardContext = { scope: boardScope(FILE_BOARD), board: fileTab, config: base, gitlabToken, jira }
+  const anonymous: BoardContext = { scope: boardScope(FILE_BOARD), board: fileTab, config: base, gitlabToken: '', jira: NO_JIRA }
   const key = (email: string) => email.trim().toLowerCase()
   const people = memo((email: string) => loadPerson(db!, email))
   const links = memo((email: string) => loadLinks(db!, email))
@@ -124,7 +121,7 @@ export function createSettings({
   const open = (sealed: string | null, email: string, what: string): string | null => {
     if (sealed == null) return null
     if (!sealer) {
-      warn(`${what}-Token von ${email} liegt vor, aber SETTINGS_KEY fehlt — es gilt der gemeinsame Token`)
+      warn(`${what}-Token von ${email} liegt vor, aber SETTINGS_KEY fehlt — ohne ihn liest das Board nichts`)
       return null
     }
     try {
@@ -135,9 +132,16 @@ export function createSettings({
     }
   }
 
-  async function teamOf(config: DashboardConfig): Promise<ConfigMember[]> {
-    if (!config.jira.team) return config.team
-    const found = await members(config.jira.team)
+  async function jiraOf(email: string | null): Promise<JiraCredentials> {
+    if (!db || !email) return NO_JIRA
+    const row = await people.get(key(email)).catch(() => null)
+    const token = open(row?.jiraToken ?? null, email, 'Jira')
+    return token ? { token, email } : NO_JIRA
+  }
+
+  async function teamOf(config: DashboardConfig, jira: JiraCredentials): Promise<ConfigMember[]> {
+    if (!config.jira.team || !jira.token) return config.team
+    const found = await members(config.jira.team, jira)
     return found ? withMembers(config.team, found, base.team) : config.team
   }
 
@@ -148,8 +152,9 @@ export function createSettings({
   })
 
   async function ensureTeams(email: string): Promise<string[]> {
-    const teams = db
-      ? await teamsOf(email).catch((error: unknown) => {
+    const jira = await jiraOf(email)
+    const teams = db && jira.token
+      ? await teamsOf(email, jira).catch((error: unknown) => {
           warn(`Jira-Teams von ${email} nicht lesbar: ${String(error)}`)
           return null
         })
@@ -177,10 +182,10 @@ export function createSettings({
 
   async function boardOfTeam(email: string, key: string): Promise<TeamBoard> {
     requireDb()
-    const team = (await allTeams())?.find((entry) => entry.key === key)
+    const team = (await allTeams(await jiraOf(email)))?.find((entry) => entry.key === key)
     if (!team) throw new Error(`Unbekanntes Jira-Team: ${key}`)
     const id = (await openBoards([team], email)).get(key)!
-    return { id, boards: await catalog() }
+    return { id, boards: await catalog(email) }
   }
 
   const ensuring = new Map<string, Promise<string[]>>()
@@ -196,7 +201,8 @@ export function createSettings({
   async function automaticFor(email: string): Promise<number[]> {
     const mine = await teamsFor(email)
     const boards = await all()
-    const teams = await Promise.all(boards.map((board) => teamOf(board.config)))
+    const jira = await jiraOf(email)
+    const teams = await Promise.all(boards.map((board) => teamOf(board.config, jira)))
     const inJira = (board: KnownBoard) => board.config.jira.team != null && mine.includes(board.config.jira.team)
     const replaced = (board: KnownBoard) => board.id === FILE_BOARD && mine.length > 0 && !inJira(board)
     return boards
@@ -225,22 +231,23 @@ export function createSettings({
   }
 
   async function contextFor(email: string | null, requested: number | null = null): Promise<BoardContext> {
-    if (!db || !email) return { ...shared, config: await shown({ ...base, team: await teamOf(base) }) }
+    if (!db || !email) return { ...anonymous, config: await shown(base) }
     const loaded = await Promise.all([people.get(key(email)), chosen(email, requested)]).catch((error: unknown) => {
       warn(`Einstellungen von ${email} nicht lesbar: ${String(error)}`)
       return null
     })
-    if (!loaded) return shared
+    if (!loaded) return anonymous
     const [row, board] = loaded
-    const personalGitlab = open(row?.gitlabToken ?? null, email, 'GitLab')
-    const personalJira = open(row?.jiraToken ?? null, email, 'Jira')
-    const config = { ...board.config, team: await teamOf(board.config) }
+    const gitlabToken = open(row?.gitlabToken ?? null, email, 'GitLab') ?? ''
+    const jiraToken = open(row?.jiraToken ?? null, email, 'Jira')
+    const jira = jiraToken ? { token: jiraToken, email } : NO_JIRA
+    const config = { ...board.config, team: await teamOf(board.config, jira) }
     return {
-      scope: personalGitlab || personalJira ? `${boardScope(board.id)}${userScope(email)}` : boardScope(board.id),
+      scope: `${boardScope(board.id)}${userScope(email)}`,
       board: { id: board.id, name: board.name },
-      config: await shown(personalGitlab ? readAs(config, email) : config),
-      gitlabToken: personalGitlab ?? gitlabToken,
-      jira: personalJira ? { token: personalJira, email } : jira,
+      config: await shown(gitlabToken ? readAs(config, email) : config),
+      gitlabToken,
+      jira,
     }
   }
 
@@ -254,13 +261,14 @@ export function createSettings({
       .map((board) => ({ id: board.id, name: board.name }))
   }
 
-  async function usersOf(): Promise<Map<number, Set<string>>> {
+  async function usersOf(email: string | null): Promise<Map<number, Set<string>>> {
     const boards = await all()
+    const jira = await jiraOf(email)
     const rows = db ? await loadAllLinks(db) : []
     const users = new Map<number, Set<string>>()
     for (const board of boards) {
       const hidden = new Set(rows.filter((row) => row.boardId === board.id && row.hidden).map((row) => row.email))
-      const team = (await teamOf(board.config))
+      const team = (await teamOf(board.config, jira))
         .map((member) => member.email?.trim().toLowerCase())
         .filter((email): email is string => Boolean(email) && ![...hidden].some((gone) => isViewer(email!, gone)))
       const linked = rows.filter((row) => row.boardId === board.id && row.manual && !row.hidden).map((row) => row.email)
@@ -269,8 +277,8 @@ export function createSettings({
     return users
   }
 
-  async function catalog(): Promise<BoardSummary[]> {
-    const [boards, users] = await Promise.all([all(), usersOf()])
+  async function catalog(email: string | null): Promise<BoardSummary[]> {
+    const [boards, users] = await Promise.all([all(), usersOf(email)])
     return boards.map((board) => ({
       id: board.id,
       name: board.name,
@@ -289,14 +297,14 @@ export function createSettings({
       canStoreTokens: canSave && sealer != null,
       tokens: { gitlab: row?.gitlabToken != null, jira: row?.jiraToken != null },
       quiet: row?.quiet ?? false,
-      boards: await catalog(),
+      boards: await catalog(email),
       linked: visible.tabs,
       automatic: visible.automatic,
     }
   }
 
   async function board(email: string | null, id: number): Promise<BoardView> {
-    const summary = (await catalog()).find((entry) => entry.id === id)
+    const summary = (await catalog(email)).find((entry) => entry.id === id)
     const known = await find(id)
     if (!summary || !known) throw new Error(`Unbekanntes Board: ${id}`)
     return { ...summary, settings: settingsOf(known.config, email != null) }
@@ -322,7 +330,7 @@ export function createSettings({
       quiet?: unknown
       tokens?: { gitlab?: unknown; jira?: unknown }
     }
-    const known = await catalog()
+    const known = await catalog(email)
     const wanted = parseLinks(input.links ?? [])
     const unknown = wanted.find((id) => !known.some((entry) => entry.id === id))
     if (unknown != null) throw new Error(`Unbekanntes Board in den Reitern: ${unknown}`)
@@ -395,7 +403,7 @@ export function createSettings({
     const store = requireDb()
     if (id === FILE_BOARD) throw new Error('Die Vorgabe kommt aus der Konfiguration und lässt sich nicht löschen')
     if (!(await find(id))) throw new Error(`Unbekanntes Board: ${id}`)
-    const others = [...((await usersOf()).get(id) ?? [])].filter((user) => !isViewer(user, email)).length
+    const others = [...((await usersOf(email)).get(id) ?? [])].filter((user) => !isViewer(user, email)).length
     if (others > 0) throw new Error(`Das Board steht noch bei ${others} weiteren Personen als Reiter`)
     await deleteBoard(store, id)
     stored.clear()

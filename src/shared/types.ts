@@ -95,7 +95,7 @@ export interface TeamMember {
   away: string | null
   /** GitLab username; null means no commits are fetched for this member. */
   gitlabUser: string | null
-  /** true for the one member the GITLAB_TOKEN belongs to. */
+  /** true for the member whose personal GitLab token reads the board. */
   self: boolean
   /** Filled by the proxy, not by the config file. */
   avatar: string | null

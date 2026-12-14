@@ -23,7 +23,6 @@ const quest = (over: Partial<Quest> = {}): Quest => ({
   objective: 'Sprich mit Mathias Shaw.',
   description: 'Die Allianz braucht dich.',
   labels: ['allianz'],
-  experience: 1650,
   coins: { gold: 12, silver: 50, copper: 0 },
   webUrl: 'https://jira.test/browse/PRO-42',
   ...over,
@@ -45,20 +44,28 @@ describe('QuestDetail', () => {
     expect(screen.getByText('Produkt')).toBeInTheDocument()
   })
 
-  it('shows the experience in German thousands separators', () => {
+  it('shows the story points beside the coins, without experience', () => {
     render(<QuestDetail quest={quest()} />)
-    expect(screen.getByText('1.650')).toBeInTheDocument()
+    expect(screen.getByText('Story Points').closest('div')).toHaveTextContent(/^Story Points11$/)
+    expect(screen.queryByText('Erfahrung')).not.toBeInTheDocument()
   })
 
-  it('groups the experience the way the language does', () => {
+  it('writes half a story point the way the language does', () => {
+    const { unmount } = render(<QuestDetail quest={quest({ points: 0.5 })} />)
+    expect(screen.getByText('0,5')).toBeInTheDocument()
+    unmount()
+
     render(
       <StringsContext value={en}>
-        <QuestDetail quest={quest()} />
+        <QuestDetail quest={quest({ points: 0.5 })} />
       </StringsContext>,
     )
-    // 1.650 in German, 1,650 in English - the separator is not decoration.
-    expect(screen.getByText('1,650')).toBeInTheDocument()
-    expect(screen.queryByText('1.650')).not.toBeInTheDocument()
+    expect(screen.getByText('0.5')).toBeInTheDocument()
+  })
+
+  it('leaves the story points out without an estimate', () => {
+    render(<QuestDetail quest={quest({ points: null })} />)
+    expect(screen.queryByText('Story Points')).not.toBeInTheDocument()
   })
 
   it('counts out the purse', () => {
@@ -104,11 +111,6 @@ describe('QuestDetail', () => {
   it('marks a quest nobody has taken yet', () => {
     render(<QuestDetail quest={quest({ assignee: null })} />)
     expect(screen.getByText('noch frei')).toBeInTheDocument()
-  })
-
-  it('counts a single story point in the singular', () => {
-    render(<QuestDetail quest={quest({ points: 1 })} />)
-    expect(screen.getByText('1 Story Point')).toBeInTheDocument()
   })
 
   it('names an unknown reporter rather than leaving the seal blank', () => {

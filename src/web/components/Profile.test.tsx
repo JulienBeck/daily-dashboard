@@ -17,16 +17,14 @@ beforeEach(() => {
 const profile = (over: Partial<ProfilePayload> = {}): ProfilePayload => ({
   name: 'Anna Berg',
   avatar: '/api/avatar?url=x',
-  experience: 18450,
   coins: { gold: 12, silver: 37, copper: 40 },
   completed: 41,
-  pending: { experience: 0, coins: { gold: 0, silver: 0, copper: 0 }, quests: 0 },
+  pending: { coins: { gold: 0, silver: 0, copper: 0 }, quests: 0 },
   quests: [
     {
       key: 'PRO-3990',
       title: 'Suche liefert bei Umlauten keine Treffer',
       difficulty: 'deadly',
-      experience: 1650,
       coins: { gold: 0, silver: 94, copper: 0 },
       share: 1,
       resolved: '2026-11-17T10:00:00.000+0100',
@@ -96,25 +94,23 @@ describe('ProfileButton', () => {
 })
 
 describe('ProfileWindow', () => {
-  it('names level and finished quests under the name, without separate number blocks', () => {
+  it('names the finished quests under the name, without a level or separate number blocks', () => {
     windowWith(profile())
 
     const dialog = screen.getByRole('dialog', { name: 'Profil' })
     expect(within(dialog).getByRole('heading', { name: 'Anna Berg' })).toBeInTheDocument()
-    expect(within(dialog).getByText(/Stufe 10 · 41/)).toHaveTextContent('Stufe 10 · 41 Quests erledigt')
+    expect(within(dialog).getByText(/41 Quests/)).toHaveTextContent(/^41 Quests erledigt$/)
+    expect(within(dialog).queryByText(/Stufe/)).not.toBeInTheDocument()
     expect(within(dialog).queryByText('Erfahrung')).not.toBeInTheDocument()
     expect(within(dialog).queryByText('Quests erledigt')).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('Geldbeutel')).toHaveTextContent('123740')
   })
 
-  it('shows the experience as a bar towards the next level', () => {
+  it('shows no experience bar and no XP', () => {
     windowWith(profile())
 
-    const bar = screen.getByRole('meter', { name: 'Erfahrung, Stufe 10' })
-    expect(bar).toHaveAttribute('aria-valuenow', '450')
-    expect(bar).toHaveAttribute('aria-valuemax', '3250')
-    expect(bar).toHaveTextContent('XP 450 / 3.250')
-    expect(bar.closest('.col-span-2')).not.toBeNull()
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Profil' })).not.toHaveTextContent('XP')
   })
 
   it('leaves the finished quests to the inbox', () => {
@@ -124,27 +120,23 @@ describe('ProfileWindow', () => {
     expect(screen.queryByRole('link', { name: /Suche liefert bei Umlauten/ })).not.toBeInTheDocument()
   })
 
-  it('keeps what the giver still has to distribute in the bar and its tooltip, not in a block of its own', () => {
-    windowWith(profile({ pending: { experience: 225, coins: { gold: 0, silver: 47, copper: 0 }, quests: 2 } }))
-    expect(screen.queryByText(/Ausstehend/)).not.toBeInTheDocument()
+  it('names the coins the giver still has to distribute under the finished quests', () => {
+    windowWith(profile({ pending: { coins: { gold: 0, silver: 47, copper: 0 }, quests: 2 } }))
 
-    fireEvent.mouseEnter(screen.getByRole('meter'))
-
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Ausstehend: 225 XP · 47 aus 2 Quests')
+    expect(screen.getByText(/Ausstehend/)).toHaveTextContent('Ausstehend: 47 aus 2 Quests')
+    expect(within(screen.getByText(/Ausstehend/)).getByRole('img', { name: 'Silber' })).toBeInTheDocument()
   })
 
   it('says nothing about pending rewards when there are none', () => {
     windowWith(profile())
 
-    fireEvent.mouseEnter(screen.getByRole('meter'))
-
-    expect(screen.getByRole('tooltip')).not.toHaveTextContent('Ausstehend')
+    expect(screen.queryByText(/Ausstehend/)).not.toBeInTheDocument()
   })
 
   it('uses the singular for a single quest', () => {
     windowWith(profile({ completed: 1, quests: [] }))
 
-    expect(screen.getByText(/Stufe 10 · 1/)).toHaveTextContent('Stufe 10 · 1 Quest erledigt')
+    expect(screen.getByText(/1 Quest/)).toHaveTextContent(/^1 Quest erledigt$/)
   })
 
   it('keeps what the player owns but does not wear in the inventory', async () => {
@@ -189,7 +181,7 @@ describe('ProfileWindow', () => {
     expect(within(bag).getByRole('button', { name: 'Wool Hood anlegen' })).toBeInTheDocument()
   })
 
-  it('shows the base stats of the level, with what the worn items add in green', async () => {
+  it('shows the same base stats for everybody, with what the worn items add in green', async () => {
     vi.mocked(api.getEquipment).mockResolvedValue({
       body: 'male',
       items: [
@@ -201,9 +193,9 @@ describe('ProfileWindow', () => {
 
     const stats = screen.getByRole('region', { name: 'Attribute' })
     const row = (stat: string) => stats.querySelector(`[data-stat="${stat}"]`) as HTMLElement
-    await waitFor(() => expect(row('intellect')).toHaveTextContent('Intellect19+1'))
+    await waitFor(() => expect(row('intellect')).toHaveTextContent('Intellect10+1'))
     expect(within(row('intellect')).getByText('+1')).toHaveStyle({ color: '#4fbf4f' })
-    expect(row('agility')).toHaveTextContent(/^Agility19$/)
+    expect(row('agility')).toHaveTextContent(/^Agility10$/)
     expect(row('spirit')).toHaveAttribute('title', 'Increases health and mana regeneration out of combat.')
   })
 
@@ -310,10 +302,10 @@ describe('ProfileWindow layout', () => {
     expect(screen.getByRole('heading', { name: 'Anna Berg' }).closest('.relative')).not.toBeNull()
   })
 
-  it('caps the row of both columns at the window height and keeps a row for the bar below', () => {
+  it('caps the row of both columns at the window height, without a row for a bar below', () => {
     windowWith(profile())
 
-    expect(screen.getByRole('dialog').className).toContain('grid-rows-[minmax(0,1fr)_auto]')
+    expect(screen.getByRole('dialog').className).toContain('grid-rows-[minmax(0,1fr)]')
   })
 
   it('puts the inventory at the bottom of its column', () => {
@@ -405,7 +397,7 @@ describe('ProfileWindow login', () => {
 })
 
 describe('ProfileWindow in English', () => {
-  it('writes level, quests, login, bag and stats in English', async () => {
+  it('writes quests, login, bag and stats in English', async () => {
     vi.mocked(api.getEquipment).mockResolvedValue({
       body: 'male',
       items: [
@@ -425,7 +417,7 @@ describe('ProfileWindow in English', () => {
       ),
     )
 
-    expect(screen.getByText(/^Level/)).toHaveTextContent('Level 10 · 1,041 quests completed')
+    expect(screen.getByText(/quests completed/)).toHaveTextContent(/^1,041 quests completed$/)
     expect(screen.getByText(/Signed in as/)).toHaveTextContent('Signed in as gast (not in the team) · Sign out')
     expect(screen.getByRole('img', { name: "Anna Berg's character" })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Attributes' })).toBeInTheDocument()

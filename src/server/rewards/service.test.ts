@@ -48,7 +48,6 @@ const quest = (key: string, state: Quest['state'] = 'complete'): Quest => ({
   objective: '',
   description: '',
   labels: [],
-  experience: 450,
   coins: { gold: 0, silver: 94, copper: 0 },
   webUrl: `https://jira.test/browse/${key}`,
 })
@@ -81,15 +80,21 @@ beforeEach(async () => {
   await db.query('truncate inventory, message, share, quest, player, setting restart identity cascade')
 })
 
+const me = { viewer: { email: 'me@x.test', name: 'Me', member: null }, jira: { token: 't', email: 'me@x.test' } }
+const gerd = { viewer: { email: 'gerd@x.test', name: 'Gerd', member: 'Gerd' }, jira: { token: 't-gerd', email: 'gerd@x.test' } }
+
 function setup(over: { me?: object; resolved?: string; sprint?: SprintWindow | null } = {}) {
   const clock = { now: new Date('2026-11-12T09:00:00.000Z') }
   const calls: URL[] = []
+  const tokens: string[] = []
   const state = { me: over.me ?? giver }
-  const fetch = (async (input: string | URL | Request) => {
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
     calls.push(url)
+    const auth = new Headers(init?.headers).get('authorization') ?? ''
+    tokens.push(`${url.pathname} ${auth}`)
     const json = (body: unknown) => new Response(JSON.stringify(body))
-    if (url.pathname.endsWith('/myself')) return json(state.me)
+    if (url.pathname.endsWith('/myself')) return json(auth === 'Bearer t-gerd' ? giver : state.me)
     if (url.pathname.startsWith('/rest/api/2/issue/')) {
       return json({
         key: url.pathname.split('/').pop(),
@@ -109,13 +114,12 @@ function setup(over: { me?: object; resolved?: string; sprint?: SprintWindow | n
   const rewards = createRewards({
     db,
     jira,
-    credentials: { token: 't', email: null },
     deps: { fetch, now: () => clock.now },
     sprint: async () => (over.sprint === undefined ? sprint : over.sprint),
-    people: createPeople(jira, { token: 't', email: null }, { fetch, now: () => clock.now }),
+    people: createPeople(jira, { fetch, now: () => clock.now }),
   })
   const issueCalls = () => calls.filter((url) => url.pathname.startsWith('/rest/api/2/issue/'))
-  return { rewards, calls, issueCalls, clock, state }
+  return { rewards, calls, tokens, issueCalls, clock, state }
 }
 
 describe('questOn', () => {
@@ -168,7 +172,7 @@ describe('parseIds', () => {
 describe('reward guards', () => {
   it('stamps each quest of a page with the state of its reward', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     const stamped = await rewards.stamp(page([quest('PRO-1'), quest('PRO-2', 'active')]))
 
@@ -183,15 +187,15 @@ describe('reward guards', () => {
 
   it('refuses a second hand-in while the giver has not distributed yet', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     await expect(rewards.assertHandable('PRO-1')).rejects.toThrow('PRO-1 ist schon abgegeben, die Belohnung')
   })
 
   it('refuses a second hand-in once the reward is paid', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
-    await rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna Berg', share: 1 }], null)
+    await rewards.handIn(quest('PRO-1'), me.jira)
+    await rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna Berg', share: 1 }], me)
 
     await expect(rewards.assertHandable('PRO-1')).rejects.toThrow('PRO-1 ist schon abgegeben und belohnt')
     await expect(rewards.assertAbandonable('PRO-1')).rejects.toThrow('PRO-1 ist schon belohnt')
@@ -199,43 +203,51 @@ describe('reward guards', () => {
 
   it('lets a quest go whose reward still waits', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     await expect(rewards.assertAbandonable('PRO-1')).resolves.toBeUndefined()
   })
 
   it('forgets the reward of an abandoned quest and files it again on the next hand-in', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     await rewards.withdraw('PRO-1')
     expect((await rewards.stamp(page([quest('PRO-1')]))).rewards).toEqual({})
 
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
     expect((await rewards.stamp(page([quest('PRO-1')]))).rewards).toEqual({ 'PRO-1': 'pending' })
   })
 
 })
 
 describe('handIn', () => {
+  it('reads the changelog with the token of whoever hands the quest in', async () => {
+    const { rewards, tokens } = setup()
+
+    await rewards.handIn(quest('PRO-1'), gerd.jira)
+
+    expect(tokens.filter((call) => call.startsWith('/rest/api/2/issue/'))).toEqual(['/rest/api/2/issue/PRO-1 Bearer t-gerd'])
+  })
+
   it('files the handed in quest for everybody who worked on it and asks the giver to distribute', async () => {
     const { rewards, issueCalls } = setup()
 
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     expect(issueCalls().map((url) => url.pathname)).toEqual(['/rest/api/2/issue/PRO-1'])
-    const draft = await rewards.draft('PRO-1', null)
+    const draft = await rewards.draft('PRO-1', me)
     expect(draft).toMatchObject({ dueAt: sprint.end, mayDistribute: true, giver: { id: 'JIRAUSER9' } })
     expect(draft.shares.map(({ id, share }) => ({ id, share }))).toEqual([{ id: 'JIRAUSER1', share: 1 }])
-    expect((await rewards.inbox(null)).messages.map((message) => message.kind)).toEqual(['distribute'])
+    expect((await rewards.inbox(me)).messages.map((message) => message.kind)).toEqual(['distribute'])
   })
 
   it('gives two weeks without a running sprint', async () => {
     const { rewards, clock } = setup({ sprint: null })
 
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
-    expect((await rewards.draft('PRO-1', null)).dueAt).toBe(dueDate(null, clock.now).toISOString())
+    expect((await rewards.draft('PRO-1', me)).dueAt).toBe(dueDate(null, clock.now).toISOString())
   })
 })
 
@@ -251,35 +263,35 @@ describe('sync', () => {
 
   it('distributes overdue quests by the proposal', async () => {
     const { rewards, clock } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     clock.now = new Date('2026-11-21T00:00:00.000Z')
     await rewards.sync(true)
 
-    expect((await rewards.draft('PRO-1', null)).distributedBy).toBe('auto')
+    expect((await rewards.draft('PRO-1', me)).distributedBy).toBe('auto')
   })
 
   it('syncs at most once a minute unless forced', async () => {
     const { rewards, clock } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
     const due = new Date(sprint.end!).getTime()
 
     clock.now = new Date(due - 10_000)
     await rewards.sync()
     clock.now = new Date(due + 10_000)
     await rewards.sync()
-    expect((await rewards.draft('PRO-1', null)).distributedAt).toBeNull()
+    expect((await rewards.draft('PRO-1', me)).distributedAt).toBeNull()
 
     clock.now = new Date(due + SYNC_SECONDS * 1000)
     await rewards.sync()
-    expect((await rewards.draft('PRO-1', null)).distributedAt).not.toBeNull()
+    expect((await rewards.draft('PRO-1', me)).distributedAt).not.toBeNull()
   })
 })
 
 describe('distribute', () => {
   it('lets the giver split the reward', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     const result = await rewards.distribute(
       'PRO-1',
@@ -287,44 +299,43 @@ describe('distribute', () => {
         { id: 'JIRAUSER1', name: 'Anna Berg', share: 1 },
         { id: 'JIRAUSER2', name: 'Ben Cohn', share: 1 },
       ],
-      null,
+      me,
     )
 
     expect(result.distributedBy).toBe('JIRAUSER9')
-    expect(result.shares.map(({ id, experience }) => ({ id, experience }))).toEqual([
-      { id: 'JIRAUSER1', experience: 225 },
-      { id: 'JIRAUSER2', experience: 225 },
+    expect(result.shares.map(({ id, coins }) => ({ id, coins }))).toEqual([
+      { id: 'JIRAUSER1', coins: { gold: 0, silver: 47, copper: 0 } },
+      { id: 'JIRAUSER2', coins: { gold: 0, silver: 47, copper: 0 } },
     ])
   })
 
-  it('lets the signed-in giver distribute although the token belongs to someone else', async () => {
+  it('lets the giver distribute with their own token, apart from whoever handed the quest in', async () => {
     const { rewards } = setup({ me: anna })
-    await rewards.handIn(quest('PRO-1'))
-    const gerd = { email: 'gerd@x.test', name: 'Gerd', member: 'Gerd' }
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
     const result = await rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], gerd)
 
     expect(result.distributedBy).toBe('JIRAUSER9')
     expect((await rewards.inbox(gerd)).me).toEqual({ id: 'JIRAUSER9', name: 'Gerd Geber' })
-    expect((await rewards.inbox(null)).me.id).toBe('JIRAUSER1')
+    expect((await rewards.inbox(me)).me.id).toBe('JIRAUSER1')
   })
 
   it('refuses anybody but the giver', async () => {
     const { rewards } = setup({ me: anna })
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
-    await expect(rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], null)).rejects.toThrow(
+    await expect(rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], me)).rejects.toThrow(
       'Nur Gerd Geber verteilt PRO-1',
     )
   })
 
   it('refuses a second distribution and an empty one', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
-    await expect(rewards.distribute('PRO-1', [], null)).rejects.toThrow('Niemand zum Verteilen')
-    await rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], null)
-    await expect(rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], null)).rejects.toThrow(
+    await expect(rewards.distribute('PRO-1', [], me)).rejects.toThrow('Niemand zum Verteilen')
+    await rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], me)
+    await expect(rewards.distribute('PRO-1', [{ id: 'JIRAUSER1', name: 'Anna', share: 1 }], me)).rejects.toThrow(
       'bereits verteilt',
     )
   })
@@ -332,7 +343,7 @@ describe('distribute', () => {
   it('refuses a quest it never filed', async () => {
     const { rewards } = setup()
 
-    await expect(rewards.distribute('PRO-9', [{ id: 'a', name: 'a', share: 1 }], null)).rejects.toThrow(
+    await expect(rewards.distribute('PRO-9', [{ id: 'a', name: 'a', share: 1 }], me)).rejects.toThrow(
       'Keine Belohnung zu PRO-9',
     )
   })
@@ -342,32 +353,33 @@ describe('profile', () => {
   it('opens without searching Jira for old quests', async () => {
     const { rewards, calls } = setup({ me: anna })
 
-    const result = await rewards.profile(null)
+    const result = await rewards.profile(me)
 
     expect(calls.filter((url) => url.pathname.endsWith('/search'))).toEqual([])
-    expect(result).toMatchObject({ experience: 0, completed: 0, pending: { quests: 0 } })
+    expect(result).toMatchObject({ completed: 0, pending: { quests: 0 } })
+    expect(result).not.toHaveProperty('experience')
   })
 
   it('shows what is waiting for the giver as pending', async () => {
     const { rewards } = setup({ me: anna })
-    await rewards.handIn(quest('PRO-1'))
+    await rewards.handIn(quest('PRO-1'), me.jira)
 
-    const result = await rewards.profile(null)
+    const result = await rewards.profile(me)
 
-    expect(result).toMatchObject({ name: 'Anna Berg', pending: { experience: 450, quests: 1 }, experience: 0 })
+    expect(result).toMatchObject({ name: 'Anna Berg', pending: { coins: { gold: 0, silver: 94, copper: 0 }, quests: 1 } })
   })
 })
 
 describe('inbox', () => {
   it('names the reader and marks messages read', async () => {
     const { rewards } = setup()
-    await rewards.handIn(quest('PRO-1'))
-    const before = await rewards.inbox(null)
+    await rewards.handIn(quest('PRO-1'), me.jira)
+    const before = await rewards.inbox(me)
 
-    await rewards.markRead(before.messages.map((message) => message.id), null)
+    await rewards.markRead(before.messages.map((message) => message.id), me)
 
     expect(before.me).toEqual({ id: 'JIRAUSER9', name: 'Gerd Geber' })
-    expect((await rewards.inbox(null)).messages.map((message) => message.read)).toEqual([true])
+    expect((await rewards.inbox(me)).messages.map((message) => message.read)).toEqual([true])
   })
 })
 
@@ -375,7 +387,7 @@ describe('users', () => {
   it('finds Jira users for the dialog', async () => {
     const { rewards } = setup()
 
-    expect(await rewards.users('anna')).toEqual([{ id: 'JIRAUSER1', name: 'Anna Berg' }])
+    expect(await rewards.users('anna', me.jira)).toEqual([{ id: 'JIRAUSER1', name: 'Anna Berg' }])
   })
 })
 
@@ -400,7 +412,7 @@ describe('equipment', () => {
   it('dresses the player in the starter kit on first sight', async () => {
     const { rewards } = setup({ me: anna })
 
-    const result = await rewards.equipment(null)
+    const result = await rewards.equipment(me)
 
     expect(result.items.filter((item) => item.equipped).map((item) => item.id)).toContain('wool-hood')
     expect(result.items.find((item) => item.id === 'iron-helm')).toEqual({ id: 'iron-helm', equipped: false })
@@ -409,7 +421,7 @@ describe('equipment', () => {
   it('swaps an item in its slot', async () => {
     const { rewards } = setup({ me: anna })
 
-    const result = await rewards.equip('iron-helm', true, null)
+    const result = await rewards.equip('iron-helm', true, me)
 
     expect(result.items.find((item) => item.id === 'iron-helm')?.equipped).toBe(true)
     expect(result.items.find((item) => item.id === 'wool-hood')?.equipped).toBe(false)
@@ -418,15 +430,15 @@ describe('equipment', () => {
   it('starts every player as a man and remembers another body type', async () => {
     const { rewards } = setup({ me: anna })
 
-    expect((await rewards.equipment(null)).body).toBe('male')
-    expect((await rewards.chooseBody('female', null)).body).toBe('female')
-    expect((await rewards.equipment(null)).body).toBe('female')
-    expect((await rewards.equip('iron-helm', true, null)).body).toBe('female')
+    expect((await rewards.equipment(me)).body).toBe('male')
+    expect((await rewards.chooseBody('female', me)).body).toBe('female')
+    expect((await rewards.equipment(me)).body).toBe('female')
+    expect((await rewards.equip('iron-helm', true, me)).body).toBe('female')
   })
 
   it('refuses an item that does not exist', async () => {
     const { rewards } = setup({ me: anna })
 
-    await expect(rewards.equip('golden-crown', true, null)).rejects.toThrow('Unbekannter Gegenstand: golden-crown')
+    await expect(rewards.equip('golden-crown', true, me)).rejects.toThrow('Unbekannter Gegenstand: golden-crown')
   })
 })

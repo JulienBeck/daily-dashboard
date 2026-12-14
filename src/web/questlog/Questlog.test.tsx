@@ -28,7 +28,6 @@ const quest = (over: Partial<Quest>): Quest => ({
   objective: 'Sprich mit Mathias Shaw.',
   description: '',
   labels: [],
-  experience: 1650,
   coins: { gold: 12, silver: 50, copper: 0 },
   webUrl: 'https://jira.test/browse/PRO-1',
   ...over,
@@ -104,7 +103,7 @@ describe('Questlog in English', () => {
 
     expect(await screen.findByText('Quest giver')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Rewards' })).toBeInTheDocument()
-    expect(screen.getByText('Experience')).toBeInTheDocument()
+    expect(screen.getByText('Story points', { selector: 'dt' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Accept quest' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Abandon quest' })).toBeInTheDocument()
   })
@@ -297,11 +296,11 @@ describe('Questlog', () => {
         (coin) => `${coin.textContent} ${coin.querySelector('svg')!.getAttribute('aria-label')}`,
       )
 
-    expect(preview()).toHaveTextContent('Belohnung:0 XP')
+    expect(preview()).toHaveTextContent(/^Belohnung:0$/)
     expect(coins()).toEqual(['0 Kupfer'])
 
     await userEvent.type(screen.getByLabelText('Story Points'), '3')
-    expect(preview()).toHaveTextContent('450 XP')
+    expect(preview()).not.toHaveTextContent('XP')
     expect(coins()).toEqual(['90 Silber'])
 
     await userEvent.selectOptions(screen.getByLabelText('Priorität'), 'Kritisch')

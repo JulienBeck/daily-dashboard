@@ -1,5 +1,5 @@
 ---
-status: superseded by [0003](0003-boards-gemeinsam-mit-reitern-je-person.md)   # board part only; sealed tokens still apply
+status: superseded by [0003](0003-boards-gemeinsam-mit-reitern-je-person.md) and [0007](0007-nur-persoenliche-tokens-kein-gemeinsamer-token.md)   # 0003: boards; 0007: shared-token fallback; sealing still applies
 date: 2026-12-09
 ---
 # Einstellungen je Person in Postgres, persönliche Tokens AES-GCM-versiegelt

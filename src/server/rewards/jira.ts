@@ -1,6 +1,6 @@
 import type { Quest } from '../../shared/questlog/types.js'
 import type { Person } from '../../shared/rewards.js'
-import { avatarUrl, userSearchPath } from '../jira.js'
+import { avatarUrl } from '../jira.js'
 import type { JiraConfig } from '../questlog/config.js'
 import { apiPath, call, detectFlavor, type JiraCredentials, type JiraDeps } from '../questlog/jira.js'
 import {
@@ -39,31 +39,6 @@ export async function fetchMe(config: JiraConfig, credentials: JiraCredentials, 
   return me
 }
 
-const lower = (value: string | undefined) => (value ?? '').trim().toLowerCase()
-
-export async function fetchPerson(
-  config: JiraConfig,
-  credentials: JiraCredentials,
-  deps: JiraDeps,
-  email: string,
-): Promise<Me> {
-  const flavor = await detectFlavor(config, deps)
-  const wanted = lower(email)
-  const local = wanted.split('@')[0] ?? ''
-  for (const query of [...new Set([email.trim(), local])].filter(Boolean)) {
-    const found = await call<JiraPerson[]>(config, credentials, flavor, deps, userSearchPath(flavor, query)).catch(
-      () => [],
-    )
-    const hits = (Array.isArray(found) ? found : []).filter(
-      (user) => user.active !== false && (lower(user.emailAddress) === wanted || lower(user.name) === local),
-    )
-    if (hits.length > 1) throw new Error(`Jira: ${email} passt auf mehrere Benutzer`)
-    const me = hits.length === 1 ? meOf(hits[0]!, config.baseUrl) : null
-    if (me) return me
-  }
-  throw new Error(`Jira: kein Benutzer zu ${email}`)
-}
-
 interface IssueWithChangelog {
   key: string
   fields?: {
@@ -98,7 +73,6 @@ export async function fetchQuestRecord(
     title: quest.title,
     webUrl: quest.webUrl,
     difficulty: quest.difficulty,
-    experience: quest.experience,
     copper: toCopper(quest.coins),
     giver: personOf(issue.fields?.reporter),
     completedAt: new Date(resolved),

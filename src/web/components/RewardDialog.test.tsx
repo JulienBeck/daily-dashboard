@@ -12,7 +12,6 @@ const draft = (over: Partial<RewardDraft> = {}): RewardDraft => ({
   title: 'Export als PDF bricht ab',
   webUrl: 'https://jira.test/browse/PRO-1',
   difficulty: 'difficult',
-  experience: 1200,
   coins: { gold: 5, silver: 0, copper: 0 },
   giver: { id: 'u0', name: 'Anna Berg' },
   completedAt: '2026-11-11T09:00:00.000Z',
@@ -21,8 +20,8 @@ const draft = (over: Partial<RewardDraft> = {}): RewardDraft => ({
   distributedBy: null,
   mayDistribute: true,
   shares: [
-    { id: 'u1', name: 'Ben Cohn', share: 0.7, experience: null, coins: null },
-    { id: 'u3', name: 'Dirk Elm', share: 0.3, experience: null, coins: null },
+    { id: 'u1', name: 'Ben Cohn', share: 0.7, coins: null },
+    { id: 'u3', name: 'Dirk Elm', share: 0.3, coins: null },
   ],
   ...over,
 })
@@ -54,8 +53,8 @@ describe('weightsOf', () => {
 describe('preview', () => {
   it('computes every part exactly as the server will', () => {
     expect(preview(draft(), [{ id: 'a', name: 'A', share: 1 }, { id: 'b', name: 'B', share: 2 }])).toEqual([
-      { id: 'a', name: 'A', share: 1, part: 1 / 3, experience: 400, coins: { gold: 1, silver: 66, copper: 67 } },
-      { id: 'b', name: 'B', share: 2, part: 2 / 3, experience: 800, coins: { gold: 3, silver: 33, copper: 33 } },
+      { id: 'a', name: 'A', share: 1, part: 1 / 3, coins: { gold: 1, silver: 66, copper: 67 } },
+      { id: 'b', name: 'B', share: 2, part: 2 / 3, coins: { gold: 3, silver: 33, copper: 33 } },
     ])
   })
 })
@@ -64,8 +63,9 @@ describe('RewardDialog', () => {
   it('shows the proposal with each part for the giver', async () => {
     await dialog()
 
-    expect(row('Ben Cohn')).toHaveTextContent('70 %840 XP350')
-    expect(row('Dirk Elm')).toHaveTextContent('30 %360 XP150')
+    expect(row('Ben Cohn')).toHaveTextContent('70 %350')
+    expect(row('Dirk Elm')).toHaveTextContent('30 %150')
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('XP')
     expect(screen.getByText(/Verteilt sich am 20. November 2026 von selbst nach Vorschlag$/)).toBeInTheDocument()
   })
 
@@ -74,8 +74,8 @@ describe('RewardDialog', () => {
 
     fireEvent.change(screen.getByRole('slider', { name: 'Anteil Dirk Elm' }), { target: { value: '70' } })
 
-    expect(row('Dirk Elm')).toHaveTextContent('50 %600 XP')
-    expect(row('Ben Cohn')).toHaveTextContent('50 %600 XP')
+    expect(row('Dirk Elm')).toHaveTextContent('50 %250')
+    expect(row('Ben Cohn')).toHaveTextContent('50 %250')
   })
 
   it('shares evenly on request and drops a person', async () => {
@@ -86,7 +86,7 @@ describe('RewardDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ben Cohn entfernen' }))
     expect(screen.queryByText('Ben Cohn')).not.toBeInTheDocument()
-    expect(row('Dirk Elm')).toHaveTextContent('100 %1.200 XP')
+    expect(row('Dirk Elm')).toHaveTextContent('100 %5')
   })
 
   it('finds people in Jira and adds them with an average part', async () => {
@@ -145,8 +145,8 @@ describe('RewardDialog', () => {
         distributedBy: 'u0',
         mayDistribute: false,
         shares: [
-          { id: 'u1', name: 'Ben Cohn', share: 0.7, experience: 840, coins: { gold: 3, silver: 50, copper: 0 } },
-          { id: 'u3', name: 'Dirk Elm', share: 0.3, experience: 360, coins: { gold: 1, silver: 50, copper: 0 } },
+          { id: 'u1', name: 'Ben Cohn', share: 0.7, coins: { gold: 3, silver: 50, copper: 0 } },
+          { id: 'u3', name: 'Dirk Elm', share: 0.3, coins: { gold: 1, silver: 50, copper: 0 } },
         ],
       }),
     )
@@ -160,7 +160,7 @@ describe('RewardDialog', () => {
     ])
     expect(handlers.onDistributed).toHaveBeenCalledOnce()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
-    expect(row('Ben Cohn')).toHaveTextContent('70 %840 XP')
+    expect(row('Ben Cohn')).toHaveTextContent('70 %350')
   })
 
   it('shows why the distribution failed and keeps the dialog editable', async () => {
@@ -196,7 +196,7 @@ describe('RewardDialog', () => {
         distributedAt: '2026-11-21T00:00:00.000Z',
         distributedBy: 'auto',
         mayDistribute: false,
-        shares: [{ id: 'u1', name: 'Ben Cohn', share: 1, experience: 1200, coins: { gold: 5, silver: 0, copper: 0 } }],
+        shares: [{ id: 'u1', name: 'Ben Cohn', share: 1, coins: { gold: 5, silver: 0, copper: 0 } }],
       }),
     )
 

@@ -95,10 +95,11 @@ export function QuestDetail({ quest }: Props) {
           <Fact label={t.purse}>
             <CoinRow {...quest.coins} />
           </Fact>
-          <Fact label={t.experience}>
-            <strong>{formatNumber(quest.experience, t.locale)}</strong>
-            {quest.points != null && <small>{t.storyPoints(quest.points)}</small>}
-          </Fact>
+          {quest.points != null && (
+            <Fact label={t.fieldPoints}>
+              <strong>{formatNumber(quest.points, t.locale)}</strong>
+            </Fact>
+          )}
         </dl>
       </section>
 

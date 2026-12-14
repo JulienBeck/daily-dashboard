@@ -1,4 +1,3 @@
-import { formatNumber } from '../../shared/questlog/quest.js'
 import type { Difficulty, ProfileQuest } from '../../shared/questlog/types.js'
 import { dateFormat, useLocale, useText } from '../i18n.js'
 import { Purse } from './Purse.js'
@@ -47,10 +46,7 @@ export function CompletedQuests({ quests }: { quests: ProfileQuest[] | null }) {
                   </span>
                 </span>
                 <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-                  <span className="num">
-                    {quest.share < 1 ? <span className="mr-1.5 text-muted">{Math.round(quest.share * 100)} %</span> : null}
-                    {formatNumber(quest.experience, locale)} XP
-                  </span>
+                  {quest.share < 1 ? <span className="num text-muted">{Math.round(quest.share * 100)} %</span> : null}
                   <Purse coins={quest.coins} />
                 </span>
               </a>

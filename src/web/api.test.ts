@@ -69,10 +69,10 @@ describe('api', () => {
         ok: false,
         status: 502,
         statusText: 'Bad Gateway',
-        json: () => Promise.resolve({ error: 'GITLAB_TOKEN ist nicht gesetzt' }),
+        json: () => Promise.resolve({ error: 'Kein persönlicher GitLab-Token — bitte in den Einstellungen hinterlegen' }),
       }),
     )
 
-    await expect(getPipelines(true)).rejects.toThrow('GITLAB_TOKEN ist nicht gesetzt')
+    await expect(getPipelines(true)).rejects.toThrow('Kein persönlicher GitLab-Token — bitte in den Einstellungen hinterlegen')
   })
 })

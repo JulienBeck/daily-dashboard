@@ -24,7 +24,6 @@ const quest = (over: Partial<Quest>): Quest => ({
   objective: '',
   description: '',
   labels: [],
-  experience: 1650,
   coins: { gold: 0, silver: 0, copper: 0 },
   webUrl: 'https://jira.test/browse/PRO-1',
   ...over,

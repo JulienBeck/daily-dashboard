@@ -405,7 +405,7 @@ describe('SettingsWindow', () => {
   })
 
   it('still works when the Jira teams cannot be listed', async () => {
-    vi.mocked(api.getJiraTeams).mockRejectedValue(new Error('JIRA_TOKEN ist nicht gesetzt'))
+    vi.mocked(api.getJiraTeams).mockRejectedValue(new Error('Kein persönlicher Jira-Token — bitte in den Einstellungen hinterlegen'))
     await open()
     expect(screen.getByRole('combobox', { name: /^Team aus Jira/ })).toHaveValue('ITSM-26486')
     expect(screen.queryByRole('alert')).toBeNull()

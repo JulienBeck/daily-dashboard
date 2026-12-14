@@ -210,12 +210,12 @@ describe('toQuest', () => {
       assignee: 'Timo',
       seriesKey: 'PRO-100',
       seriesName: 'Krieg der Dornen',
-      experience: 1650,
       coins: { gold: 4, silver: 95, copper: 0 },
       objective: 'Sprich mit Mathias Shaw.',
       description: 'Die Allianz braucht dich.',
       webUrl: 'https://jira.test/browse/PRO-42',
     })
+    expect(quest).not.toHaveProperty('experience')
   })
 
   it('survives an issue without estimate, parent or people', () => {
@@ -234,7 +234,7 @@ describe('toQuest', () => {
     )
 
     expect(quest.level).toBeNull()
-    expect(quest.experience).toBe(0)
+    expect(quest.coins).toEqual({ gold: 0, silver: 0, copper: 0 })
     expect(quest.seriesKey).toBeNull()
     expect(quest.seriesName).toBeNull()
     expect(quest.giver).toBeNull()
@@ -1078,7 +1078,7 @@ describe('fetchSeries', () => {
     expect(series.webUrl).toBe('https://jira.test/browse/PRO-100')
     expect(series.quests.map((quest) => quest.key)).toEqual(['PRO-42', 'PRO-43'])
     expect(series.quests[0]).toMatchObject({ seriesKey: 'PRO-100', seriesName: 'Krieg der Dornen' })
-    expect(series.epic).toMatchObject({ key: 'PRO-100', title: 'Krieg der Dornen', points: 8, experience: 1200 })
+    expect(series.epic).toMatchObject({ key: 'PRO-100', title: 'Krieg der Dornen', points: 8, level: 80 })
     expect(series.epic!.coins).toEqual({ gold: 2, silver: 40, copper: 0 })
 
     const searched = fetchMock.mock.calls.map(([url]) => url).find((url) => url.includes('/search'))!
@@ -1211,7 +1211,7 @@ describe('describePage', () => {
   })
 })
 
-describe('acting for the signed-in person', () => {
+describe('acting as the owner of the personal token', () => {
   const credentials = { token: 't', email: null }
   const fetching = (assignee: unknown = null) =>
     vi.fn(async (url: string, init?: any) => {
@@ -1230,51 +1230,46 @@ describe('acting for the signed-in person', () => {
   const bodyOf = (fetchMock: ReturnType<typeof fetching>, suffix: string) =>
     JSON.parse((fetchMock.mock.calls.find(([url]) => url.endsWith(suffix))![1] as any).body)
   const asked = (fetchMock: ReturnType<typeof fetching>) => fetchMock.mock.calls.map(([url]) => url)
-  const dietrich = { name: 'D.Dietrich', displayName: 'Daniel Dietrich' }
-
-  it('assigns an accepted quest to that person instead of the token owner', async () => {
+  it('assigns an accepted quest to the owner of the personal token', async () => {
     const fetchMock = fetching()
 
-    const taken = await acceptQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42', dietrich)
+    const taken = await acceptQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42')
 
-    expect(bodyOf(fetchMock, '/assignee')).toEqual({ name: 'D.Dietrich' })
-    expect(taken.assignee).toBe('Daniel Dietrich')
-    expect(asked(fetchMock).some((url) => url.endsWith('/myself'))).toBe(false)
+    expect(bodyOf(fetchMock, '/assignee')).toEqual({ name: 'jbeck' })
+    expect(taken.assignee).toBe('Julien Beck')
   })
 
   it('assigns by accountId on Cloud', async () => {
     const fetchMock = fetching()
 
-    await acceptQuest({ ...jira, flavor: 'cloud' }, credentials, { fetch: fetchMock as any }, 'PRO-42', {
-      accountId: 'acc-7',
+    await acceptQuest({ ...jira, flavor: 'cloud' }, credentials, { fetch: fetchMock as any }, 'PRO-42')
+
+    expect(bodyOf(fetchMock, '/assignee')).toEqual({ accountId: 'acc-1' })
+  })
+
+  it('lets the token owner abandon their own quest', async () => {
+    const fetchMock = fetching({ name: 'jbeck' })
+
+    await expect(abandonQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42')).resolves.toEqual({
+      key: 'PRO-42',
+      status: 'Open',
     })
-
-    expect(bodyOf(fetchMock, '/assignee')).toEqual({ accountId: 'acc-7' })
   })
 
-  it('lets that person abandon their own quest', async () => {
-    const fetchMock = fetching({ name: 'D.Dietrich' })
+  it('refuses to abandon a quest that belongs to someone else', async () => {
+    const fetchMock = fetching({ name: 'D.Dietrich', displayName: 'Daniel Dietrich' })
 
-    await expect(
-      abandonQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42', dietrich),
-    ).resolves.toEqual({ key: 'PRO-42', status: 'Open' })
+    await expect(abandonQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42')).rejects.toThrow(
+      'belongs to Daniel Dietrich',
+    )
+    expect(asked(fetchMock).some((url) => url.endsWith('/assignee'))).toBe(false)
   })
 
-  it('refuses to abandon a quest of the token owner on behalf of someone else', async () => {
-    const fetchMock = fetching({ name: 'jbeck', displayName: 'Julien Beck' })
-
-    await expect(
-      abandonQuest(jira, credentials, { fetch: fetchMock as any }, 'PRO-42', dietrich),
-    ).rejects.toThrow('belongs to Julien Beck')
-  })
-
-  it('makes that person the giver of a new quest', () => {
+  it('never sets a reporter, so Jira makes the token owner the giver', () => {
     const quest = { kind: 'story' as const, title: 'Hilf mir', description: '', points: null, priority: null }
 
-    expect((createBody(page, quest, { points: null, epicName: null }, 'server', dietrich) as any).fields.reporter).toEqual({ name: 'D.Dietrich' })
-    expect((createBody(page, quest, { points: null, epicName: null }, 'cloud', { accountId: 'acc-7' }) as any).fields.reporter).toEqual({
-      accountId: 'acc-7',
-    })
+    expect((createBody(page, quest, { points: null, epicName: null }, 'server') as any).fields).not.toHaveProperty('reporter')
+    expect((createBody(page, quest, { points: null, epicName: null }, 'cloud') as any).fields).not.toHaveProperty('reporter')
   })
 })
 

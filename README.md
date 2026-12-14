@@ -32,7 +32,7 @@ Browser (SPA, kein Token)
    │  POST /api/issues/<key>/lane  POST /api/theme
    │  /api/questlog /api/questlog/pages/<id> (+ POST quests, accept, complete)
    ▼
-Fastify-Proxy (GITLAB_TOKEN, JIRA_TOKEN)
+Fastify-Proxy (persönliche Tokens der angemeldeten Person, versiegelt in Postgres)
    ├─► GitLab GraphQL  /api/graphql
    └─► Jira            /rest/api/{2|3} + /rest/agile/1.0
 ```
@@ -129,7 +129,7 @@ durch.
 ## Einrichten
 
 ```bash
-cp .env.example .env                                      # GITLAB_TOKEN, JIRA_TOKEN, DATABASE_URL eintragen
+cp .env.example .env                                      # SETTINGS_KEY, DATABASE_URL eintragen
 cp dashboard.config.json dashboard.config.local.json      # Gruppe, Ausschlussliste, Jira-Adresse, Team
 $EDITOR dashboard.config.local.json
 npm install
@@ -212,8 +212,10 @@ Den Header `X-Forwarded-Email` setzt **nur** oauth2-proxy. Schickt der Browser s
 überschreibt oauth2-proxy ihn mit dem angemeldeten Konto. Deshalb darf `web` keinen eigenen
 Port und keine eigene Ingress haben.
 
-Mit Jira spricht das Board weiter über **einen** `JIRA_TOKEN`, aber im Namen der angemeldeten
-Person. Welche Jira-Person das ist, steht unter „Wer ist ‚ich‘?“ im Abschnitt zu den Belohnungen.
+Mit GitLab und Jira spricht das Board **nur mit den persönlichen Tokens der angemeldeten
+Person** ([ADR 0007](docs/decisions/0007-nur-persoenliche-tokens-kein-gemeinsamer-token.md)).
+Einen gemeinsamen Token gibt es nicht mehr. Ohne Anmeldung oder ohne hinterlegten Token bleiben
+die Kacheln leer und nennen den Grund.
 
 Für einen späteren Cluster-Einsatz: `API_UPSTREAM` auf `<service>.<namespace>:3399` und
 `AVATAR_UPSTREAM` auf `<service>.<namespace>:8080` setzen,
@@ -359,15 +361,17 @@ bleibt die Komponente, wie sie ist. Andere Komponentennamen erscheinen unveränd
 Adressen von GitLab und Jira, Spalten-Status, Questlog, Karte, Kalender und Urlaube bleiben in der
 Datei und gelten für alle Boards.
 
-**Persönliche Tokens** sind optional. Ohne liest das Board mit `GITLAB_TOKEN` und `JIRA_TOKEN`;
-mit eigenem Token sieht man genau, was man selbst sehen darf. Tokens gelten für alle Reiter einer
-Person. Wer mit eigenem GitLab-Token liest, dessen Commits kommen über den eigenen Benutzer — welche
+**Persönliche Tokens** sind Pflicht. Das Board liest und schreibt nur mit ihnen, jede Person sieht
+also genau das, was sie in GitLab und Jira selbst sehen darf. Tokens gelten für alle Reiter einer
+Person. Auch die Insight-Teams, die automatischen Reiter und die Profilbilder hängen am
+Jira-Token der Person, ohne ihn gibt es nur die Vorgabe aus der Datei. Wer mit eigenem GitLab-Token liest, dessen Commits kommen über den eigenen Benutzer — welche
 Teamzeile das ist, erkennt der Proxy an der Adresse (oder deren Teil vor dem `@`), ein Häkchen
 gibt es dafür nicht mehr, weil ein gemeinsames Board kein „ich“ kennt.
 Ein gespeicherter Token geht nie zurück an den Browser — das Feld zeigt nur „hinterlegt“.
 Versiegelt werden sie mit `SETTINGS_KEY` (mindestens 32 Zeichen). Fehlt der Schlüssel, lassen sich
-Boards speichern, Tokens nicht. **Wer den Schlüssel wechselt, macht alle Tokens unlesbar** — das
-Board fällt dann still auf den gemeinsamen Token zurück, das Log sagt `SETTINGS_KEY geändert?`.
+Boards speichern, Tokens nicht, und das Board bleibt leer. **Wer den Schlüssel wechselt, macht alle
+Tokens unlesbar.** Das Board liest dann nichts mehr, bis jede Person ihre Tokens neu hinterlegt; das
+Log sagt `SETTINGS_KEY geändert?`.
 
 Bei Jira Cloud nimmt der persönliche Token die Anmeldeadresse aus Keycloak als Benutzer.
 
@@ -582,8 +586,8 @@ eigene Seite mit in die Liste.
 **Jeder sieht nur seine Seiten.** Wer angemeldet ist, kommt über `x-forwarded-email` von
 oauth2-proxy; `/api/questlog` listet nur die Seiten, deren `members` ihn nennen, und jede Route
 unter `/api/questlog/pages/<id>` weist eine fremde Seite ab, als gäbe es sie nicht. Ohne Anmeldung
-gibt es nur die offenen Seiten. Gelesen und geschrieben wird trotzdem mit dem einen `JIRA_TOKEN` —
-die Zuordnung entscheidet, was das Board zeigt, nicht, was Jira erlaubt.
+gibt es nichts, denn gelesen und geschrieben wird mit dem Jira-Token der angemeldeten Person. Die
+Zuordnung entscheidet, welche Seiten das Buch zeigt, Jira entscheidet, was darauf steht.
 
 Gesucht wird die Story der Reihe nach auf den Buchseiten. Steht sie auf keiner, öffnet das Buch
 auf der letzten Seite mit deren erster Quest.
@@ -624,9 +628,8 @@ Ein eigener Abschnitt `questlog` in derselben Datei. Jira-Adresse, `flavor`,
 | `questlog.cacheSeconds.jira` | wie lange der Proxy eine Buchseite festhält, Vorgabe wie `cacheSeconds.jira` |
 
 **Das Buch schreibt nach Jira.** Annehmen weist zu und ändert den Status, „Quest erstellen“
-legt Vorgänge an. Der `JIRA_TOKEN` braucht dafür **Create Issues** in jedem Projekt aus
-`questlog.pages[].create`, und das Board gehört hinter eine Anmeldung — wer die Adresse kennt,
-vergibt sonst Quests im Namen des Token-Besitzers.
+legt Vorgänge an, beides als die angemeldete Person mit ihrem eigenen Token. Wer Quests anlegen
+will, braucht dafür selbst **Create Issues** in den Projekten aus `questlog.pages[].create`.
 
 ### Quests anlegen und ausformulieren
 
@@ -659,9 +662,8 @@ Titel und Notiz der neuen Quest verlassen dabei das Haus — an den Anbieter hin
 
 | Größe | Formel |
 |---|---|
-| Erfahrung | 150 XP je Story Point |
 | Münzen | 30 Silber je Story Point × Faktor der Priorität: Blocker/Priorität 1 ×3, Kritisch/Priorität 2 ×2, Hoch/Schwerwiegend/Zugesagt ×1,5, Mittel ×1, Niedrig/Priorität 4 ×0,75, Unwesentlich ×0,5. Deutsche und englische Namen gelten gleich, unbekannte wie Mittel |
-| ohne Estimate | weder XP noch Münzen |
+| ohne Estimate | keine Münzen |
 | Questreihe | Summe ihrer Quests |
 
 Bereits abgegebene Quests behalten den Betrag, mit dem sie in die Datenbank geschrieben wurden.
@@ -737,7 +739,7 @@ Migrationen in `src/server/rewards/schema.ts`, je eine Transaktion, festgehalten
 | Quest abgegeben | Nur die Abgabe im Questlog zählt. Sie zieht den Jira-Task auf erledigt und legt die Quest mit ihren Beteiligten ab, eine Quest nur einmal. Direkt in Jira erledigte Quests bringen nichts |
 | Beteiligte | aus dem Jira-Changelog: wer wie lange zugewiesen war. Der Vorschlag ist anteilig nach dieser Zeit |
 | Posteingang des Questgebers | Nachricht „Verteilen“. Im Dialog Anteile per Regler verschieben, Personen aus Jira dazusuchen oder entfernen, „Gleich verteilen“ |
-| Verteilt | XP und Münzen gehen auf die Konten (`player`), jeder Bedachte bekommt eine Nachricht unter „Erhalten“ |
+| Verteilt | Die Münzen gehen auf die Konten (`player`), jeder Bedachte bekommt eine Nachricht unter „Erhalten“ |
 | Niemand verteilt | Am Sprintende verteilt der Proxy von selbst nach Vorschlag. Ohne Sprint nach 14 Tagen |
 
 Gerundet wird nach größtem Rest — die Summe der Anteile ist immer genau die Belohnung der Quest,
@@ -746,30 +748,28 @@ im Dialog wie auf dem Server (`split` in `src/shared/rewards.ts`).
 **Abbrechen.** Gibt die Quest zurück: Status wieder offen, Zuweisung weg. Nach der Abgabe zieht
 Abbrechen auch die noch nicht verteilte Belohnung zurück, der Dialog warnt davor. Verteiltes bleibt.
 
-**Wer ist „ich“?** Die angemeldete Person (siehe „Anmeldung“). Der Proxy sucht mit dem
-`JIRA_TOKEN` den Jira-Benutzer zu ihrer E-Mail, erst nach der Adresse, dann nach dem Teil vor dem
-`@` als Benutzername. Es zählt **nur ein exakter, eindeutiger Treffer** auf E-Mail oder
-Benutzernamen. Ein Anzeigename, der bloß ähnlich ist, reicht nicht, denn mit dem Treffer handelt
-das Board in Jira. Der Treffer wird zehn Minuten je Adresse gemerkt (`src/server/rewards/people.ts`).
-Ohne Anmeldung, etwa bei `npm run dev`, ist es der Besitzer des Tokens.
+**Wer ist „ich“?** Der Besitzer des persönlichen Jira-Tokens der angemeldeten Person, gefragt über
+`/myself`. Die Antwort wird zehn Minuten je Adresse gemerkt (`src/server/rewards/people.ts`). Ohne
+Anmeldung oder ohne Jira-Token gibt es kein „ich“; Profil und Schreibaktionen lehnen dann ab, statt
+als jemand anderes zu handeln.
 
 | Was | für wen |
 |---|---|
 | Profil, Posteingang, Ausrüstung, Körperbau | die angemeldete Person |
 | Verteilen | nur, wenn die angemeldete Person Reporter der Quest ist |
 | Quest annehmen / abbrechen | weist der angemeldeten Person zu bzw. prüft, ob es ihre ist |
-| Quest anlegen | setzt die angemeldete Person als Reporter, also als Questgeber |
+| Quest anlegen | Jira setzt die angemeldete Person als Reporter, also als Questgeber |
 
-Der Token braucht dafür **Assign Issues** und **Modify Reporter** in den Projekten der Buchseiten
-und **Browse users** global. In Jiras Historie steht als Handelnder weiter der Token-Besitzer.
-Findet Jira zur Anmeldung niemanden, schlagen Profil und Schreibaktionen mit
-„Jira: kein Benutzer zu …“ fehl, statt still als Token-Besitzer zu handeln.
+Weil jede Aktion mit dem eigenen Token läuft, steht in Jiras Historie die Person, die gehandelt hat.
+Rechte im Namen anderer (`Modify Reporter`, Zuweisen an Dritte) braucht das Board nicht mehr. Die
+Suche nach Personen im Verteilen-Dialog braucht **Browse users**; wer das Recht nicht hat, findet
+dort niemanden.
 
 | Tabelle | Inhalt |
 |---|---|
-| `player` | Konto je Jira-Benutzer: XP und Münzen in Kupfer, Körperbau der Spielfigur |
+| `player` | Konto je Jira-Benutzer: Münzen in Kupfer, Körperbau der Spielfigur |
 | `quest` | abgegebene Quest mit Belohnung, Questgeber, Frist und wann/von wem verteilt (`auto` oder Benutzer) |
-| `share` | Beteiligte je Quest: vorgeschlagener Anteil und, nach dem Verteilen, ihre XP und Münzen |
+| `share` | Beteiligte je Quest: vorgeschlagener Anteil und, nach dem Verteilen, ihre Münzen |
 | `message` | Posteingang: `distribute` für den Questgeber, `reward` für die Bedachten |
 | `setting` | frei für Einstellungen, derzeit leer |
 | `inventory` | Ausrüstung je Spieler: Gegenstand und ob er angelegt ist |

@@ -8,7 +8,7 @@ export type { Lang }
 
 export interface Strings {
   lang: Lang
-  /** Drives toLocaleString for the experience figure. */
+  /** Drives toLocaleString for the story points. */
   locale: string
 
   title: string
@@ -43,8 +43,6 @@ export interface Strings {
   reward: string
   series: string
   purse: string
-  experience: string
-  storyPoints: (points: number) => string
   pickAQuest: string
   openInJira: string
   openInJiraHint: (key: string) => string
@@ -134,8 +132,6 @@ export const de: Strings = {
   reward: 'Belohnung',
   series: 'Questreihe',
   purse: 'Münzen',
-  experience: 'Erfahrung',
-  storyPoints: (points) => `${points} Story ${points === 1 ? 'Point' : 'Points'}`,
   pickAQuest: 'Wähle links eine Quest, um ihren Auftrag zu lesen.',
   openInJira: 'In Jira öffnen',
   openInJiraHint: (key) => `${key} in Jira öffnen`,
@@ -226,8 +222,6 @@ export const en: Strings = {
   reward: 'Rewards',
   series: 'Quest series',
   purse: 'Coins',
-  experience: 'Experience',
-  storyPoints: (points) => `${points} story ${points === 1 ? 'point' : 'points'}`,
   pickAQuest: 'Pick a quest on the left to read its orders.',
   openInJira: 'Open in Jira',
   openInJiraHint: (key) => `Open ${key} in Jira`,

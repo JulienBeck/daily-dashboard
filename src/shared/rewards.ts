@@ -14,14 +14,13 @@ export interface RewardDraft {
   title: string
   webUrl: string
   difficulty: Difficulty
-  experience: number
   coins: Coins
   giver: Person | null
   completedAt: string
   dueAt: string
   distributedAt: string | null
   distributedBy: string | null
-  shares: (Weighted & { experience: number | null; coins: Coins | null })[]
+  shares: (Weighted & { coins: Coins | null })[]
   mayDistribute: boolean
 }
 
@@ -41,7 +40,6 @@ export type InboxMessage =
       read: boolean
       done: boolean
       quest: { key: string; title: string; dueAt: string }
-      experience: number
       coins: Coins
       by: string | null
     }

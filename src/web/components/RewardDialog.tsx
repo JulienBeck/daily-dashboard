@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { formatNumber, splitCoins } from '../../shared/questlog/quest.js'
+import { splitCoins } from '../../shared/questlog/quest.js'
 import { normalise, type Person, type RewardDraft, split, toCopper, type Weighted } from '../../shared/rewards.js'
 import { distributeReward, getReward, searchUsers } from '../api.js'
 import { dateFormat, useLocale, useText } from '../i18n.js'
@@ -59,13 +59,11 @@ export function weightsOf(draft: RewardDraft): Weighted[] {
 
 export function preview(draft: RewardDraft, rows: readonly Weighted[]) {
   const weights = rows.map((row) => row.share)
-  const experience = split(draft.experience, weights)
   const copper = split(toCopper(draft.coins), weights)
   const shares = normalise(rows)
   return rows.map((row, index) => ({
     ...row,
     part: shares[index]!.share,
-    experience: experience[index]!,
     coins: splitCoins(copper[index]!),
   }))
 }
@@ -140,7 +138,6 @@ export function RewardDialog({
         name: share.name,
         share: share.share,
         part: share.share,
-        experience: share.experience ?? 0,
         coins: share.coins ?? { gold: 0, silver: 0, copper: 0 },
       }))
     }
@@ -184,7 +181,7 @@ export function RewardDialog({
             <a href={draft.webUrl} target="_blank" rel="noreferrer" className="text-ink-2">
               {draft.key}
             </a>
-            <span className="num">· {formatNumber(draft.experience, locale)} XP ·</span>
+            <span>·</span>
             <Purse coins={draft.coins} />
           </p>
         ) : null}
@@ -221,7 +218,6 @@ export function RewardDialog({
                   )}
                   <span className="num text-right text-ink-2">{Math.round(row.part * 100)} %</span>
                   <span className="flex flex-col items-end gap-0.5 text-[11px] text-ink-2">
-                    <span className="num">{formatNumber(row.experience, locale)} XP</span>
                     <Purse coins={row.coins} />
                   </span>
                   {editable ? (

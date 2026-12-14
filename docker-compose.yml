@@ -7,18 +7,15 @@ services:
       # "Today" decides which holiday and which agenda is shown. Without this the
       # container runs UTC and the day flips at 02:00 local time.
       TZ: ${TZ:-Europe/Berlin}
-      # Tokens come from .env next to this file and stay inside the container.
-      GITLAB_TOKEN: ${GITLAB_TOKEN:?GITLAB_TOKEN fehlt - .env.example kopieren}
-      JIRA_TOKEN: ${JIRA_TOKEN:-}
-      JIRA_EMAIL: ${JIRA_EMAIL:-}
       # Named by calendar.sources[].env in the config; without it that panel stays empty.
       CALENDAR_ICS_URL: ${CALENDAR_ICS_URL:-}
       # Drafts quest texts; empty hides the button. Base URL and model default to Mistral.
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
-      # Seals personal tokens from the settings window; empty refuses to store them.
-      SETTINGS_KEY: ${SETTINGS_KEY:-}
+      # Seals the personal GitLab/Jira tokens; the board reads with nothing else,
+      # so without this key every tile stays empty.
+      SETTINGS_KEY: ${SETTINGS_KEY:?SETTINGS_KEY fehlt - .env.example kopieren}
       DASHBOARD_CONFIG: /config/dashboard.config.json
       # Wallets, rewards and inbox; the schema is created on start.
       DATABASE_URL: postgres://dashboard:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt - .env.example kopieren}@db:5432/dashboard

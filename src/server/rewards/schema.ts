@@ -141,6 +141,15 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'personal preferences',
     statements: [`alter table user_settings add column if not exists prefs jsonb not null default '{}'`],
   },
+  {
+    version: 9,
+    name: 'drop experience',
+    statements: [
+      `alter table player drop column if exists experience`,
+      `alter table quest drop column if exists experience`,
+      `alter table share drop column if exists experience`,
+    ],
+  },
 ]
 
 const LOCK = 7_420_001

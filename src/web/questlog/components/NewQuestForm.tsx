@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { coinsFor, experienceOf, formatNumber, levelOf } from '../../../shared/questlog/quest'
+import { coinsFor } from '../../../shared/questlog/quest'
 import type { Priorities, PriorityChoice, QuestDraft, QuestDraftInput, QuestKind } from '../../../shared/questlog/types'
 import type { NewQuestInput } from '../api'
 import { CoinRow } from '../icons'
@@ -192,7 +192,6 @@ export function NewQuestForm({ open, pageTitle, sprint, busy, error, priorities,
         ) : (
           <p className="form-note reward-preview">
             {t.rewardLabel}
-            <strong>{formatNumber(experienceOf(levelOf(estimate)), t.locale)} XP</strong>
             <CoinRow {...coinsFor(estimate, priorityName)} />
           </p>
         )}

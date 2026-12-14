@@ -7,9 +7,9 @@ const TEXT = {
   en: { attributes: 'Attributes' },
 }
 
-export function CharacterStats({ level, worn }: { level: number; worn: readonly ItemDef[] }) {
+export function CharacterStats({ worn }: { worn: readonly ItemDef[] }) {
   const t = useText(TEXT)
-  const base = baseStats(level)
+  const base = baseStats()
   const bonus = bonusStats(worn)
 
   return (

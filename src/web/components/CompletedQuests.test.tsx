@@ -8,7 +8,6 @@ const quest = (over: Partial<ProfileQuest> = {}): ProfileQuest => ({
   key: 'PRO-3990',
   title: 'Suche liefert bei Umlauten keine Treffer',
   difficulty: 'deadly',
-  experience: 1650,
   coins: { gold: 0, silver: 94, copper: 0 },
   share: 1,
   resolved: '2026-11-17T10:00:00.000+0100',
@@ -24,14 +23,15 @@ describe('CompletedQuests', () => {
     expect(link).toHaveAttribute('href', 'https://jira.test/browse/PRO-3990')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveTextContent('PRO-3990 · 17. Nov. 2026')
-    expect(link).toHaveTextContent('1.650 XP')
+    expect(link).toHaveTextContent('94')
+    expect(link).not.toHaveTextContent('XP')
     expect(link).toHaveStyle({ borderLeftColor: '#9e1b1b' })
   })
 
   it('shows the player’s part of a shared quest', () => {
-    render(<CompletedQuests quests={[quest({ share: 0.5, experience: 825 })]} />)
+    render(<CompletedQuests quests={[quest({ share: 0.5, coins: { gold: 0, silver: 47, copper: 0 } })]} />)
 
-    expect(screen.getByRole('link', { name: /Suche liefert/ })).toHaveTextContent('50 %825 XP')
+    expect(screen.getByRole('link', { name: /Suche liefert/ })).toHaveTextContent('50 %47')
   })
 
   it('shows no part for a quest that was the player’s alone', () => {
@@ -54,13 +54,12 @@ describe('CompletedQuests', () => {
 })
 
 describe('CompletedQuests in English', () => {
-  it('names the list and writes day and number the English way', () => {
+  it('names the list and writes the day the English way', () => {
     render(inLang('en', <CompletedQuests quests={[quest()]} />))
 
     expect(screen.getByRole('region', { name: 'Recently completed' })).toBeInTheDocument()
     const link = screen.getByRole('link', { name: /Suche liefert/ })
     expect(link).toHaveTextContent('PRO-3990 · 17 Nov 2026')
-    expect(link).toHaveTextContent('1,650 XP')
   })
 
   it('says so when nothing is done yet', () => {

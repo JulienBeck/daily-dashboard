@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { type Slot, worn } from '../../shared/avatar.js'
-import { progressOf } from '../../shared/level.js'
 import { formatNumber } from '../../shared/questlog/quest.js'
 import type { ProfilePayload } from '../../shared/questlog/types.js'
 import type { SeasonKey, Viewer } from '../../shared/types.js'
@@ -13,7 +12,7 @@ import { Inventory } from './avatar/Inventory.js'
 import { SeasonSwitch } from './avatar/SeasonSwitch.js'
 import { Stage, STAGE_TEXT, type StageState } from './avatar/Stage.js'
 import { useEquipment } from './avatar/useEquipment.js'
-import { ExperienceBar } from './ExperienceBar.js'
+import { Purse } from './Purse.js'
 import { Window } from './Window.js'
 
 const TEXT = {
@@ -23,7 +22,9 @@ const TEXT = {
     failed: (error: string) => `Profil: ${error}`,
     loading: 'Profil wird geladen …',
     figureOf: (name: string | undefined) => `Spielfigur von ${name ?? 'dir'}`,
-    summary: (level: number, done: string, count: number) => `Stufe ${level} · ${done} ${count === 1 ? 'Quest' : 'Quests'} erledigt`,
+    summary: (done: string, count: number) => `${done} ${count === 1 ? 'Quest' : 'Quests'} erledigt`,
+    pending: 'Ausstehend:',
+    from: (count: string, quests: number) => `aus ${count} ${quests === 1 ? 'Quest' : 'Quests'}`,
     signedInAs: 'Angemeldet als',
     notInTeam: ' (nicht im Team)',
     signOut: 'Abmelden',
@@ -34,7 +35,9 @@ const TEXT = {
     failed: (error: string) => `Profile: ${error}`,
     loading: 'Loading profile …',
     figureOf: (name: string | undefined) => (name ? `${name}'s character` : 'Your character'),
-    summary: (level: number, done: string, count: number) => `Level ${level} · ${done} ${count === 1 ? 'quest' : 'quests'} completed`,
+    summary: (done: string, count: number) => `${done} ${count === 1 ? 'quest' : 'quests'} completed`,
+    pending: 'Pending:',
+    from: (count: string, quests: number) => `from ${count} ${quests === 1 ? 'quest' : 'quests'}`,
     signedInAs: 'Signed in as',
     notInTeam: ' (not in the team)',
     signOut: 'Sign out',
@@ -109,7 +112,7 @@ export function ProfileWindow({
 
   return (
     // the right column is as wide as eight tiles of the bag; the figure gets the rest
-    <Window label={t.profile} onClose={onClose} wide className="grid grid-cols-[minmax(0,1fr)_minmax(0,32rem)] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
+    <Window label={t.profile} onClose={onClose} wide className="grid grid-cols-[minmax(0,1fr)_minmax(0,32rem)] grid-rows-[minmax(0,1fr)] gap-x-6">
       <div className="absolute inset-0 overflow-hidden">
         <Stage
           body={equipment.body}
@@ -142,9 +145,17 @@ export function ProfileWindow({
             {error ? (
               <p className="m-0 mt-1 text-[12px] text-serious">{t.failed(error)}</p>
             ) : profile ? (
-              <p className="m-0 mt-1 text-[12px] text-ink-2">
-                {t.summary(progressOf(profile.experience).level, formatNumber(profile.completed, locale), profile.completed)}
-              </p>
+              <>
+                <p className="m-0 mt-1 text-[12px] text-ink-2">
+                  {t.summary(formatNumber(profile.completed, locale), profile.completed)}
+                </p>
+                {profile.pending.quests > 0 ? (
+                  <p className="m-0 mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#9fb4ff]">
+                    {t.pending} <Purse coins={profile.pending.coins} small />{' '}
+                    {t.from(formatNumber(profile.pending.quests, locale), profile.pending.quests)}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <p className="m-0 mt-1 text-[12px] text-muted">{t.loading}</p>
             )}
@@ -160,7 +171,7 @@ export function ProfileWindow({
           </div>
           {profile ? (
             <div className="col-span-2">
-              <CharacterStats level={progressOf(profile.experience).level} worn={Object.values(wearing)} />
+              <CharacterStats worn={Object.values(wearing)} />
             </div>
           ) : null}
         </div>
@@ -170,7 +181,6 @@ export function ProfileWindow({
           <Inventory equipment={equipment} coins={profile?.coins ?? null} />
         </div>
       </div>
-      <div className="relative col-span-2">{profile ? <ExperienceBar profile={profile} /> : null}</div>
     </Window>
   )
 }

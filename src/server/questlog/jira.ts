@@ -4,7 +4,6 @@ import {
   coinsFor,
   countComplete,
   difficultyOf,
-  experienceOf,
   isQuestKind,
   levelOf,
   stateOf,
@@ -204,7 +203,6 @@ export function toQuest(
     objective,
     description: body,
     labels: Array.isArray(fields.labels) ? fields.labels.map(String) : [],
-    experience: experienceOf(level),
     coins: coinsFor(points, fields.priority?.name ?? null),
     webUrl: `${baseUrl}/browse/${issue.key}`,
   }
@@ -597,7 +595,7 @@ interface JiraUser {
   displayName?: string
 }
 
-export interface JiraActor {
+interface JiraActor {
   name?: string
   accountId?: string
   displayName?: string
@@ -606,28 +604,20 @@ export interface JiraActor {
 const asUser = (flavor: Flavor, actor: JiraActor) =>
   flavor === 'cloud' ? { accountId: actor.accountId } : { name: actor.name }
 
-async function actorOrSelf(
-  config: JiraConfig,
-  credentials: JiraCredentials,
-  flavor: Flavor,
-  deps: JiraDeps,
-  actor: JiraActor | undefined,
-): Promise<JiraActor> {
-  return actor ?? (await call<JiraUser>(config, credentials, flavor, deps, `/rest/api/${apiPath(flavor)}/myself`))
-}
+const myself = (config: JiraConfig, credentials: JiraCredentials, flavor: Flavor, deps: JiraDeps): Promise<JiraActor> =>
+  call<JiraUser>(config, credentials, flavor, deps, `/rest/api/${apiPath(flavor)}/myself`)
 
 export async function acceptQuest(
   config: JiraConfig,
   credentials: JiraCredentials,
   deps: JiraDeps,
   key: string,
-  actor?: JiraActor,
 ): Promise<{ key: string; status: string | null; assignee: string }> {
   if (!isIssueKey(key)) throw new Error(`Not a Jira issue key: ${key}`)
   const flavor = await detectFlavor(config, deps)
   const version = apiPath(flavor)
 
-  const me = await actorOrSelf(config, credentials, flavor, deps, actor)
+  const me = await myself(config, credentials, flavor, deps)
   await put(config, credentials, flavor, deps, `/rest/api/${version}/issue/${key}/assignee`, asUser(flavor, me))
 
   const available = await transitionsOf(config, credentials, flavor, deps, key)
@@ -686,14 +676,13 @@ export async function abandonQuest(
   credentials: JiraCredentials,
   deps: JiraDeps,
   key: string,
-  actor?: JiraActor,
 ): Promise<{ key: string; status: string }> {
   if (!isIssueKey(key)) throw new Error(`Not a Jira issue key: ${key}`)
   const flavor = await detectFlavor(config, deps)
   const version = apiPath(flavor)
 
   const [me, issue] = await Promise.all([
-    actorOrSelf(config, credentials, flavor, deps, actor),
+    myself(config, credentials, flavor, deps),
     call<{ fields?: { assignee?: JiraUser | null } }>(
       config,
       credentials,
@@ -753,7 +742,6 @@ export function createBody(
   quest: NewQuest,
   ids: Pick<FieldIds, 'points' | 'epicName'>,
   flavor: Flavor,
-  reporter?: JiraActor,
 ): Record<string, unknown> {
   const create = page.create!
   const epic = quest.kind === 'epic'
@@ -763,7 +751,6 @@ export function createBody(
     summary: quest.title,
   }
   if (create.labels.length > 0) fields.labels = create.labels
-  if (reporter) fields.reporter = asUser(flavor, reporter)
   if (quest.priority) fields.priority = { id: quest.priority }
   if (ids.points && quest.points != null) fields[ids.points] = quest.points
   if (epic && ids.epicName) fields[ids.epicName] = quest.title
@@ -803,7 +790,6 @@ export async function createQuest(
   credentials: JiraCredentials,
   deps: JiraDeps,
   input: Partial<NewQuest>,
-  reporter?: JiraActor,
 ): Promise<{ key: string; webUrl: string }> {
   if (!page.create) throw new Error(`The page "${page.title}" hands out no quests`)
   const quest = validateNewQuest(input)
@@ -816,7 +802,7 @@ export async function createQuest(
     flavor,
     deps,
     `/rest/api/${apiPath(flavor)}/issue`,
-    createBody(page, quest, ids, flavor, reporter),
+    createBody(page, quest, ids, flavor),
   )
   if (quest.kind === 'story' && page.boardId != null) {
     await intoRunningSprint(config, credentials, flavor, deps, page.boardId, created.key).catch(() => undefined)

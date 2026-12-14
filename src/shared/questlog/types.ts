@@ -45,7 +45,6 @@ export interface Quest {
   objective: string
   description: string
   labels: string[]
-  experience: number
   coins: Coins
   webUrl: string
 }
@@ -120,7 +119,6 @@ export interface ProfileQuest {
   key: string
   title: string
   difficulty: Difficulty
-  experience: number
   coins: Coins
   share: number
   resolved: string | null
@@ -130,9 +128,8 @@ export interface ProfileQuest {
 export interface ProfilePayload {
   name: string
   avatar: string | null
-  experience: number
   coins: Coins
   completed: number
-  pending: { experience: number; coins: Coins; quests: number }
+  pending: { coins: Coins; quests: number }
   quests: ProfileQuest[]
 }

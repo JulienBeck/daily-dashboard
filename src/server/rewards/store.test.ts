@@ -24,7 +24,6 @@ const record = (over: Partial<QuestRecord> = {}): QuestRecord => ({
   title: 'Index nachts neu bauen',
   webUrl: 'https://jira.test/browse/PRO-1',
   difficulty: 'easy',
-  experience: 450,
   copper: 9400,
   giver,
   completedAt: new Date('2026-11-10T10:00:00Z'),
@@ -52,11 +51,8 @@ beforeEach(async () => {
 })
 
 const wallet = async (id: string) => {
-  const { rows } = await db.query<{ experience: unknown; copper: unknown }>(
-    'select experience, copper from player where id = $1',
-    [id],
-  )
-  return { experience: Number(rows[0]?.experience), copper: Number(rows[0]?.copper) }
+  const { rows } = await db.query<{ copper: unknown }>('select copper from player where id = $1', [id])
+  return { copper: Number(rows[0]?.copper) }
 }
 
 describe('recordQuest', () => {
@@ -66,7 +62,6 @@ describe('recordQuest', () => {
     const found = await draft(db, 'PRO-1', giver)
     expect(found).toMatchObject({
       key: 'PRO-1',
-      experience: 450,
       coins: { gold: 0, silver: 94, copper: 0 },
       giver,
       distributedAt: null,
@@ -74,10 +69,11 @@ describe('recordQuest', () => {
       completedAt: '2026-11-10T10:00:00.000Z',
       dueAt: '2026-11-20T17:00:00.000Z',
     })
-    expect(found!.shares.map(({ id, share, experience }) => ({ id, share, experience }))).toEqual([
-      { id: anna.id, share: 0.75, experience: null },
-      { id: ben.id, share: 0.25, experience: null },
+    expect(found!.shares.map(({ id, share, coins }) => ({ id, share, coins }))).toEqual([
+      { id: anna.id, share: 0.75, coins: null },
+      { id: ben.id, share: 0.25, coins: null },
     ])
+    expect(found).not.toHaveProperty('experience')
     expect((await inbox(db, giver)).map(({ kind, quest }) => ({ kind, key: quest.key }))).toEqual([
       { kind: 'distribute', key: 'PRO-1' },
     ])
@@ -110,21 +106,21 @@ describe('recordQuest', () => {
 })
 
 describe('distribute', () => {
-  it('splits experience and coins by the given weights and credits the wallets', async () => {
+  it('splits the coins by the given weights and credits the wallets', async () => {
     await recordQuest(db, record())
 
     await distribute(db, 'PRO-1', [{ ...anna, share: 2 }, { ...cara, share: 1 }], giver.id, now)
 
-    expect(await wallet(anna.id)).toEqual({ experience: 300, copper: 6267 })
-    expect(await wallet(cara.id)).toEqual({ experience: 150, copper: 3133 })
-    expect(await wallet(ben.id)).toEqual({ experience: 0, copper: 0 })
+    expect(await wallet(anna.id)).toEqual({ copper: 6267 })
+    expect(await wallet(cara.id)).toEqual({ copper: 3133 })
+    expect(await wallet(ben.id)).toEqual({ copper: 0 })
     const found = (await draft(db, 'PRO-1', giver))!
     expect(found.distributedAt).toBe(now.toISOString())
     expect(found.distributedBy).toBe(giver.id)
     expect(found.mayDistribute).toBe(false)
-    expect(found.shares.map(({ id, experience, coins }) => ({ id, experience, coins }))).toEqual([
-      { id: anna.id, experience: 300, coins: { gold: 0, silver: 62, copper: 67 } },
-      { id: cara.id, experience: 150, coins: { gold: 0, silver: 31, copper: 33 } },
+    expect(found.shares).toEqual([
+      { id: anna.id, name: anna.name, share: 2 / 3, coins: { gold: 0, silver: 62, copper: 67 } },
+      { id: cara.id, name: cara.name, share: 1 / 3, coins: { gold: 0, silver: 31, copper: 33 } },
     ])
   })
 
@@ -143,7 +139,6 @@ describe('distribute', () => {
         read: false,
         done: false,
         quest: { key: 'PRO-1', title: 'Index nachts neu bauen', dueAt: '2026-11-20T17:00:00.000Z' },
-        experience: 450,
         coins: { gold: 0, silver: 94, copper: 0 },
         by: 'Gerd Geber',
       },
@@ -155,8 +150,8 @@ describe('distribute', () => {
     await distribute(db, 'PRO-1', [{ ...anna, share: 1 }], giver.id, now)
 
     await expect(distribute(db, 'PRO-1', [{ ...ben, share: 1 }], giver.id, now)).rejects.toThrow('bereits verteilt')
-    expect(await wallet(anna.id)).toEqual({ experience: 450, copper: 9400 })
-    expect(await wallet(ben.id)).toEqual({ experience: 0, copper: 0 })
+    expect(await wallet(anna.id)).toEqual({ copper: 9400 })
+    expect(await wallet(ben.id)).toEqual({ copper: 0 })
   })
 
   it('refuses a quest it does not know', async () => {
@@ -196,7 +191,7 @@ describe('withdraw', () => {
     expect(await withdraw(db, 'PRO-1')).toBe(false)
 
     expect(await rewardStates(db, ['PRO-1'])).toEqual({ 'PRO-1': 'paid' })
-    expect(await wallet(anna.id)).toEqual({ experience: 450, copper: 9400 })
+    expect(await wallet(anna.id)).toEqual({ copper: 9400 })
   })
 })
 
@@ -208,8 +203,8 @@ describe('distributeDue', () => {
     const done = await distributeDue(db, new Date('2026-11-21T00:00:00Z'))
 
     expect(done).toEqual(['PRO-1'])
-    expect(await wallet(anna.id)).toEqual({ experience: 338, copper: 7050 })
-    expect(await wallet(ben.id)).toEqual({ experience: 112, copper: 2350 })
+    expect(await wallet(anna.id)).toEqual({ copper: 7050 })
+    expect(await wallet(ben.id)).toEqual({ copper: 2350 })
     expect((await draft(db, 'PRO-1', giver))!.distributedBy).toBe('auto')
     expect((await draft(db, 'PRO-2', giver))!.distributedAt).toBeNull()
     const reward = (await inbox(db, anna)).find((message) => message.kind === 'reward')
@@ -265,17 +260,15 @@ describe('profile', () => {
     expect(result).toMatchObject({
       name: 'Anna Berg',
       avatar: '/api/avatar?url=x',
-      experience: 225,
       coins: { gold: 0, silver: 47, copper: 0 },
       completed: 1,
-      pending: { experience: 338, coins: { gold: 0, silver: 70, copper: 50 }, quests: 1 },
+      pending: { coins: { gold: 0, silver: 70, copper: 50 }, quests: 1 },
     })
     expect(result.quests).toEqual([
       {
         key: 'PRO-1',
         title: 'Index nachts neu bauen',
         difficulty: 'easy',
-        experience: 225,
         coins: { gold: 0, silver: 47, copper: 0 },
         share: 0.5,
         resolved: '2026-11-10T10:00:00.000Z',
@@ -288,17 +281,16 @@ describe('profile', () => {
     await recordQuest(db, record())
     await distribute(db, 'PRO-1', [{ ...anna, share: 0 }, { ...ben, share: 1 }], giver.id, now)
 
-    expect(await profile(db, anna, null)).toMatchObject({ completed: 0, quests: [], experience: 0 })
+    expect(await profile(db, anna, null)).toMatchObject({ completed: 0, quests: [], coins: { gold: 0, silver: 0, copper: 0 } })
   })
 
   it('starts empty for somebody it has never seen', async () => {
     expect(await profile(db, cara, null)).toEqual({
       name: 'Cara Dietz',
       avatar: null,
-      experience: 0,
       coins: { gold: 0, silver: 0, copper: 0 },
       completed: 0,
-      pending: { experience: 0, coins: { gold: 0, silver: 0, copper: 0 }, quests: 0 },
+      pending: { coins: { gold: 0, silver: 0, copper: 0 }, quests: 0 },
       quests: [],
     })
   })

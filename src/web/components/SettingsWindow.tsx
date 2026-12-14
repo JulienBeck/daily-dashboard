@@ -65,9 +65,9 @@ const TEXT = {
     email: 'Adresse oder Jira-Benutzer',
     removeMember: (name: string) => `${name || 'Zeile'} entfernen`,
     add: 'Person hinzufügen',
-    tokens: 'Persönliche Tokens — optional, gelten für alle deine Reiter',
+    tokens: 'Persönliche Tokens — nötig, gelten für alle deine Reiter',
     tokensHint:
-      'Ohne eigenen Token liest das Board mit dem gemeinsamen. Mit eigenem GitLab-Token liest es deine Commits über dich selbst. Tokens verlassen den Server nie wieder.',
+      'Das Board liest nur mit deinen eigenen Tokens und zeigt dir genau das, was du in GitLab und Jira selbst sehen darfst. Ohne Token bleiben die Kacheln leer. Tokens verlassen den Server nie wieder.',
     tokensOff: 'SETTINGS_KEY fehlt auf dem Server — persönliche Tokens lassen sich nicht speichern.',
     timerAsk: 'Beim Laden fragen, ob der Timer starten soll (auf allen Geräten)',
     hideCommits: 'Meine Commits nicht zeigen (auf allen Boards)',
@@ -130,9 +130,9 @@ const TEXT = {
     email: 'Address or Jira user',
     removeMember: (name: string) => `Remove ${name || 'row'}`,
     add: 'Add person',
-    tokens: 'Personal tokens — optional, used on all your tabs',
+    tokens: 'Personal tokens — required, used on all your tabs',
     tokensHint:
-      'Without your own token the board reads with the shared one. With your own GitLab token it reads your commits as you. Tokens never leave the server again.',
+      'The board reads only with your own tokens and shows exactly what you may see in GitLab and Jira yourself. Without a token the tiles stay empty. Tokens never leave the server again.',
     tokensOff: 'SETTINGS_KEY is missing on the server — personal tokens cannot be stored.',
     timerAsk: 'Ask on load whether to start the timer (all devices)',
     hideCommits: 'Do not show my commits (on all boards)',

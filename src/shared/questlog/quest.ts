@@ -36,10 +36,6 @@ export function stateOf(
   return 'available'
 }
 
-export function experienceOf(level: number | null): number {
-  return level == null ? 0 : level * 15
-}
-
 export const COPPER_PER_POINT = 3000
 
 const PRIORITY_FACTOR: Record<string, number> = {
@@ -124,7 +120,7 @@ export function bySeries(quests: readonly Quest[], baseUrl = ''): Series[] {
 }
 
 /**
- * An epic carries no estimate of its own, so its sheet would promise 0 XP for a
+ * An epic carries no estimate of its own, so its sheet would promise no coins for a
  * whole chain. What it is worth is what its stories are worth together; an
  * unestimated chain keeps the empty estimate rather than claiming zero.
  */
@@ -132,13 +128,11 @@ export function chainReward(epic: Quest, quests: readonly Quest[]): Quest {
   const points = quests.some((quest) => quest.points != null)
     ? quests.reduce((sum, quest) => sum + (quest.points ?? 0), 0)
     : null
-  const level = levelOf(points)
   return {
     ...epic,
     points,
-    level,
+    level: levelOf(points),
     difficulty: difficultyOf(points),
-    experience: experienceOf(level),
     coins: splitCoins(quests.reduce((sum, quest) => sum + toCopper(quest.coins), 0)),
   }
 }
